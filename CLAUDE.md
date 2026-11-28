@@ -162,8 +162,12 @@ Discord/
   pass through); a click on an animal catches only it (one animal per click), the button under
   it needs a new click. Catch rings radius 0.1 (was 0.2). LIVE 2026-11-27. vault/Decisions/027.
 - 3D WebGL ASCII fish tank + "Environments" section (2026-11-28) was REJECTED by the user and
-  removed. Start basic instead: ONE ASCII fish (side view) in the studio, same method as the
-  butterfly (`src/ascii/scenes/fish.ts`, studio scene "fish"). Local only. vault/Decisions/028.
+  removed. Start basic: ONE ASCII fish in the studio (`src/ascii/scenes/fish.ts`, scene "fish").
+- Fish from REAL videos (2026-11-28, local, studio only): `tools/fish_sprite.py <video> <name>`
+  (needs python + opencv; run WITHOUT -I) cuts the fish out of a Pexels clip → loop sprite
+  `src/ascii/fish/<name>.webp/.json`; fish.ts plays it as detail letters + `░▒▓█` blocks
+  ("screen" blend, idea from the timhosqo/Grainrad reel). Grey for now. Order: rainbowfish
+  (done) → angelfish (Pexels 3824572) → clownfish (Pexels 5548246). vault/Decisions/029.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

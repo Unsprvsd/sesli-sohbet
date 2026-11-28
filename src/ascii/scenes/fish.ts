@@ -1,49 +1,79 @@
-// FISH — one small ASCII fish (side view), first step towards an aquarium.
-// Settings: FISH below (final values from the studio: src/ascii/final.json).
+// FISH — one ASCII fish made from a REAL fish video (like timhosqo's reel: a realistic
+// source, turned into letters). Settings: FISH below (final values: src/ascii/final.json).
 //
-// It swims from point to point, now and then glides or rests (slow tail), and
-// TURNS AROUND smoothly: the body gets narrow, flips, and gets wide again (looks 3D).
-// Tail fin beats faster when it swims faster; small bubbles rise from its mouth now and then.
-// Drawn white on a hidden canvas, then letters are picked by SHAPE (shapeAscii.ts),
-// exactly like the butterfly and the spider.
+// Source: a short looping clip of a real fish, cut out on black, grey
+// (src/ascii/fish/<kind>.webp = all frames in a grid + <kind>.json). Made with
+// tools/fish_sprite.py from a free Pexels video. The detail, the light and the 3D feel
+// come from the real video; the letters only "translate" it.
+//
+// Every frame:
+//  1. the current video frame is drawn on a hidden canvas, at the fish's place, size,
+//     tilt and turn (turning = the picture gets narrow, flips, gets wide again)
+//  2. layer 1 "detail": letters picked by SHAPE (shapeAscii.ts), like the butterfly
+//  3. layer 2 "blocks": ░ ▒ ▓ █ by the brightness of each cell, laid over layer 1
+//     with blend mode "screen" (brighter wins) — the two-layer trick from the reel
+// Movement: swims point to point, sometimes rests, the clip plays faster when it swims.
 
 import { applyFinal } from '../tune'
 import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
+import rainbowUrl from '../fish/rainbow.webp'
+import rainbowMeta from '../fish/rainbow.json'
 
 type P2 = [number, number]
 
+/** Fish clips we have (tools/fish_sprite.py). The fish looks to the RIGHT in the clip. */
+type SpriteMeta = { frames: number; cols: number; w: number; h: number; fps: number }
+const KINDS: Record<string, { url: string; meta: SpriteMeta; box: number }> = {
+  // box = clip width / fish length (the --box value of the tool)
+  rainbow: { url: rainbowUrl, meta: rainbowMeta, box: 1.35 },
+}
+
+export const BLOCKS = ' ░▒▓█'
+
 export const FISH = {
+  kind: 'rainbow',
   // ---- look ----
-  size: 0.12, // fish length, part of the screen height
-  fontSize: 7, // letter size (smaller = finer fish)
+  size: 0.22, // fish length, part of the screen height
+  fontSize: 4, // letter size (smaller = more detail)
   lineHeight: 1.15,
-  color: '#7a7a7a', // letter colour
-  letters: LETTER_SETS.symbols, // letters it may use
-  contrast: 1.8, // sharper letter edges (1 = off)
-  minInk: 0.06, // less ink than this = empty cell
-  bodyInk: 0.8, // body brightness 0..1
-  finInk: 0.5, // fins brightness 0..1
-  stripes: true, // two dark stripes on the body
-  bodyHeight: 0.42, // body height, part of its length (round fish ↔ slim fish)
+  color: '#8a8a8a', // letter colour (grey for now)
+  brightness: 1, // picture brightness before the letters
+  contrast: 1.7, // picture contrast before the letters
+  letters: LETTER_SETS.mixed, // layer 1 letters
+  edge: 1.8, // sharper letter edges (1 = off)
+  minInk: 0.05, // less ink than this = empty cell
+  blocks: true, // layer 2: block letters on top
+  blockMix: 0.3, // how strong the block layer is (0..1)
+  blockFrom: 0.3, // cells darker than this get no block
   // ---- swimming ----
-  speed: 0.1, // screen heights per second
-  tailHz: 2.2, // tail beats per second at full speed
-  tailSwing: 0.45, // how far the tail fin opens / closes
-  wave: 0.03, // body bends up / down with the tail (part of its length)
-  turnTime: 0.7, // seconds to turn around
-  tilt: 18, // body tilts up / down when it climbs / dives (degrees)
-  rest: [1, 4] as P2, // seconds it stays still at a point (sometimes)
-  restChance: 0.35, // chance to rest at a point
+  speed: 0.08, // screen heights per second
+  clipSpeed: 1, // how fast the video clip plays (1 = real speed)
+  turnTime: 0.8, // seconds to turn around
+  tilt: 12, // nose up / down when climbing / diving (degrees)
+  rest: [2, 6] as P2, // seconds it stays at a point (sometimes)
+  restChance: 0.4, // chance to rest at a point
   // ---- bubbles ----
   bubbles: true,
-  bubbleEvery: [2, 6] as P2, // seconds between bubbles
-  hitRadius: 0.55, // click this close counts (part of the length)
+  bubbleEvery: [3, 8] as P2, // seconds between bubbles
+  hitRadius: 0.5, // click this close counts (part of the length)
 }
 applyFinal(FISH, 'fish')
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 const randIn = ([a, b]: P2) => rand(a, b)
 const DEG = Math.PI / 180
+
+// the clip images (loaded once)
+const images: Record<string, HTMLImageElement> = {}
+function clip(kind: string) {
+  const k = KINDS[kind] ?? KINDS.rainbow
+  let img = images[kind]
+  if (!img) {
+    img = images[kind] = new Image()
+    img.src = k.url
+  }
+  return { ...k, img, ready: img.complete && img.naturalWidth > 0 }
+}
 
 type Bubble = { x: number; y: number; r: number; age: number; wob: number }
 
@@ -58,22 +88,23 @@ export class Fish {
   private tx = 0
   private ty = 0
   private restLeft = 0
-  private tailPhase = 0
   private tiltNow = 0
+  /** position in the clip, in frames */
+  private clipPos = Math.random() * 60
   private bubbleIn = randIn(FISH.bubbleEvery)
   bubbles: Bubble[] = []
 
   constructor(W: number, H: number) {
-    this.x = rand(0.2, 0.8) * W
+    this.x = rand(0.25, 0.75) * W
     this.y = rand(0.3, 0.7) * H
     this.face = this.faceGoal = Math.random() < 0.5 ? -1 : 1
     this.pickTarget(W, H)
   }
 
   private pickTarget(W: number, H: number) {
-    const m = FISH.size * H
+    const m = FISH.size * H * 0.8
     this.tx = rand(m, W - m)
-    this.ty = rand(m * 0.8, H - m * 0.8)
+    this.ty = rand(m * 0.7, H - m * 0.7)
   }
 
   update(dt: number, W: number, H: number) {
@@ -90,140 +121,78 @@ export class Fish {
       if (Math.random() < S.restChance) this.restLeft = randIn(S.rest)
       else this.pickTarget(W, H)
     } else {
-      // slow down near the point, a gentle swim otherwise
       want = S.speed * H * Math.min(1, dist / (len * 1.5))
     }
-    // it must look where it goes: turn first, then swim
-    if (Math.abs(dx) > len * 0.2 && this.restLeft <= 0) this.faceGoal = Math.sign(dx)
+    if (Math.abs(dx) > len * 0.25 && this.restLeft <= 0) this.faceGoal = Math.sign(dx)
     const turning = Math.abs(this.face - this.faceGoal) > 0.05
     const step = (2 / Math.max(0.1, S.turnTime)) * dt
     this.face += Math.max(-step, Math.min(step, this.faceGoal - this.face))
-    if (turning) want *= 0.3
+    if (turning) want *= 0.25
 
-    // velocity eases towards the wanted direction
     const ux = dist > 1e-3 ? dx / dist : 0
     const uy = dist > 1e-3 ? dy / dist : 0
-    const k = Math.min(1, dt * 1.8)
+    const k = Math.min(1, dt * 1.5)
     this.vx += (ux * want - this.vx) * k
-    this.vy += (uy * want * 0.6 - this.vy) * k
+    this.vy += (uy * want * 0.5 - this.vy) * k
     this.x += this.vx * dt
     this.y += this.vy * dt
 
-    // tail: beats faster with speed, never fully stops
+    // the clip plays faster when it swims (the real fish beats its tail faster)
     const sp = Math.hypot(this.vx, this.vy) / Math.max(1, S.speed * H)
-    this.tailPhase += dt * Math.PI * 2 * S.tailHz * (0.25 + 0.75 * Math.min(1.5, sp) + (turning ? 0.6 : 0))
-    // tilt: nose up when climbing
-    const tiltGoal = Math.max(-1, Math.min(1, -this.vy / Math.max(1, Math.abs(this.vx) + 20))) * S.tilt * DEG
+    const fps = (KINDS[S.kind] ?? KINDS.rainbow).meta.fps
+    this.clipPos += dt * fps * S.clipSpeed * (0.7 + 0.8 * Math.min(1.5, sp) + (turning ? 0.5 : 0))
+
+    const tiltGoal = Math.max(-1, Math.min(1, -this.vy / Math.max(1, Math.abs(this.vx) + 15))) * S.tilt * DEG
     this.tiltNow += (tiltGoal - this.tiltNow) * Math.min(1, dt * 3)
 
-    // bubbles
     if (S.bubbles && (this.bubbleIn -= dt) <= 0) {
       this.bubbleIn = randIn(S.bubbleEvery)
       const n = 1 + Math.floor(Math.random() * 3)
       for (let i = 0; i < n; i++)
-        this.bubbles.push({
-          x: this.x + this.face * len * 0.5,
-          y: this.y - len * 0.05 + i * len * 0.12,
-          r: rand(0, 1),
-          age: -i * 0.25,
-          wob: rand(0, 6),
-        })
+        this.bubbles.push({ x: this.x + this.face * len * 0.5, y: this.y - len * 0.05, r: rand(0, 1), age: -i * 0.3, wob: rand(0, 6) })
     }
     for (const b of this.bubbles) {
       b.age += dt
       if (b.age > 0) {
-        b.y -= dt * H * 0.07
-        b.x += Math.sin(b.age * 3 + b.wob) * dt * len * 0.15
+        b.y -= dt * H * 0.06
+        b.x += Math.sin(b.age * 3 + b.wob) * dt * len * 0.12
       }
     }
-    this.bubbles = this.bubbles.filter((b) => b.y > -20 && b.age < 12)
+    this.bubbles = this.bubbles.filter((b) => b.y > -20 && b.age < 14)
   }
 
-  /** Draw the fish on the hidden canvas (white = ink), around (x, y). */
+  /** Draw the current clip frame on the hidden canvas (screen units). */
   draw(h: CanvasRenderingContext2D, H: number) {
     const S = FISH
-    const L = S.size * H
-    const ink = (v: number) => {
-      const c = Math.round(Math.max(0, Math.min(1, v)) * 255)
-      return `rgb(${c},${c},${c})`
-    }
-    const bh = S.bodyHeight / 2 // half body height (length = 1)
-    const beat = Math.sin(this.tailPhase)
-    const bend = beat * S.wave
+    const c = clip(S.kind)
+    if (!c.ready) return
+    const { meta } = c
+    const f = Math.floor(this.clipPos) % meta.frames
+    const sx = (f % meta.cols) * meta.w
+    const sy = Math.floor(f / meta.cols) * meta.h
+    const boxW = S.size * H * c.box
+    const boxH = (boxW * meta.h) / meta.w
     h.save()
     h.translate(this.x, this.y)
     h.rotate(this.tiltNow * Math.sign(this.face || 1))
-    h.scale(L * Math.max(0.06, Math.abs(this.face)) * Math.sign(this.face || 1), L)
-    // units: nose at x = +0.5, tail root at x = -0.32, fish faces +x
-
-    // tail fin (opens / closes with the beat)
-    const open = 1 - S.tailSwing * (0.5 + 0.5 * beat)
-    h.fillStyle = ink(S.finInk)
-    h.beginPath()
-    h.moveTo(-0.3, bend)
-    h.quadraticCurveTo(-0.45, bend - 0.05, -0.56, bend - bh * 0.95 * open)
-    h.quadraticCurveTo(-0.5, bend, -0.56, bend + bh * 0.95 * open)
-    h.quadraticCurveTo(-0.45, bend + 0.05, -0.3, bend)
-    h.fill()
-    // dorsal fin (top) and belly fin
-    h.beginPath()
-    h.moveTo(0.12, -bh * 0.85)
-    h.quadraticCurveTo(-0.02, -bh * 1.7, -0.2, -bh * 1.25)
-    h.quadraticCurveTo(-0.12, -bh * 0.8, -0.18, -bh * 0.55)
-    h.fill()
-    h.beginPath()
-    h.moveTo(0.0, bh * 0.85)
-    h.quadraticCurveTo(-0.08, bh * 1.45, -0.18, bh * 1.2)
-    h.quadraticCurveTo(-0.14, bh * 0.85, -0.16, bh * 0.6)
-    h.fill()
-
-    // body: a lemon shape that bends a little with the tail
-    h.fillStyle = ink(S.bodyInk)
-    h.beginPath()
-    h.moveTo(0.5, 0)
-    h.bezierCurveTo(0.45, -bh * 1.05, 0.0, -bh * 1.1, -0.2, -bh * 0.55 + bend * 0.5)
-    h.quadraticCurveTo(-0.3, -bh * 0.2 + bend, -0.34, bend)
-    h.quadraticCurveTo(-0.3, bh * 0.2 + bend, -0.2, bh * 0.55 + bend * 0.5)
-    h.bezierCurveTo(0.0, bh * 1.1, 0.45, bh * 1.05, 0.5, 0)
-    h.fill()
-
-    // stripes, gill line, side fin, eye (dark)
-    h.strokeStyle = '#000'
-    h.lineCap = 'round'
-    if (S.stripes) {
-      h.lineWidth = 0.05
-      for (const sx of [0.08, -0.1]) {
-        h.beginPath()
-        h.moveTo(sx + 0.03, -bh * 0.95)
-        h.quadraticCurveTo(sx - 0.03, 0, sx + 0.03, bh * 0.95)
-        h.stroke()
-      }
-    }
-    h.lineWidth = 0.025
-    h.beginPath()
-    h.arc(0.42, 0, bh * 0.75, Math.PI * 0.72, Math.PI * 1.28)
-    h.stroke()
-    // side fin flaps a little
-    h.fillStyle = ink(S.finInk)
-    h.beginPath()
-    h.ellipse(0.16, bh * 0.35, 0.09, 0.03 + 0.02 * Math.sin(this.tailPhase * 1.5), 0.5, 0, Math.PI * 2)
-    h.fill()
-    h.fillStyle = '#000'
-    h.beginPath()
-    h.arc(0.33, -bh * 0.25, 0.045, 0, Math.PI * 2)
-    h.fill()
+    h.scale(Math.max(0.05, Math.abs(this.face)) * Math.sign(this.face || 1), 1)
+    // a turning fish is seen more from the front/back: a bit darker
+    h.filter = `brightness(${S.brightness * (0.55 + 0.45 * Math.abs(this.face))}) contrast(${S.contrast})`
+    h.drawImage(c.img, sx, sy, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
     h.restore()
   }
 
   box(H: number) {
-    const pad = FISH.size * H * 0.75
-    return { x0: this.x - pad, y0: this.y - pad, x1: this.x + pad, y1: this.y + pad }
+    const k = KINDS[FISH.kind] ?? KINDS.rainbow
+    const pw = (FISH.size * H * k.box) / 2 + 2
+    const ph = (pw * k.meta.h) / k.meta.w + FISH.size * H * 0.15
+    return { x0: this.x - pw, y0: this.y - ph, x1: this.x + pw, y1: this.y + ph }
   }
 }
 
 // ============================ the layer ==============================
 
-/** Canvas that shows fish as letters. */
+/** Canvas that shows fish as letters (two layers: detail letters + blocks). */
 export class FishLayer {
   fish: Fish[] = []
   private ctx: CanvasRenderingContext2D
@@ -242,6 +211,7 @@ export class FishLayer {
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!
     this.font = getComputedStyle(canvas).fontFamily || 'monospace'
+    clip(FISH.kind) // start loading the clip
     this.resize()
   }
 
@@ -266,7 +236,7 @@ export class FishLayer {
     this.cols = Math.ceil(this.W / this.cellW)
     this.rows = Math.ceil(this.H / this.lineH)
     this.matcher = new ShapeAscii(this.font, S.fontSize, this.cellW, this.lineH, {
-      chars: S.letters, sub: [6, 9], contrast: S.contrast, minInk: S.minInk,
+      chars: S.letters, sub: [6, 9], contrast: S.edge, minInk: S.minInk,
     })
     this.hidden.width = this.cols * this.matcher.sx
     this.hidden.height = this.rows * this.matcher.sy
@@ -287,7 +257,7 @@ export class FishLayer {
     const { ctx, hctx, cellW, lineH, cols, rows } = this
     if (this.key !== this.settingsKey()) this.resize()
     const m = this.matcher!
-    m.setContrast(S.contrast)
+    m.setContrast(S.edge)
     ctx.clearRect(0, 0, this.W, this.H)
     ctx.fillStyle = S.color
     ctx.font = `${S.fontSize}px ${this.font}`
@@ -299,16 +269,41 @@ export class FishLayer {
       const bw = c1 - c0, bh = r1 - r0
       if (bw > 0 && bh > 0) {
         hctx.setTransform(1, 0, 0, 1, 0, 0)
+        hctx.filter = 'none'
         hctx.fillStyle = '#000'
         hctx.fillRect(c0 * sx, r0 * sy, bw * sx, bh * sy)
         hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
         f.draw(hctx, this.H)
         const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
+        // layer 1: detail letters (by shape)
+        ctx.globalCompositeOperation = 'source-over'
+        ctx.globalAlpha = 1
         m.convert(data, bw, bh).forEach((line, y) => {
           if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
         })
+        // layer 2: blocks by cell brightness, "screen" over layer 1
+        if (S.blocks && S.blockMix > 0) {
+          ctx.globalCompositeOperation = 'screen'
+          ctx.globalAlpha = Math.min(1, S.blockMix)
+          const rowPx = bw * sx * 4
+          for (let cy = 0; cy < bh; cy++) {
+            let line = ''
+            for (let cx = 0; cx < bw; cx++) {
+              let sum = 0
+              for (let yy = 0; yy < sy; yy++) {
+                const o = (cy * sy + yy) * rowPx + cx * sx * 4
+                for (let xx = 0; xx < sx; xx++) sum += data[o + xx * 4]
+              }
+              const v = sum / (sx * sy * 255)
+              const t = (v - S.blockFrom) / Math.max(0.01, 1 - S.blockFrom)
+              line += t <= 0 ? ' ' : BLOCKS[Math.min(BLOCKS.length - 1, 1 + Math.floor(t * (BLOCKS.length - 1)))]
+            }
+            if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + cy) * lineH)
+          }
+          ctx.globalCompositeOperation = 'source-over'
+          ctx.globalAlpha = 1
+        }
       }
-      // bubbles: single letters on the grid, bigger as they rise
       for (const bb of f.bubbles) {
         if (bb.age < 0) continue
         const ch = bb.age < 1.2 ? '.' : bb.r < 0.5 ? 'o' : 'O'
@@ -324,6 +319,7 @@ export class FishLayer {
 /** Runs one fish on a canvas for the studio. Click = catch (a new one comes). */
 export function startFish(canvas: HTMLCanvasElement) {
   const layer = new FishLayer(canvas)
+  if (import.meta.env.DEV) (window as unknown as { __studioFish: FishLayer }).__studioFish = layer
   let raf = 0, last = performance.now(), wait = 0.3
   const spawn = () => {
     layer.fish = [new Fish(layer.W, layer.H)]
