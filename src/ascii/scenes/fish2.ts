@@ -59,20 +59,19 @@ export const FISH2 = {
   blockFrom: 0.3,
   // ---- shine: bright parts glow white + sparkles (whimsy look, like the ASCII jellyfish reel) ----
   shineOn: 'clown-video', // which fish: 'off', 'all' or one kind (clownfish first)
-  shineFrom: 0.9, // brightness where letters start to shine white (0..1)
+  shineFrom: 0.62, // brightness where letters start to shine white (0..1)
   shineColor: '#ffffff',
   shineContrast: 1.35, // extra contrast for these fish (whites brighter, darks darker)
   glow: 0.9, // glow around the bright letters (in letter widths, 0 = none)
   shimmer: 0.35, // bright letters twinkle a little (0 = still)
   sparks: 3, // sparkles per second around the bright parts
-  // ---- colour: the sheets are grey, so each letter gets ONE clean colour for its part
-  //      (dark edges / body / white stripes) — flat colours, no shading filter ----
+  // ---- colour: the sheets are grey, so the letters get colours by brightness ----
   tintOn: 'clown-video', // which fish: 'off', 'all' or one kind
-  tintDark: '#3a3a3a', // dark parts (black stripe edges)
-  tintMid: '#ff7300', // middle parts (the orange body), full bright orange
-  tintLight: '#ffffff', // bright parts (white stripes) stay white
-  tintSplit: [0.2, 0.9] as P2, // brightness where dark -> body and body -> white
-  tintLift: 0.6, // < 1 brightens the middle greys (fuller body, but moves the split)
+  tintDark: '#6a1006', // darkest letters (deep red edges)
+  tintMid: '#ff5a0a', // middle letters (the orange body)
+  tintLight: '#ffc23a', // light letters (yellow, below the white shine)
+  tintSteps: 8, // colour steps from dark to light (smooth range)
+  tintLift: 0.55, // brightens the middle greys first (< 1 = more letters, fuller body)
   // ---- swimming ----
   speed: 0.07, // screen heights per second
   swimSpeed: 1, // how fast the swim cycle (tail) plays
@@ -112,6 +111,14 @@ function sheet(kind: string) {
 /** z = depth when it was let out (0 front .. 1 back), for the water surface height */
 /** does this fish get the shine look? */
 const shines = (kind: string) => FISH2.shineOn === 'all' || FISH2.shineOn === kind
+/** colour between a -> b -> c at f (0..1), as rgb() */
+function ramp3(a: string, b: string, c: string, f: number) {
+  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  const [p, q, t] = f < 0.5 ? [hex(a), hex(b), f * 2] : [hex(b), hex(c), (f - 0.5) * 2]
+  const m = p.map((v, i) => Math.round(v + (q[i] - v) * t))
+  return `rgb(${m[0]},${m[1]},${m[2]})`
+}
+
 /** does this fish get colours? */
 const tinted = (kind: string) => FISH2.tintOn === 'all' || FISH2.tintOn === kind
 
@@ -488,17 +495,18 @@ export class Fish2Layer {
     return this.lift
   }
 
-  /** Colour by part: each letter is drawn in the flat colour of its part
-   *  (dark edges, orange body, white stripes) — no shading, full colours. */
+  /** Colour by brightness: a smooth range dark -> mid -> light in tintSteps steps. */
   private drawTint(data: Uint8ClampedArray, lines: string[], c0: number, r0: number, bw: number, bh: number, sx: number, sy: number) {
     const S = FISH2
     const { ctx, cellW, lineH } = this
     const rowW = bw * sx
-    const [a, b] = S.tintSplit
-    const parts: string[][] = [[], [], []]
+    const n = Math.max(2, Math.round(S.tintSteps))
+    // the brightest letters shine white anyway: spread the colours below that
+    const top = S.shineOn === 'off' ? 1 : S.shineFrom
+    const parts: string[][] = Array.from({ length: n }, () => [])
     for (let y = 0; y < bh; y++) {
       const line = lines[y] ?? ''
-      const row: string[][] = [[], [], []]
+      const row: string[][] = Array.from({ length: n }, () => [])
       for (let x = 0; x < bw; x++) {
         const ch = line[x] ?? ' '
         let q = -1
@@ -509,16 +517,14 @@ export class Fish2Layer {
             for (let i = 0; i < sx; i++) sum += data[o + i * 4]
           }
           const v = sum / (sx * sy) / 255
-          q = v < a ? 0 : v < b ? 1 : 2
+          q = Math.min(n - 1, Math.floor(Math.min(1, v / Math.max(0.05, top)) * n))
         }
-        for (let k = 0; k < 3; k++) row[k].push(k === q ? ch : ' ')
+        for (let k = 0; k < n; k++) row[k].push(k === q ? ch : ' ')
       }
-      for (let k = 0; k < 3; k++) parts[k].push(row[k].join(''))
+      for (let k = 0; k < n; k++) parts[k].push(row[k].join(''))
     }
-    const colors = [S.tintDark, S.tintMid, S.tintLight]
-    ctx.globalAlpha = 1
-    for (let k = 0; k < 3; k++) {
-      ctx.fillStyle = colors[k]
+    for (let k = 0; k < n; k++) {
+      ctx.fillStyle = ramp3(S.tintDark, S.tintMid, S.tintLight, k / (n - 1))
       parts[k].forEach((line, y) => {
         if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
       })
