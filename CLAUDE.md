@@ -189,6 +189,11 @@ Discord/
   (meal count never shown), feed · 1 = food in hand (my fish follow the pointer), admin picks the
   hungriest fish as eater. Point animals + glow lines pass behind the tank; catch waves stay whole.
   Fish swim diagonally (pitch: 25° wander, 60° chase). Not yet tested with a 2nd real person.
+- Aquarium tank view (2026-11-28, local, not pushed): `src/ascii/scenes/tankview.ts` on a 2nd canvas
+  BEHIND the fish (`.env-stage` / `.env-back` in Environment.tsx), studio "aquarium tank" (has a fish;
+  final.json "tankview" {}). Layered surface + glints + under layers, light beams, pebble floor = ONE round
+  letter per pebble in tight rows (own letter size `pebbleFont`), bright front row fading below. Big stones
+  off (rocks = 0, user adds later); plants / wood not yet. Bubbles pop at `tankSurfaceY`. vault/Decisions/034.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
