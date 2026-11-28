@@ -9,6 +9,7 @@ import {
   type ServerConfig,
   type SignedConfig,
 } from './server'
+import type { SignedTank } from './aquarium/tank'
 
 // What every user shares with everyone else.
 export type Presence = {
@@ -57,7 +58,29 @@ function isGullMsg(m: unknown): m is GullMsg {
   return false
 }
 
-export type OnlineUser = Presence & { id: string; self: boolean; admin?: boolean }
+/** Aquarium messages (lobby action 'aqua'). More types will come later. */
+export type AquaMsg = { type: 'tank'; signed: SignedTank }
+
+export type AquaListener = (msg: AquaMsg, fromUserId: string) => void
+
+function isAquaMsg(m: unknown): m is AquaMsg {
+  if (!m || typeof m !== 'object') return false
+  const x = m as Record<string, unknown>
+  if (x.type === 'tank') {
+    const s = x.signed as Record<string, unknown> | null
+    return (
+      !!s &&
+      typeof s === 'object' &&
+      typeof s.body === 'string' &&
+      s.body.length <= 20_000 &&
+      typeof s.sig === 'string' &&
+      s.sig.length <= 200
+    )
+  }
+  return false
+}
+
+export type OnlineUser =Presence & { id: string; self: boolean; admin?: boolean }
 
 export type LobbyStatus = 'connecting' | 'online'
 
@@ -140,6 +163,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
   const configActionRef = useRef<MessageAction<SignedConfig> | null>(null)
   const gullActionRef = useRef<MessageAction<GullMsg> | null>(null)
   const gullListenersRef = useRef(new Set<GullListener>())
+  const aquaActionRef = useRef<MessageAction<AquaMsg> | null>(null)
+  const aquaListenersRef = useRef(new Set<AquaListener>())
   const refreshRef = useRef<() => void>(() => {})
   const messagesRef = useRef<ChatMessage[]>([])
   // Survives reconnects, so my state is restored after rejoining.
@@ -210,6 +235,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     const chat = room.makeAction<ChatMessage[]>('chat')
     const configAction = room.makeAction<SignedConfig>('config')
     const gullAction = room.makeAction<GullMsg>('gull')
+    const aquaAction = room.makeAction<AquaMsg>('aqua')
+    aquaActionRef.current = aquaAction
     presenceRef.current = presence
     chatRef.current = chat
     configActionRef.current = configAction
@@ -254,6 +281,10 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
         if (!isGullMsg(data)) return
         for (const fn of gullListenersRef.current) fn(data, ctx.userId)
       }),
+      aquaAction.onMessage((data, ctx) => {
+        if (!isAquaMsg(data)) return
+        for (const fn of aquaListenersRef.current) fn(data, ctx.userId)
+      }),
       room.onError((e) => {
         if (e.code === 'decrypt-failed') {
           setDecryptFailed(true)
@@ -284,6 +315,7 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
       chatRef.current = null
       configActionRef.current = null
       gullActionRef.current = null
+      aquaActionRef.current = null
       room.leave()
     }
   }, [name, password, srv, epoch, addMessages, acceptConfig])
@@ -336,7 +368,22 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     }
   }, [])
 
+  /** Aquarium: send a message to everyone in the lobby. */
+  const sendAqua = useCallback((msg: AquaMsg) => {
+    aquaActionRef.current?.send(msg).catch(() => {})
+  }, [])
+
+  /** Aquarium: listen for messages from others. Returns "stop listening". */
+  const onAqua = useCallback((fn: AquaListener) => {
+    aquaListenersRef.current.add(fn)
+    return () => {
+      aquaListenersRef.current.delete(fn)
+    }
+  }, [])
+
   return {
+    sendAqua,
+    onAqua,
     users,
     status,
     warning,

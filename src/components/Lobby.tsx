@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLobby } from '../lobby'
+import { useTank } from '../aquarium/useTank'
 import {
   MAX_CHANNEL_NAME,
   MAX_CHANNELS,
@@ -108,6 +109,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     publishConfig,
     sendGull,
     onGull,
+    sendAqua,
+    onAqua,
   } = useLobby(name, password, srv, lobbyEpoch)
 
   // --- environments (aquarium) ------------------------------------------
@@ -312,6 +315,17 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     () => rawUsers.map((u) => (adminIds.has(u.id) ? { ...u, admin: true } : u)),
     [rawUsers, adminIds],
   )
+
+  // The shared aquarium tank (the admin's browser is the source of truth).
+  const { tank, adminOnline } = useTank({
+    srv,
+    adminKey,
+    adminPublicKey: config?.adminKey ?? null,
+    isAdmin,
+    users,
+    sendAqua,
+    onAqua,
+  })
 
   const editConfig = async (change: (c: ServerConfig) => ServerConfig) => {
     if (!adminKey || !config) return
@@ -972,6 +986,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           {env && !(watchView && !watchMini) && !(previewView && !previewMini) && (
             <Environment
               env={env}
+              tank={tank}
+              adminOnline={adminOnline}
               others={users.filter((u) => u.env === env && u.id !== selfId).map((u) => u.name)}
               onLeave={() => setEnv(null)}
             />

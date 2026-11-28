@@ -1540,6 +1540,7 @@ button.shop-item:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  position: relative;
 }
 
 .env-bar {
@@ -1562,4 +1563,15 @@ button.shop-item:disabled {
   width: 100%;
   display: block;
   font-family: var(--font);
+}
+
+.env-note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted, #888);
+  pointer-events: none;
 }
