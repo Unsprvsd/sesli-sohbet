@@ -19,8 +19,8 @@ export const DECOR = {
   // ---- stones ----
   stoneColor: '#7b7f7a',
   stoneEdge: '#dfe4dc', // colour of the bright rim
-  stoneLetters: ' .,:;-=+*%#@', // dark -> bright
-  stoneBright: 0.55,
+  stoneLetters: '.,:;-=+*%#@', // dark -> bright
+  stoneBright: 0.9,
   stoneRim: 0.8, // rim brightness
   stoneLight: 1, // how strong the light from the top left is
   stoneLumps: 0.12, // how bumpy the outline is
@@ -169,34 +169,41 @@ function stone(g: DecorGrid, it: DecorItem, time: number) {
   const skew = (rnd() - 0.5) * 0.5 // top leans a bit left / right
   const sd = rnd() * 100
   const df = 1 - S.backDim * it.t
-  const rimW = 1.3 * Math.max(g.cellW / rx, g.lineH / ry)
   const ramp = S.stoneLetters || '#'
   const lx = -0.5, ly = 0.75, lz = 0.45
   const ll = Math.hypot(lx, ly, lz)
+  /** shape: 0 = middle .. 1 = outline, > 1 = outside */
+  const shape = (c: number, r: number) => {
+    const ny = (p.y - (r + 0.5) * g.lineH) / ry
+    if (ny < -0.08) return 2 // a bit sunk into the gravel
+    const yy = Math.max(0, ny)
+    const nx = ((c + 0.5) * g.cellW - p.x) / rx - skew * yy
+    const ang = Math.atan2(yy, nx)
+    const lump = 1 + S.stoneLumps * (Math.sin(ang * 3 + sd) * 0.6 + Math.sin(ang * 7 + sd * 2) * 0.4)
+    return Math.pow(Math.pow(Math.abs(nx), 2.3) + Math.pow(yy, 2.3), 1 / 2.3) / lump
+  }
   const c0 = Math.max(0, Math.floor((p.x - rx * 1.4) / g.cellW)), c1 = Math.min(g.cols, Math.ceil((p.x + rx * 1.4) / g.cellW))
   const r0 = Math.max(0, Math.floor((p.y - ry * 1.3) / g.lineH)), r1 = Math.min(g.rows, Math.ceil((p.y + g.lineH) / g.lineH))
   for (let r = r0; r < r1; r++)
     for (let c = c0; c < c1; c++) {
       const i = r * g.cols + c
       if (!g.inside(i)) continue
+      const d = shape(c, r)
+      if (d > 1) continue
       const ny = (p.y - (r + 0.5) * g.lineH) / ry
-      if (ny < -0.08) continue // a bit sunk into the gravel
       const yy = Math.max(0, ny)
       const nx = ((c + 0.5) * g.cellW - p.x) / rx - skew * yy
-      const ang = Math.atan2(yy, nx)
-      const lump = 1 + S.stoneLumps * (Math.sin(ang * 3 + sd) * 0.6 + Math.sin(ang * 7 + sd * 2) * 0.4)
-      const d = Math.pow(Math.pow(Math.abs(nx), 2.3) + Math.pow(yy, 2.3), 1 / 2.3) / lump
-      if (d > 1) continue
       const nz = Math.sqrt(Math.max(0, 1 - d * d))
       const lam = Math.max(0, (nx * lx + yy * ly + nz * lz) / ll) * S.stoneLight
-      if (d > 1 - rimW && ny > 0.03) {
+      // outline = one letter thick: a cell with the outside right above / left / right of it
+      if (ny > 0.03 && (shape(c, r - 1) > 1 || shape(c - 1, r) > 1 || shape(c + 1, r) > 1)) {
         // bright rim (brighter where the light hits)
         const b = S.stoneRim * (0.35 + 0.65 * clamp01(lam)) * df
         g.put(i, D_EDGE, b, letterAt(ramp, 0.55 + 0.45 * b), true)
         continue
       }
       const grain = (hash(c, r, sd) - 0.5) * S.stoneGrain
-      let b = S.stoneBright * (0.06 + 0.75 * lam * lam + grain) * (0.45 + 0.55 * nz)
+      let b = S.stoneBright * (0.28 + 0.7 * lam + grain) * (0.5 + 0.5 * nz)
       const up = clamp01(yy * 1.6 - 0.4) * nz
       if (up > 0) b += g.caustic(it.u + nx * it.size * 0.5, it.t, time) * S.stoneCaustic * up
       b = clamp01(b) * df
