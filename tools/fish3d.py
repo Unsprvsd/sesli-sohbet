@@ -60,10 +60,15 @@ def parse():
     # moving parts (off by default; model units: x -0.5 tail .. +0.5 nose, y up)
     p.add_argument('--pec', type=str, default='',
                    help='side fin outline "x,y;x,y;..." (first point = root): cut from the skin, flaps')
+    p.add_argument('--pec-synth', type=str, default='',
+                   help='"tone,opacity": DRAW the side fin (light, see-through, rays) instead of cutting it '
+                        'from the skin (for fish whose side fin is clear in the video)')
     p.add_argument('--pec-amp', type=float, default=45, help='side fin flap angle (deg)')
-    p.add_argument('--pec-beats', type=int, default=2, help='side fin beats per swim cycle')
-    p.add_argument('--mouth', type=str, default='', help='"x,y,jaw": mouth corner + jaw length; opens and closes')
-    p.add_argument('--mouth-open', type=float, default=22, help='jaw opening (deg)')
+    p.add_argument('--pec-beats', type=int, default=1, help='side fin beats per swim cycle')
+    p.add_argument('--mouth', type=str, default='',
+                   help='"x,y,r": mouth at the snout tip + lip size; "vacuum" mouth: lips push forward and part')
+    p.add_argument('--mouth-gap', type=float, default=0.018, help='how far the lips part (model units)')
+    p.add_argument('--mouth-push', type=float, default=0.02, help='how far the lips push forward (model units)')
     p.add_argument('--eye', type=str, default='', help='"x,y,r": paint a clear eye here (both sides)')
     p.add_argument('--quality', type=int, default=85, help='WebP quality of the sheet')
     p.add_argument('--preview', type=str, default='')
@@ -277,7 +282,7 @@ def body_z(m, a, x, y):
 
 def add_parts(m, a, P, N, T, K, U, A):
     """Side fins (own flaps), inside of the mouth. Returns the bigger arrays + part info:
-    part 0 = fixed, 1 = side fin right (+z), 2 = side fin left (-z), 3 = lower jaw."""
+    part 0 = fixed, 1 = side fin right (+z), 2 = side fin left (-z), 3 = lips."""
     part = np.zeros(len(P), np.int8)
     ex = {'P': [], 'N': [], 'T': [], 'K': [], 'U': [], 'A': [], 'part': []}
     info = {}
@@ -297,31 +302,44 @@ def add_parts(m, a, P, N, T, K, U, A):
         pts = np.array([to_px(m, x, y) for x, y in poly], np.float32)
         msk = np.zeros((m['h'], m['w']), np.uint8)
         cv2.fillPoly(msk, [np.round(pts * 8).astype(np.int32)], 1, lineType=cv2.LINE_8, shift=3)
-        # the body under the fin: fill the painted fin from its surroundings
-        hole = cv2.dilate(msk, np.ones((3, 3), np.uint8))
-        t8 = np.clip(m['tex'] * 255, 0, 255).astype(np.uint8)
-        m['tex'] = cv2.inpaint(t8, hole, 5, cv2.INPAINT_TELEA).astype(np.float32) / 255
+        synth = [float(v) for v in a.pec_synth.split(',')] if a.pec_synth else None
+        if not synth:
+            # the body under the fin: fill the painted fin from its surroundings
+            hole = cv2.dilate(msk, np.ones((3, 3), np.uint8))
+            t8 = np.clip(m['tex'] * 255, 0, 255).astype(np.uint8)
+            m['tex'] = cv2.inpaint(t8, hole, 5, cv2.INPAINT_TELEA).astype(np.float32) / 255
         zr = body_z(m, a, root[0], root[1])
         reach = float(np.max(np.hypot(poly[:, 0] - root[0], poly[:, 1] - root[1])))
         info['pec'] = (root[0], root[1], zr, reach)
-        ys, xs = np.where(cv2.resize(msk, None, fx=3, fy=3, interpolation=cv2.INTER_NEAREST) > 0)
+        big = cv2.resize(msk, None, fx=3, fy=3, interpolation=cv2.INTER_NEAREST)
+        edge = cv2.distanceTransform(big, cv2.DIST_L2, 3) / 3  # distance to the fin edge (video px)
+        ys, xs = np.where(big > 0)
         for side in (1, -1):
-            for px, py in zip(xs / 3 + 1 / 6, ys / 3 + 1 / 6):
+            for px, py, de in zip(xs / 3 + 1 / 6, ys / 3 + 1 / 6, edge[ys, xs]):
                 x, y = m['to_x'](px), m['to_y'](py)
                 z = body_z(m, a, x, y) + 0.006
-                add((x, y, side * z), (0.0, 0.0, float(side)), 0.5, 1, 1.0, 1 if side > 0 else 2)
+                tone, op = 0.5, 1.0
+                if synth:
+                    # drawn fin: fine rays from the root, a bit more see-through at the root
+                    ang = math.atan2(y - root[1], x - root[0])
+                    dd = min(1.0, math.hypot(x - root[0], y - root[1]) / reach)
+                    tone = synth[0] * (0.8 + 0.2 * math.cos(ang * 40))
+                    op = synth[1] * (0.6 + 0.4 * dd)
+                    if de < 1.6 and dd > 0.25:  # thin darker rim: a clear fin is seen by its edge
+                        tone, op = synth[0] * 0.35, max(op, 0.95)
+                add((x, y, side * z), (0.0, 0.0, float(side)), tone, 1, op, 1 if side > 0 else 2)
     if a.mouth:
-        mx, my, jaw = (float(v) for v in a.mouth.split(','))
-        info['mouth'] = (mx - jaw, my)
-        # lower jaw = body points below the mouth line, in front of the hinge
-        sel = (P[:, 0] > mx - jaw) & (P[:, 1] < my) & (P[:, 1] > my - jaw * 0.9)
-        part[sel] = 3
-        # dark inside of the mouth: a wedge inside the head, hidden while the mouth is closed
-        for x in np.arange(mx - jaw * 0.9, 0.5, 0.002):
-            for y in np.arange(my - jaw * 0.6, my + 0.004, 0.002):
-                zz = body_z(m, a, x, y) * 0.75
-                for z in np.linspace(-zz, zz, 9):
-                    add((x, y, z), (1.0, 0.0, 0.0), 0.02, 4, 1.0, 0)
+        mx, my, r = (float(v) for v in a.mouth.split(','))
+        info['mouth'] = (mx, my, r)
+        # lips = body points close to the mouth (they move, weighted by the distance)
+        part[np.hypot(P[:, 0] - mx, P[:, 1] - my) < r] = 3
+        # dark inside of the mouth: a small round tube inside the snout, hidden while closed;
+        # it moves forward with the lips (part 3 too)
+        for x in np.arange(mx - r * 0.8, mx + 0.01, 0.0015):
+            for y in np.arange(my - r * 0.35, my + r * 0.35, 0.0015):
+                zz = max(0.002, body_z(m, a, x, y) * 0.7)
+                for z in np.linspace(-zz, zz, 7):
+                    add((x, y, z), (1.0, 0.0, 0.0), 0.02, 4, 1.0, 3)
     if not ex['P']:
         return P, N, T, K, U, A, part, info
 
@@ -353,16 +371,14 @@ def pose_parts(P, N, part, info, phase, a):
             N2[sel, 0] = s_
             N2[sel, 2] = side * c
     if 'mouth' in info:
-        hx, hy = info['mouth']
+        # "vacuum" mouth: the lips push forward and part into a small round opening
+        mx, my, r = info['mouth']
         sel = part == 3
-        op = math.radians(a.mouth_open) * (0.5 - 0.5 * math.cos(phase))
-        c, s_ = math.cos(-op), math.sin(-op)
-        x, y = P[sel, 0] - hx, P[sel, 1] - hy
-        P2[sel, 0] = hx + x * c - y * s_
-        P2[sel, 1] = hy + x * s_ + y * c
-        nx, ny = N[sel, 0], N[sel, 1]
-        N2[sel, 0] = nx * c - ny * s_
-        N2[sel, 1] = nx * s_ + ny * c
+        op = 0.5 - 0.5 * math.cos(phase)
+        dy = P[sel, 1] - my
+        w = np.clip(1 - np.hypot(P[sel, 0] - mx, dy) / r, 0, 1) ** 2
+        P2[sel, 0] = P[sel, 0] + a.mouth_push * op * w
+        P2[sel, 1] = P[sel, 1] + np.tanh(dy / (r * 0.15)) * a.mouth_gap * 0.5 * op * w
     return P2, N2
 
 
@@ -491,6 +507,7 @@ def main():
     P, N, T, K, U, Aop = build_model(m, a)
     P, N, T, K, U, Aop, part, info = add_parts(m, a, P, N, T, K, U, Aop)
     ymid = m['y_mid']  # centre the whole fish (fins too) in its picture
+    T0 = T.copy()
     if a.skin == 'video':
         # MOCKUP: every point takes its grey from the video picture right in front of it
         # (side projection, both sides the same). The video has its own eye -> no painted eye.
@@ -505,6 +522,8 @@ def main():
         T = np.where(K == 1, fT * 1.15, T)  # see-through tail fin: a bit lighter than the video
         T = np.clip(T, 0.05, 1.0).astype(np.float32)
         K = np.where(K == 2, 0, K).astype(np.int8)
+    if a.pec_synth:
+        T = np.where((part == 1) | (part == 2), T0, T).astype(np.float32)  # keep the drawn fin tones
     T = np.where(K == 4, 0.02, T).astype(np.float32)  # inside of the mouth
     K = np.where(K == 4, 0, K).astype(np.int8)
     if a.eye:
