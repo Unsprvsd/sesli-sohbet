@@ -65,6 +65,13 @@ export const FISH2 = {
   glow: 0.9, // glow around the bright letters (in letter widths, 0 = none)
   shimmer: 0.35, // bright letters twinkle a little (0 = still)
   sparks: 3, // sparkles per second around the bright parts
+  // ---- colour: the sheets are grey, so the letters get colours by brightness ----
+  tintOn: 'clown-video', // which fish: 'off', 'all' or one kind
+  tintDark: '#6a1006', // darkest letters (deep red edges)
+  tintMid: '#ff5a0a', // middle letters (the orange body)
+  tintLight: '#ffc23a', // light letters (yellow, below the white shine)
+  tintSteps: 8, // colour steps from dark to light (smooth range)
+  tintLift: 0.55, // brightens the middle greys first (< 1 = more letters, fuller body)
   // ---- swimming ----
   speed: 0.07, // screen heights per second
   swimSpeed: 1, // how fast the swim cycle (tail) plays
@@ -104,6 +111,16 @@ function sheet(kind: string) {
 /** z = depth when it was let out (0 front .. 1 back), for the water surface height */
 /** does this fish get the shine look? */
 const shines = (kind: string) => FISH2.shineOn === 'all' || FISH2.shineOn === kind
+/** colour between a -> b -> c at f (0..1), as rgb() */
+function ramp3(a: string, b: string, c: string, f: number) {
+  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  const [p, q, t] = f < 0.5 ? [hex(a), hex(b), f * 2] : [hex(b), hex(c), (f - 0.5) * 2]
+  const m = p.map((v, i) => Math.round(v + (q[i] - v) * t))
+  return `rgb(${m[0]},${m[1]},${m[2]})`
+}
+
+/** does this fish get colours? */
+const tinted = (kind: string) => FISH2.tintOn === 'all' || FISH2.tintOn === kind
 
 type Spark = { x: number; y: number; age: number; life: number }
 
@@ -398,6 +415,8 @@ export class Fish2Layer {
   private lut = new Uint8ClampedArray(256)
   private lutKey = ''
   private lutShine = new Uint8ClampedArray(256)
+  private lift = new Uint8ClampedArray(256)
+  private liftKey = -1
   private lutShineKey = ''
   /** sparkles around the bright parts (canvas px) */
   private sparks: Spark[] = []
@@ -464,6 +483,53 @@ export class Fish2Layer {
       lut[0] = 0
     }
     return lut
+  }
+
+  /** grey -> brighter grey for coloured fish (middle greys lifted, black stays black) */
+  private liftTable() {
+    const k = FISH2.tintLift
+    if (k !== this.liftKey) {
+      this.liftKey = k
+      for (let v = 0; v < 256; v++) this.lift[v] = v === 0 ? 0 : 255 * Math.pow(v / 255, Math.max(0.1, k))
+    }
+    return this.lift
+  }
+
+  /** Colour by brightness: a smooth range dark -> mid -> light in tintSteps steps. */
+  private drawTint(data: Uint8ClampedArray, lines: string[], c0: number, r0: number, bw: number, bh: number, sx: number, sy: number) {
+    const S = FISH2
+    const { ctx, cellW, lineH } = this
+    const rowW = bw * sx
+    const n = Math.max(2, Math.round(S.tintSteps))
+    // the brightest letters shine white anyway: spread the colours below that
+    const top = S.shineOn === 'off' ? 1 : S.shineFrom
+    const parts: string[][] = Array.from({ length: n }, () => [])
+    for (let y = 0; y < bh; y++) {
+      const line = lines[y] ?? ''
+      const row: string[][] = Array.from({ length: n }, () => [])
+      for (let x = 0; x < bw; x++) {
+        const ch = line[x] ?? ' '
+        let q = -1
+        if (ch !== ' ') {
+          let sum = 0
+          for (let j = 0; j < sy; j++) {
+            const o = ((y * sy + j) * rowW + x * sx) * 4
+            for (let i = 0; i < sx; i++) sum += data[o + i * 4]
+          }
+          const v = sum / (sx * sy) / 255
+          q = Math.min(n - 1, Math.floor(Math.min(1, v / Math.max(0.05, top)) * n))
+        }
+        for (let k = 0; k < n; k++) row[k].push(k === q ? ch : ' ')
+      }
+      for (let k = 0; k < n; k++) parts[k].push(row[k].join(''))
+    }
+    for (let k = 0; k < n; k++) {
+      ctx.fillStyle = ramp3(S.tintDark, S.tintMid, S.tintLight, k / (n - 1))
+      parts[k].forEach((line, y) => {
+        if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
+      })
+    }
+    ctx.fillStyle = S.color
   }
 
   /** Shine look: letters brighter than shineFrom are drawn again in white with a glow,
@@ -610,7 +676,12 @@ export class Fish2Layer {
         const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
         const shine = g.fish.some((f) => shines(f.k))
         const lut = this.toneTable(shine)
-        for (let p = 0; p < data.length; p += 4) data[p] = data[p + 1] = data[p + 2] = lut[data[p]]
+        const tint = g.fish.some((f) => tinted(f.k))
+        const lift = tint ? this.liftTable() : null
+        for (let p = 0; p < data.length; p += 4) {
+          const v = lift ? lift[lut[data[p]]] : lut[data[p]]
+          data[p] = data[p + 1] = data[p + 2] = v
+        }
         const write = (lines: string[]) =>
           lines.forEach((line, y) => {
             if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
@@ -618,7 +689,8 @@ export class Fish2Layer {
         ctx.globalCompositeOperation = 'source-over'
         ctx.globalAlpha = 1
         const lines = m.convert(data, bw, bh)
-        write(lines)
+        if (tint) this.drawTint(data, lines, c0, r0, bw, bh, sx, sy)
+        else write(lines)
         if (shine) this.drawShine(data, lines, c0, r0, bw, bh, sx, sy, time, dt, g.fish.length)
         if (S.blocks && S.blockMix > 0) {
           ctx.globalCompositeOperation = 'screen'
