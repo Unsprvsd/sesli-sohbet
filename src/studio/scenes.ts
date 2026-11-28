@@ -39,6 +39,7 @@ export const SCENES: Scene[] = [
     note: 'STYLIZED 3D fish designed from the rainbowfish video (tools/fish3d.py): rendered in advance from 25 angles x 12 swim frames; the app only picks / blends pictures, the other half is mirrored. Slow steering turns through the depth. "turn now" = next point behind it.',
     settings: FISH2,
     knobs: [
+      { key: 'kind', label: 'fish skin', kind: 'choice', options: { stylized: 'rainbow', 'video (mockup)': 'rainbow-video' } },
       n('size', 'size (length)', 0.04, 0.6, 0.005, 'part of the screen height'),
       n('fontSize', 'letter size', 3, 16, 1, 'smaller = more detail'),
       n('brightness', 'brightness', 0.3, 3, 0.05),

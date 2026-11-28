@@ -5,7 +5,10 @@ Fish v2 idea: the fish is not cut / bent at run time any more. We design it in 3
 picks the right picture. Stylized, not realistic: few flat tones, simple stripes, clear eye,
 bright outline (reads well in letters). Grey.
 
-    python tools/fish3d.py <kind> [--preview out.png] [--angles 25] [--frames 12]
+    python tools/fish3d.py <kind> [--skin toon|video] [--preview out.png] [--angles 25] [--frames 12]
+
+--skin video = MOCKUP: the real video picture (sharpest frame) is put on the 3D model as
+its skin (side projection) -> <kind>3dv.webp. Default toon = stylized -> <kind>3d.webp.
 
 Steps:
  1. MEASURE (from src/ascii/fish/<kind>.webp, made from the video by fish_sprite.py):
@@ -43,24 +46,42 @@ def parse():
     p.add_argument('--swim', type=float, default=0.07, help='tail swing (part of the length)')
     p.add_argument('--tones', type=int, default=3, help='light steps (toon)')
     p.add_argument('--stripes', type=float, default=0.8, help='how strong the stripes are')
-    p.add_argument('--rim', type=float, default=0.9, help='bright outline strength')
+    p.add_argument('--rim', type=float, default=None, help='bright outline strength (toon 0.9, video 0.35)')
+    p.add_argument('--skin', choices=['toon', 'video'], default='toon',
+                   help='toon = stylized tones; video = the real video picture as the skin (mockup)')
     p.add_argument('--preview', type=str, default='')
     p.add_argument('--no-sheet', action='store_true')
     return p.parse_args()
 
 
 # ------------------------------------------------------------------ 1. measure
+def fill_edge(tex, mask, px=4):
+    """The outer edge of the fish in the video is mixed with dark water: replace it (and
+    everything outside) with colours from just inside, so the skin has no dark border."""
+    inner = cv2.erode(mask.astype(np.uint8), np.ones((2 * px + 1, 2 * px + 1), np.uint8)).astype(np.float32)
+    num = cv2.GaussianBlur(tex * inner, (0, 0), px)
+    den = cv2.GaussianBlur(inner, (0, 0), px)
+    spread = num / np.maximum(den, 1e-4)
+    return np.where(inner > 0, tex, spread).astype(np.float32)
+
+
 def measure(kind):
     img = cv2.imread(os.path.join(OUT_DIR, kind + '.webp'), cv2.IMREAD_UNCHANGED)
     meta = json.load(open(os.path.join(OUT_DIR, kind + '.json')))
     w, h, n, cols = meta['w'], meta['h'], meta['frames'], meta['cols']
     alpha = np.zeros((h, w), np.float32)
     grey = np.zeros((h, w), np.float32)
+    sharpest, tex = -1.0, None
     for f in range(n):
         x0, y0 = (f % cols) * w, (f // cols) * h
         tile = img[y0:y0 + h, x0:x0 + w].astype(np.float32)
         alpha += tile[..., 3] / 255
         grey += tile[..., 0] * tile[..., 3] / 255
+        # the sharpest frame = the skin for the "video" mockup
+        a_ = tile[..., 3] / 255
+        sh = float((np.abs(cv2.Laplacian(tile[..., 0], cv2.CV_32F)) * a_).sum() / max(1.0, a_.sum()))
+        if sh > sharpest:
+            sharpest, tex = sh, tile[..., 0] / 255
     alpha /= n
     grey = grey / np.maximum(alpha * n, 1e-3) / 255 * (alpha > 0.05)
     mask = alpha > 0.5
@@ -100,6 +121,7 @@ def measure(kind):
         'w': w, 'h': h, 'xa': xa, 'xb': xb, 'length': length,
         'top': top, 'bot': bot, 'xroot': xroot, 'eye': (to_x(ex), to_y(ey)),
         'stripes': stripes, 'grey': grey, 'mask': mask, 'to_x': to_x, 'to_y': to_y,
+        'tex': fill_edge(tex / max(1e-3, float(np.percentile(tex[mask], 99))), mask),
     }
     print(f'measured: length {length}px, tail root at x={to_x(xroot):+.2f}, eye at ({to_x(ex):+.2f}, {to_y(ey):+.2f})')
     return m
@@ -203,8 +225,11 @@ def render(P, N, T, K, yaw, a, W, H):
     # light from the top, a bit from the front-left; toon steps
     L = np.array([-0.35, 0.8, 0.5]); L /= np.linalg.norm(L)
     dif = np.clip(NX * L[0] + NY * L[1] + NZ * L[2], 0, 1)
-    lvl = np.floor(dif * a.tones) / max(1, a.tones - 1)
-    shade = 0.45 + 0.55 * np.clip(lvl, 0, 1)
+    if a.skin == 'video':
+        shade = 0.6 + 0.4 * dif  # soft light: the video's own detail shows
+    else:
+        lvl = np.floor(dif * a.tones) / max(1, a.tones - 1)
+        shade = 0.45 + 0.55 * np.clip(lvl, 0, 1)
     val = T * shade
     val[K == 2] = 0.04
     # draw (2x bigger, then shrink = smooth edges), far points first
@@ -241,7 +266,21 @@ def main():
     a = parse()
     m = measure(a.kind)
     P, N, T, K, U = build_model(m, a)
-    print(f'model: {len(P)} points')
+    if a.skin == 'video':
+        # MOCKUP: every point takes its grey from the video picture right in front of it
+        # (side projection, both sides the same). The video has its own eye -> no painted eye.
+        # (OpenCV remap takes at most 32767 rows -> lay the points out 1024 wide)
+        n = len(P)
+        pad = (-n) % 1024
+        mx = np.pad((P[:, 0] + 0.5) * m['length'] + m['xa'], (0, pad)).astype(np.float32).reshape(-1, 1024)
+        my = np.pad(m['h'] / 2 - P[:, 1] * m['length'], (0, pad)).astype(np.float32).reshape(-1, 1024)
+        T = cv2.remap(m['tex'].astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).ravel()[:n]
+        T = np.where(K == 1, T * 1.35, T)  # see-through tail fin in the video = too dark
+        T = np.clip(T, 0.05, 1.0).astype(np.float32)
+        K = np.where(K == 2, 0, K).astype(np.int8)
+    if a.rim is None:
+        a.rim = 0.0 if a.skin == 'video' else 0.9
+    print(f'model: {len(P)} points, skin {a.skin}')
     W = a.size
     H = int(round(W * 0.62))
     angles = np.linspace(-90, 90, a.angles)
@@ -259,11 +298,12 @@ def main():
             for c, (g, al) in enumerate(row):
                 gv = np.clip(g * 255, 0, 255).astype(np.uint8)
                 sheet[r * H:(r + 1) * H, c * W:(c + 1) * W] = np.dstack([gv, gv, gv, np.clip(al * 255, 0, 255).astype(np.uint8)])
-        out = os.path.join(OUT_DIR, a.kind + '3d.webp')
+        name = a.kind + ('3dv' if a.skin == 'video' else '3d')
+        out = os.path.join(OUT_DIR, name + '.webp')
         cv2.imwrite(out, sheet, [cv2.IMWRITE_WEBP_QUALITY, 90])
         meta = {'angles': len(angles), 'from': -90, 'to': 90, 'frames': a.frames, 'w': W, 'h': H,
                 'fishWidth': 0.8, 'cycle': 1.2}
-        json.dump(meta, open(os.path.join(OUT_DIR, a.kind + '3d.json'), 'w'), indent=2)
+        json.dump(meta, open(os.path.join(OUT_DIR, name + '.json'), 'w'), indent=2)
         print(f'wrote {out} ({os.path.getsize(out) // 1024} KB) {meta}')
     if a.preview:
         # row 1: angles at frame 0; row 2: swim cycle at side view; on dark grey

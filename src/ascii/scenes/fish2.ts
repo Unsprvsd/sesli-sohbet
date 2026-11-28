@@ -2,6 +2,8 @@
 // Settings: FISH2 below (final values from the studio: src/ascii/final.json, key "fish2").
 // v1 (real video + 2.5D slices) is frozen: fish.ts, git tag fish-v1, vault "Fish v1".
 //
+// Two skins: stylized (<kind>3d.webp) or the real video picture put on the 3D model like a
+// mockup (<kind>3dv.webp, tools/fish3d.py --skin video).
 // The sheet (src/ascii/fish/<kind>3d.webp, made by tools/fish3d.py): rows = view angles
 // from -90° (head away from us) over 0° (side view, head right) to +90° (head towards us),
 // columns = a swim cycle. The app only PICKS the right picture: the other half of the
@@ -16,13 +18,16 @@ import { applyFinal } from '../tune'
 import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
 import rainbowUrl from '../fish/rainbow3d.webp'
 import rainbowMeta from '../fish/rainbow3d.json'
+import rainbowVideoUrl from '../fish/rainbow3dv.webp'
+import rainbowVideoMeta from '../fish/rainbow3dv.json'
 
 type P2 = [number, number]
 
 /** sheets made by tools/fish3d.py */
 type SheetMeta = { angles: number; from: number; to: number; frames: number; w: number; h: number; fishWidth: number; cycle: number }
 const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
-  rainbow: { url: rainbowUrl, meta: rainbowMeta },
+  rainbow: { url: rainbowUrl, meta: rainbowMeta }, // stylized (toon) skin
+  'rainbow-video': { url: rainbowVideoUrl, meta: rainbowVideoMeta }, // the video as the skin (mockup)
 }
 
 export const BLOCKS = ' ░▒▓█'
