@@ -4,10 +4,11 @@
 // Each person's fish swim on their own (not the same positions for everyone).
 
 import { Fish2, Fish2Layer } from './fish2'
+import { fullness } from '../../aquarium/tank'
 
 export const AQUARIUM = {}
 
-export type TankFishInfo = { id: string; kind: string }
+export type TankFishInfo = { id: string; kind: string; lastFedAt: number }
 
 export function startAquarium(canvas: HTMLCanvasElement) {
   const layer = new Fish2Layer(canvas)
@@ -25,7 +26,21 @@ export function startAquarium(canvas: HTMLCanvasElement) {
     }
     // keep the order of the list
     layer.fish = wanted.map((f) => fishById.get(f.id)!)
+    mood()
   }
+
+  // hungry fish swim slower, empty ones are sad (checked about once a second)
+  const mood = () => {
+    const now = Date.now()
+    for (const f of wanted) {
+      const fish = fishById.get(f.id)
+      if (!fish) continue
+      const full = fullness(f, now)
+      fish.speedMul = full >= 0.25 ? 1 : 0.35 + 0.65 * (full / 0.25)
+      fish.sad = full <= 0
+    }
+  }
+  let moodAt = 0
 
   let raf = 0
   let last = performance.now()
@@ -35,6 +50,10 @@ export function startAquarium(canvas: HTMLCanvasElement) {
     last = now
     // the stage may still be 0 px wide right after it opens: wait until it has a size
     if (dirty && layer.W > 0 && layer.H > 0) apply()
+    if (now - moodAt > 1000) {
+      moodAt = now
+      mood()
+    }
     layer.update(dt)
     layer.draw()
   }

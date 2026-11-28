@@ -842,6 +842,82 @@ pre.logo {
   flex-direction: column;
 }
 
+/* in the aquarium the online list takes the top half, the fish list the bottom half */
+.people-top.split {
+  flex: 1 1 50%;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.fish-box {
+  flex: 1 1 50%;
+  min-height: 0;
+  overflow-y: auto;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.fish-box h2 {
+  margin-top: 0;
+}
+
+.fish-empty {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.fish-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+
+.fish-list li {
+  padding: 4px 0;
+}
+
+.fish-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.fish-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fish-top small,
+.fish-mood {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.fish-mood {
+  margin-left: auto;
+}
+
+.fish-bar {
+  margin-top: 3px;
+  height: 5px;
+  border: 1px solid var(--line-2);
+  box-sizing: content-box;
+}
+
+.fish-fill {
+  height: 100%;
+  background: var(--text);
+}
+
+.fish-fill.low {
+  background: var(--muted);
+}
+
 /* points shop: "$ spend" at the bottom of the online list, panel opens above it */
 .shop {
   position: relative;

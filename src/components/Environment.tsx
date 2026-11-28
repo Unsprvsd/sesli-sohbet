@@ -30,7 +30,7 @@ export default function Environment({ env, tank, adminOnline, others, onLeave }:
     if (!canvas.current || env !== 'aquarium') return
     const run = startAquarium(canvas.current)
     runRef.current = run
-    if (tankRef.current) run.setFish(tankRef.current.fish.map((f) => ({ id: f.id, kind: sheetKind(f.kind) })))
+    if (tankRef.current) run.setFish(tankRef.current.fish.map((f) => ({ id: f.id, kind: sheetKind(f.kind), lastFedAt: f.lastFedAt })))
     return () => {
       runRef.current = null
       run.stop()
@@ -39,7 +39,7 @@ export default function Environment({ env, tank, adminOnline, others, onLeave }:
 
   // Update the fish when the tank changes (the canvas keeps running).
   useEffect(() => {
-    runRef.current?.setFish((tank?.fish ?? []).map((f) => ({ id: f.id, kind: sheetKind(f.kind) })))
+    runRef.current?.setFish((tank?.fish ?? []).map((f) => ({ id: f.id, kind: sheetKind(f.kind), lastFedAt: f.lastFedAt })))
   }, [tank])
 
   let note = ''

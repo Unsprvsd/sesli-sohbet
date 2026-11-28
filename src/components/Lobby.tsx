@@ -36,6 +36,7 @@ import Settings from './Settings'
 import UserName from './UserName'
 import RoomMembers from './RoomMembers'
 import Shop from './Shop'
+import FishList from './FishList'
 
 type Props = {
   name: string
@@ -1039,20 +1040,23 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       </main>
 
       <aside className="people">
-        <h2>Online · {users.length}</h2>
-        <ul className="online">
-          {users.map((u) => (
-            <li key={u.id}>
-              {u.admin ? <Crown /> : <span className="dot online" />}
-              <UserName user={u} hideYou />
-              {typeof u.score === 'number' && Number.isFinite(u.score) && u.score > 0 && (
-                <span className="score" title="Points: seagulls, spiders and butterflies caught">
-                  ~v~ {Math.min(99999, Math.floor(u.score))}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className={`people-top ${env === 'aquarium' && tank ? 'split' : ''}`}>
+          <h2>Online · {users.length}</h2>
+          <ul className="online">
+            {users.map((u) => (
+              <li key={u.id}>
+                {u.admin ? <Crown /> : <span className="dot online" />}
+                <UserName user={u} hideYou />
+                {typeof u.score === 'number' && Number.isFinite(u.score) && u.score > 0 && (
+                  <span className="score" title="Points: seagulls, spiders and butterflies caught">
+                    ~v~ {Math.min(99999, Math.floor(u.score))}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+        {env === 'aquarium' && tank && <FishList tank={tank} />}
         <Shop points={gullScore} flockCost={FLOCK_COST} onFlock={buyFlock} />
       </aside>
 

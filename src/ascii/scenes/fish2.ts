@@ -113,6 +113,10 @@ export class Fish2 {
   private phase = Math.random()
   private bubbleIn = randIn(FISH2.bubbleEvery)
   bubbles: Bubble[] = []
+  /** 1 = normal; lower = slower (hungry fish). The studio never changes it. */
+  speedMul = 1
+  /** sad fish stay low in the tank and look dim */
+  sad = false
   /** which fish (KINDS key); null = the studio setting FISH2.kind */
   kind: string | null
 
@@ -152,7 +156,8 @@ export class Fish2 {
     const S = FISH2
     const m = S.size * H * 0.75
     this.tx = rand(m, W - m)
-    this.ty = Math.max(m * 0.7, Math.min(H - m * 0.7, this.y + rand(-1, 1) * S.wander * H))
+    const wantY = this.sad ? rand(0.65, 0.85) * H : this.y + rand(-1, 1) * S.wander * H
+    this.ty = Math.max(m * 0.7, Math.min(H - m * 0.7, wantY))
     this.tz = rand(0, 1) * S.tankDepth * H
   }
 
@@ -165,7 +170,7 @@ export class Fish2 {
     const dy = this.ty - this.y
     const dist = Math.hypot(dx, dz)
 
-    let want = S.speed * H
+    let want = S.speed * H * this.speedMul
     if (this.restLeft > 0) {
       this.restLeft -= dt
       want *= 0.15
@@ -196,7 +201,7 @@ export class Fish2 {
 
     // swim cycle: faster when it swims fast or turns
     const sp = this.speedNow / Math.max(1, S.speed * H)
-    this.phase = (this.phase + (dt / this.meta.cycle) * S.swimSpeed * (0.5 + 0.6 * Math.min(1.5, sp) + Math.min(0.5, Math.abs(this.yawRate)))) % 1
+    this.phase = (this.phase + (dt / this.meta.cycle) * S.swimSpeed * (0.4 + 0.6 * this.speedMul) * (0.5 + 0.6 * Math.min(1.5, sp) + Math.min(0.5, Math.abs(this.yawRate)))) % 1
 
     const tiltGoal = Math.max(-1, Math.min(1, -this.vy / Math.max(1, this.speedNow + 5))) * S.tilt * DEG
     this.tiltNow += (tiltGoal - this.tiltNow) * Math.min(1, dt * 3)
@@ -241,7 +246,7 @@ export class Fish2 {
     const col = Math.floor(ph * meta.frames) % meta.frames
     const boxW = (S.size * H * this.scale()) / meta.fishWidth
     const boxH = (boxW * meta.h) / meta.w
-    const fog = 1 - 0.6 * S.depth * this.zn
+    const fog = (1 - 0.6 * S.depth * this.zn) * (this.sad ? 0.7 : 1)
     h.save()
     h.translate(this.x, this.y)
     h.rotate(this.tiltNow * this.face)

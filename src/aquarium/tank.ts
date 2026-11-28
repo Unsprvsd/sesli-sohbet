@@ -36,6 +36,20 @@ export const emptyTank = (): Tank => ({ fish: [], ts: 0 })
 /** The key of this kind in the fish v2 sheets (KINDS in fish2.ts). */
 export const sheetKind = (k: FishKind) => `${k}-video`
 
+/** A fish goes from full to empty in one hour after the last feeding. */
+export const HUNGER_MS = 60 * 60 * 1000
+
+/** 1 = full, 0 = empty */
+export function fullness(f: { lastFedAt: number }, now: number): number {
+  return Math.max(0, Math.min(1, 1 - (now - f.lastFedAt) / HUNGER_MS))
+}
+
+export function moodOf(full: number): 'full' | 'ok' | 'hungry' | 'sad' {
+  if (full >= 0.75) return 'full'
+  if (full >= 0.25) return 'ok'
+  return full > 0 ? 'hungry' : 'sad'
+}
+
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 
 /** Strict check of a tank body. Returns null if anything looks wrong. */
