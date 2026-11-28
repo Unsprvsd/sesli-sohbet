@@ -42,6 +42,10 @@ def parse():
     p.add_argument('--loop', type=str, default='48,96', help='loop length range in frames')
     p.add_argument('--fps', type=float, default=0, help='output fps (0 = video fps)')
     p.add_argument('--fade', type=int, default=8, help='cross-fade frames at the loop seam')
+    p.add_argument('--color', choices=['', 'orange'], default='',
+                   help='find the fish by colour, not brightness (busy background): orange = clownfish')
+    p.add_argument('--rotate', type=float, default=0,
+                   help='turn every frame by this many degrees first (minus = clockwise; levels a nose-up fish)')
     p.add_argument('--flip', action='store_true', help='mirror (we want the head on the RIGHT)')
     p.add_argument('--quality', type=int, default=88, help='WebP quality 1-100')
     p.add_argument('--debug', type=str, default='')
@@ -54,6 +58,7 @@ def read_frames(a):
     fps = cap.get(cv2.CAP_PROP_FPS) or 24
     step = 1 if not a.fps else max(1, round(fps / a.fps))
     frames = []
+    cmasks = []  # colour mask per frame (only with --color)
     i = 0
     while True:
         ok, f = cap.read()
@@ -65,20 +70,43 @@ def read_frames(a):
             continue
         h, w = f.shape[:2]
         s = a.work_width / w
-        g = cv2.cvtColor(cv2.resize(f, (a.work_width, round(h * s)), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+        small = cv2.resize(f, (a.work_width, round(h * s)), interpolation=cv2.INTER_AREA)
+        if a.rotate:
+            sh, sw = small.shape[:2]
+            R = cv2.getRotationMatrix2D((sw / 2, sh / 2), a.rotate, 1.0)
+            small = cv2.warpAffine(small, R, (sw, sh), flags=cv2.INTER_LINEAR)
+        g = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
         frames.append(g)
-    return frames, fps / step
+        if a.color:
+            cmasks.append(color_mask(small, a.color))
+    return frames, fps / step, cmasks
 
 
-def find_fish(frames, a):
+def color_mask(bgr, kind):
+    """Fish pixels by colour. orange: strong orange body + white stripes, joined into one
+    piece (the thin black stripe edges, eye and fin rims are closed over)."""
+    hsv = cv2.cvtColor(cv2.GaussianBlur(bgr, (5, 5), 0), cv2.COLOR_BGR2HSV)
+    hh, ss, vv = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    orange = (hh <= 22) & (ss > 140) & (vv > 110)
+    white = (ss < 70) & (vv > 185)
+    m = (orange | white).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
+    return m
+
+
+def find_fish(frames, a, cmasks=None):
     """Per frame: (cx, cy, length, mask of the fish piece) or None."""
     thr = a.thr or max(25.0, float(np.percentile(np.stack(frames[::10]), 97)) * 0.55)
     found = []
     prev = None
-    for g in frames:
+    for fi, g in enumerate(frames):
         lap = np.abs(cv2.Laplacian(cv2.GaussianBlur(g, (3, 3), 0), cv2.CV_32F))
-        m = (g > thr).astype(np.uint8)
-        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+        if cmasks:
+            m = cmasks[fi]
+        else:
+            m = (g > thr).astype(np.uint8)
+            m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
         n, lab, st, cen = cv2.connectedComponentsWithStats(m)
         best, best_score = None, 0.0
         for k in range(1, n):
@@ -97,8 +125,20 @@ def find_fish(frames, a):
             continue
         x, y, w, h = st[best, :4]
         prev = cen[best]
-        found.append((float(cen[best][0]), float(cen[best][1]), float(max(w, h)), lab == best))
+        piece = lab == best
+        if cmasks:
+            piece = fill_holes(piece)
+        found.append((float(cen[best][0]), float(cen[best][1]), float(max(w, h)), piece))
     return found, thr
+
+
+def fill_holes(piece):
+    """Everything inside the outline belongs to the fish (eye, dark stripe edges)."""
+    m = piece.astype(np.uint8) * 255
+    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    out = np.zeros_like(m)
+    cv2.drawContours(out, cs, -1, 255, -1)
+    return out > 0
 
 
 def smooth(vals, k=9):
@@ -110,10 +150,10 @@ def smooth(vals, k=9):
 
 def main():
     a = parse()
-    frames, fps = read_frames(a)
+    frames, fps, cmasks = read_frames(a)
     if not frames:
         sys.exit('no frames read')
-    found, thr = find_fish(frames, a)
+    found, thr = find_fish(frames, a, cmasks)
     ok = [f for f in found if f]
     print(f'frames {len(frames)} fps {fps:.1f} threshold {thr:.0f} fish found in {len(ok)}')
     if len(ok) < len(frames) * 0.8:

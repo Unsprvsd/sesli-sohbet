@@ -22,6 +22,8 @@ import rainbowVideoUrl from '../fish/rainbow3dv.webp'
 import rainbowVideoMeta from '../fish/rainbow3dv.json'
 import angelVideoUrl from '../fish/angel3dv.webp'
 import angelVideoMeta from '../fish/angel3dv.json'
+import clownVideoUrl from '../fish/clown3dv.webp'
+import clownVideoMeta from '../fish/clown3dv.json'
 
 type P2 = [number, number]
 
@@ -32,6 +34,9 @@ const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
   'rainbow-video': { url: rainbowVideoUrl, meta: rainbowVideoMeta }, // the video as the skin (mockup)
   // angelfish (Pexels 3824572), video skin; made with --fins core (long fins = veils)
   'angel-video': { url: angelVideoUrl, meta: angelVideoMeta },
+  // clownfish (Pexels 5548246, 16.8-19.4 s), cut out by colour, levelled (--rotate -12),
+  // video skin, --fins core --thick 0.45 --veil 0.9
+  'clown-video': { url: clownVideoUrl, meta: clownVideoMeta },
 }
 
 export const BLOCKS = ' ░▒▓█'
