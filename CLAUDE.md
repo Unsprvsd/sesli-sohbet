@@ -198,7 +198,10 @@ Discord/
   (sway), moss = separate objects in `DECOR_ITEMS` (`src/ascii/scenes/decor.ts`), drawn by the
   tank view; studio "aquarium decor" (final.json "decor"). Old `rocks` knob removed. No driftwood
   yet. vault/Decisions/035. Leaves = big pointed shapes (edge o/e, inside ~=-, centre line),
-  flutter, light sparkle (shineColor), soft glow (`plantGlow`, canvas shadowBlur).
+  flutter, soft glow (`plantGlow`, canvas shadowBlur). Light sparkle on the leaves was
+  REJECTED (sideways-moving light bands, 2026-11-29) and removed. Plants move SMOOTHLY: drawn at
+  exact spots (`putAt`) at `plantFps` 60 over a background canvas redrawn at `fps` 30; glow = small
+  copy stretched up; sway = slow current + wave up the stem, each stem a bit out of step.
 - Fish v2 shine look (2026-11-28, local): bright letters drawn white with glow + twinkle + sparkles,
   extra contrast; ON for the clownfish only (`shineOn` in FISH2). Colouring the grey sheets by brightness
   was rejected (looks like a filter; big letters lose the fish's weight). Next: real colour from the video

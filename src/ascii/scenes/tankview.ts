@@ -12,12 +12,13 @@
 // a smaller copy of it around the eye point (horizon).
 
 import { applyFinal } from '../tune'
-import { DECOR_ITEMS, decorColors, decorGlow, paintDecor, type DecorGrid, type DecorItem } from './decor'
+import { DECOR, DECOR_ITEMS, decorColors, decorGlow, paintDecor, type DecorGrid, type DecorItem } from './decor'
 
 export const TANKVIEW = {
   fontSize: 5, // letter size (small = quiet background, the fish stand out)
   lineHeight: 1.15,
-  fps: 30, // frames per second (lower = less work)
+  fps: 30, // frames per second of the water / light / floor (lower = less work)
+  plantFps: 60, // frames per second of the moving plants (drawn on top, smooth)
   // ---- box ----
   margin: 0.015, // empty space left / right of the glass (part of the width)
   topY: 0.04, // front glass top (part of the height)
@@ -121,6 +122,18 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
   let bucket = new Int16Array(0)
   let out = new Uint16Array(0)
   let solid = new Uint8Array(0) // covered by a stone (hides the pebbles behind)
+  let solidT = new Float32Array(0) // depth of that stone (plants behind it stay hidden)
+  // background (water, light, floor, stones, moss) on its own canvas, redrawn at S.fps;
+  // the plants are drawn over it more often, at exact spots (smooth movement)
+  const bgCv = document.createElement('canvas')
+  const bx = bgCv.getContext('2d')!
+  const glowCv = document.createElement('canvas') // plants, small = blurred when scaled up
+  const gx = glowCv.getContext('2d')!
+  const GLOW_SCALE = 0.25
+  let occ = new Int32Array(0) // main cell -> slot of the plant letter in it (-1 = none)
+  let pX = new Float32Array(0), pY = new Float32Array(0), pK = new Int16Array(0), pC = new Uint16Array(0)
+  let nP = 0
+  const used: number[] = []
   let beams: Beam[] = []
   let bands: Band[] = []
   // the pebble grid (own letter size)
@@ -161,6 +174,22 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     U = new Float32Array(n)
     T = new Float32Array(n)
     solid = new Uint8Array(n)
+    solidT = new Float32Array(n).fill(9)
+    occ = new Int32Array(n).fill(-1)
+    pX = new Float32Array(n)
+    pY = new Float32Array(n)
+    pK = new Int16Array(n)
+    pC = new Uint16Array(n)
+    used.length = 0
+    bgCv.width = W * dpr
+    bgCv.height = H * dpr
+    bx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    bx.textBaseline = 'top'
+    glowCv.width = Math.max(1, Math.ceil(W * GLOW_SCALE))
+    glowCv.height = Math.max(1, Math.ceil(H * GLOW_SCALE))
+    gx.setTransform(GLOW_SCALE, 0, 0, GLOW_SCALE, 0, 0)
+    gx.textBaseline = 'top'
+    lastBg = -1e9 // draw the background again now
     bucket = new Int16Array(n)
     out = new Uint16Array(n)
 
@@ -318,12 +347,32 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     get L() { return L }, get R() { return R }, get TOP() { return TOP }, get FLOOR_Y() { return FLOOR_Y }, get BOT() { return BOT },
     proj: (X, Y, t) => proj(X, Y, t),
     inside: (i) => kind[i] === WATER || kind[i] === FLOOR,
+    depth: 0,
     put: (i, layer, b, code, isSolid) => {
       if (isSolid) {
         solid[i] = 1
+        solidT[i] = Math.min(solidT[i], grid.depth)
         bucket[i] = -1 // a dark stone cell still hides the water behind it
       }
       put(i, L_DECOR + layer, b, code)
+    },
+    putAt: (x, y, layer, b, code) => {
+      const lv = level(b)
+      if (!lv || code === 32) return
+      const c = Math.floor(x / cellW), r = Math.floor(y / lineH)
+      if (c < 0 || c >= cols || r < 0 || r >= rows) return
+      const i = r * cols + c
+      if ((kind[i] !== WATER && kind[i] !== FLOOR) || solidT[i] < grid.depth) return
+      // one letter per cell (the later = nearer one wins), but drawn at its exact spot
+      let k = occ[i]
+      if (k < 0) {
+        k = occ[i] = nP++
+        used.push(i)
+      }
+      pX[k] = x
+      pY[k] = y
+      pK[k] = (L_DECOR + layer) * (LEVELS + 1) + lv
+      pC[k] = code
     },
     putF: (i, layer, b, code) => {
       const lv = level(b)
@@ -334,8 +383,9 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     caustic: (u, t, time) => caustic(u, t, time),
   }
 
-  const frame = (time: number) => {
-    if (shapeKey() !== key) build()
+  /** background: water surface, beams, pebbles, stones, moss, glass -> bgCv */
+  const bgFrame = (time: number) => {
+    const ctx = bx
     const surfLetters = S.surfaceLetters || '-'
     const beamLetters = S.beamLetters || '.'
     const dash = Math.max(1, S.dashLength)
@@ -421,7 +471,8 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
 
     // decor objects (stones, plants, moss), then hide the pebbles behind the stones
     solid.fill(0)
-    paintDecor(grid, items(), time)
+    solidT.fill(9)
+    paintDecor(grid, items(), time, 'still')
     for (let r = 0; r < fRows; r++) {
       const mr = Math.floor(((r + 0.5) * fLineH) / lineH)
       if (mr >= rows) break
@@ -435,7 +486,6 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     // draw: one text line per (row, colour, brightness); pebbles first, the rest over them
     ctx.clearRect(0, 0, W, H)
     const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
-    const glow = [0, 0, 0, 0, ...decorGlow()]
     const drawGrid = (bk0: Int16Array, chars: Uint16Array, gc: number, gr: number, lh: number, size: number) => {
       ctx.font = `${size}px ${font}`
       const seen = new Set<number>()
@@ -452,10 +502,7 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
               last = c
             } else line[c] = 32
           }
-          const layer = Math.floor(bk / (LEVELS + 1))
-          ctx.fillStyle = colors[layer]
-          ctx.shadowBlur = glow[layer] || 0
-          if (ctx.shadowBlur) ctx.shadowColor = colors[layer]
+          ctx.fillStyle = colors[Math.floor(bk / (LEVELS + 1))]
           ctx.globalAlpha = (bk % (LEVELS + 1)) / LEVELS
           ctx.fillText(String.fromCharCode(...line.slice(0, last + 1)), 0, r * lh)
         }
@@ -463,7 +510,6 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     }
     drawGrid(fBucket, fOut, fCols, fRows, fLineH, S.pebbleFont)
     drawGrid(bucket, out, cols, rows, lineH, S.fontSize)
-    ctx.shadowBlur = 0
 
     // thin glass edges
     ctx.globalAlpha = S.glassAlpha
@@ -483,14 +529,69 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     ctx.globalAlpha = 1
   }
 
+  /** plants: background picture + the plant letters at their exact spots + soft glow */
+  const plantFrame = (time: number) => {
+    for (const i of used) occ[i] = -1
+    used.length = 0
+    nP = 0
+    paintDecor(grid, items(), time, 'plants')
+    ctx.clearRect(0, 0, W, H)
+    ctx.drawImage(bgCv, 0, 0, W, H)
+    if (!nP) return
+    // same style together: sort the letters by colour + brightness
+    const order = Array.from({ length: nP }, (_, k) => k).sort((p, q) => pK[p] - pK[q])
+    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
+    const glowPx = decorGlow()
+    const ox = cellW / 2, oy = lineH / 2
+    const draw = (c2: CanvasRenderingContext2D, glowOnly: boolean) => {
+      c2.font = `${S.fontSize}px ${font}`
+      let last = -1
+      for (const k of order) {
+        const bk = pK[k]
+        if (glowOnly && bk % (LEVELS + 1) < 6) continue // only the brighter letters glow (less work)
+        if (bk !== last) {
+          last = bk
+          const layer = Math.floor(bk / (LEVELS + 1))
+          c2.fillStyle = colors[layer]
+          const a2 = (bk % (LEVELS + 1)) / LEVELS
+          c2.globalAlpha = glowOnly ? a2 * Math.min(1, (glowPx[layer - L_DECOR] || 0) / 6) : a2
+        }
+        c2.fillText(String.fromCharCode(pC[k]), pX[k] - ox, pY[k] - oy)
+      }
+      c2.globalAlpha = 1
+    }
+    // glow: the plants drawn small, then stretched back up = soft blur, added as light
+    if (DECOR.plantGlow > 0) {
+      gx.save()
+      gx.setTransform(1, 0, 0, 1, 0, 0)
+      gx.clearRect(0, 0, glowCv.width, glowCv.height)
+      gx.restore()
+      draw(gx, true)
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.globalAlpha = Math.min(1, DECOR.plantGlow / 8)
+      ctx.drawImage(glowCv, -2, -2, W + 4, H + 4)
+      ctx.restore()
+    }
+    draw(ctx, false)
+  }
+
   let raf = 0
   let lastDraw = -1e9
+  let lastBg = -1e9
   const t0 = performance.now()
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
-    if (now - lastDraw < 1000 / Math.max(1, S.fps)) return
+    if (now - lastDraw < 1000 / Math.max(1, S.plantFps) - 1) return
     lastDraw = now
-    if (canvas.clientWidth > 0 && canvas.clientHeight > 0) frame((now - t0) / 1000)
+    if (canvas.clientWidth <= 0 || canvas.clientHeight <= 0) return
+    if (shapeKey() !== key) build()
+    const time = (now - t0) / 1000
+    if (now - lastBg >= 1000 / Math.max(1, S.fps) - 1) {
+      lastBg = now
+      bgFrame(time)
+    }
+    plantFrame(time)
   }
   const ro = new ResizeObserver(() => {
     key = '' // rebuild on the next frame

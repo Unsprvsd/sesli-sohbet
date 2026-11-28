@@ -31,7 +31,6 @@ export const DECOR = {
   plantTip: '#b9f27a', // bright leaf edges + young leaves at the top
   redColor: '#d0644f',
   redTip: '#ffa07e',
-  shineColor: '#efffc4', // light sparkling on the leaves
   plantBright: 1.1,
   plantGlow: 6, // soft glow around the plant letters (px, 0 = off)
   stems: 4, // stems per plant
@@ -42,7 +41,6 @@ export const DECOR = {
   leafWidth: 0.32, // leaf width compared to its length
   leafUp: 0.45, // leaf angle up (0 = flat out, 1 = steep); more at the top
   flutter: 0.6, // leaves move a little in the water
-  shimmer: 0.7, // moving light sparkling on the leaves
   leafLetters: '~=-:', // inside the leaf
   leafTips: 'oe', // leaf edge
   branches: 0.5, // chance of a side branch per stem
@@ -92,15 +90,15 @@ export const DECOR_ITEMS: DecorItem[] = [
 ]
 
 // colour layers (the tank view adds its own offset)
-export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_SHINE = 8
+export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7
 export const decorColors = () => {
   const S = DECOR
-  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.shineColor]
+  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip]
 }
 /** glow (px) per decor layer: plants glow softly */
 export const decorGlow = () => {
   const g = DECOR.plantGlow
-  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5, g * 1.2]
+  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5]
 }
 
 /** What the tank view gives us to draw into. */
@@ -115,6 +113,10 @@ export type DecorGrid = {
   put: (i: number, layer: number, b: number, code: number, solid?: boolean) => void
   /** pebble grid */
   putF: (i: number, layer: number, b: number, code: number) => void
+  /** a letter at an exact spot (moving plants: no jumping from cell to cell) */
+  putAt: (x: number, y: number, layer: number, b: number, code: number) => void
+  /** depth (t) of the object being drawn now (plants behind a stone stay hidden) */
+  depth: number
   caustic: (u: number, t: number, time: number) => number
 }
 
@@ -143,10 +145,13 @@ const shown = (it: DecorItem) => {
   return S.showMoss
 }
 
-/** Draw all objects, far ones first (near ones cover them). */
-export function paintDecor(g: DecorGrid, items: DecorItem[], time: number) {
-  const list = items.filter(shown).sort((p, q) => q.t - p.t)
+/** Draw the objects, far ones first (near ones cover them).
+ *  'still' = stones + moss (drawn with the water), 'plants' = the moving plants (own, faster pass). */
+export function paintDecor(g: DecorGrid, items: DecorItem[], time: number, which: 'still' | 'plants') {
+  const isPlant = (it: DecorItem) => it.kind === 'plant' || it.kind === 'red'
+  const list = items.filter((it) => shown(it) && isPlant(it) === (which === 'plants')).sort((p, q) => q.t - p.t)
   for (const it of list) {
+    g.depth = it.t
     if (it.kind === 'stone') stone(g, it, time)
     else if (it.kind === 'moss') moss(g, it, time)
     else plant(g, it, time, it.kind === 'red')
@@ -218,28 +223,31 @@ function plant(g: DecorGrid, it: DecorItem, time: number, red: boolean) {
   const leafSet = S.leafLetters || '-'
   const tipSet = S.leafTips || 'o'
   const every = Math.max(1, Math.round(S.leafEvery))
-  const phase0 = time * S.swaySpeed + it.u * 5
-  const tw0 = g.R - g.L
-  // sideways water push: grows with the height above the floor, same for the whole plant
-  const swayX = (y: number) => {
+  const T = time * S.swaySpeed
+  // slow water current: pushes the whole plant one way, then the other, never quite repeating
+  const current = 0.6 * Math.sin(T * 0.37 + it.u * 2.1) + 0.4 * Math.sin(T * 0.23 + it.seed)
+  const amp = S.sway * g.lineH * 3
+  /** sideways push at height y: the current bends the stem, and a wave runs up it
+   *  (the tip follows later than the bottom); ph = this stem's own small delay */
+  const swayX = (y: number, ph: number) => {
     const hh = clamp01((p.y - y) / H0)
-    return S.sway * g.lineH * 3 * Math.pow(hh, 1.5) * Math.sin(phase0 - hh * 1.5)
+    const w = 0.55 * Math.sin(T - hh * 2.2 + ph) + 0.25 * Math.sin(T * 1.73 - hh * 3.1 + ph * 1.3)
+    return amp * Math.pow(hh, 1.6) * (0.8 * current + w)
   }
 
-  /** one leaf: a pointed oval from (x0, y0) going out to `side`, tilted up by `ang` */
+  /** one leaf: a pointed oval from (x0, y0) going out to `side`, tilted up by `ang`.
+   *  Its letters sit on a small grid fixed to the leaf, so the leaf moves smoothly. */
   const leaf = (x0: number, y0: number, side: number, ang: number, len: number, b0: number, top: boolean, sd: number) => {
     const dx = side * Math.cos(ang), dy = -Math.sin(ang) // along the leaf
     const px = -dy, py = dx // across the leaf
     const wid = len * S.leafWidth * 0.5
-    const x1 = x0 + dx * len, y1 = y0 + dy * len
-    const c0 = Math.max(0, Math.floor((Math.min(x0, x1) - wid) / g.cellW)), c1 = Math.min(g.cols, Math.ceil((Math.max(x0, x1) + wid) / g.cellW))
-    const r0 = Math.max(0, Math.floor((Math.min(y0, y1) - wid) / g.lineH)), r1 = Math.min(g.rows, Math.ceil((Math.max(y0, y1) + wid) / g.lineH))
+    const ex = dx * len, ey = dy * len
+    const c0 = Math.floor((Math.min(0, ex) - wid) / g.cellW), c1 = Math.ceil((Math.max(0, ex) + wid) / g.cellW)
+    const r0 = Math.floor((Math.min(0, ey) - wid) / g.lineH), r1 = Math.ceil((Math.max(0, ey) + wid) / g.lineH)
     const ribCode = Math.abs(dy) < 0.35 ? 45 /* - */ : dx * dy < 0 ? 47 /* / */ : 92 /* \ */
-    for (let r = r0; r < r1; r++)
-      for (let c = c0; c < c1; c++) {
-        const i = r * g.cols + c
-        if (!g.inside(i)) continue
-        const rx = (c + 0.5) * g.cellW - x0, ry = (r + 0.5) * g.lineH - y0
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
+        const rx = c * g.cellW, ry = r * g.lineH
         const a = (rx * dx + ry * dy) / len
         if (a < 0.05 || a > 1) continue
         const across = rx * px + ry * py
@@ -248,52 +256,46 @@ function plant(g: DecorGrid, it: DecorItem, time: number, red: boolean) {
         if (Math.abs(across) > half && !rib) continue
         const rel = half > 0 ? Math.abs(across) / half : 0
         const upper = across * py < 0 // the side that faces up gets more light
-        // light sparkling over the leaf
-        const cs = g.caustic(((c + 0.5) * g.cellW - g.L) / tw0, it.t + 0.3, time) * S.shimmer
-        if (cs > 0.45 && rel < 0.9) {
-          g.put(i, D_SHINE, Math.min(1, b0 * (0.6 + cs)), tipSet.charCodeAt(Math.floor(hash(c, r, sd) * tipSet.length)))
-          continue
-        }
+        const x = x0 + rx, y = y0 + ry
         if (rel > 0.62) {
           // bright edge of the leaf
-          g.put(i, upper || top ? tipL : body, b0 * (upper ? 1 : 0.75), tipSet.charCodeAt(Math.floor(hash(c, r, sd + 1) * tipSet.length)))
+          g.putAt(x, y, upper || top ? tipL : body, b0 * (upper ? 1 : 0.75), tipSet.charCodeAt(Math.floor(hash(c, r, sd + 1) * tipSet.length)))
         } else if (rel < 0.3 && rib) {
-          g.put(i, top ? tipL : body, b0 * 0.9, ribCode) // centre line
+          g.putAt(x, y, top ? tipL : body, b0 * 0.9, ribCode) // centre line
         } else {
-          g.put(i, body, b0 * (upper ? 0.7 : 0.5), leafSet.charCodeAt(Math.floor(hash(c, r, sd + 2) * leafSet.length)))
+          g.putAt(x, y, body, b0 * (upper ? 0.7 : 0.5), leafSet.charCodeAt(Math.floor(hash(c, r, sd + 2) * leafSet.length)))
         }
       }
   }
 
-  const stem = (x0: number, y0: number, h: number, lean: number, curve: number, sd: number) => {
+  const stem = (x0: number, y0: number, h: number, lean: number, curve: number, sd: number, ph: number) => {
     const steps = Math.max(2, Math.ceil(h / g.lineH))
-    const base = swayX(y0)
+    const base = swayX(y0, ph)
     let prevX = x0
     let side = hash(sd, 1) < 0.5 ? -1 : 1
     for (let k = 0; k <= steps; k++) {
       const s = k / steps
       const y = y0 - s * h
       if (y < topY) break
-      const x = x0 + (lean * s + curve * s * s) * h + swayX(y) - base
-      const col = Math.floor(x / g.cellW), row = Math.floor(y / g.lineH)
-      if (row < 0 || row >= g.rows) continue
+      const x = x0 + (lean * s + curve * s * s) * h + swayX(y, ph) - base
       const dx = x - prevX
       prevX = x
       const sCode = Math.abs(dx) < g.cellW * 0.45 ? 124 /* | */ : dx > 0 ? 47 /* / */ : 92 /* \ */
       const atTop = s > 0.78
       const b = S.plantBright * df * (0.55 + 0.45 * s) * (0.88 + 0.12 * hash(k, sd, 2))
-      if (col >= 0 && col < g.cols) {
-        const i = row * g.cols + col
-        if (g.inside(i)) g.put(i, atTop ? tipL : body, b * 0.85, sCode)
-      }
+      g.putAt(x, y, atTop ? tipL : body, b * 0.85, sCode)
       // leaves at the nodes (alternate sides, sometimes a pair)
       if (k < 2 || (k + Math.floor(hash(sd, 5) * every)) % every) continue
       side = -side
       const both = hash(k, sd, 3) < 0.3
+      const bend = dx / g.lineH // where the stem leans now
       for (const sg of both ? [-1, 1] : [side]) {
         const len = leafLen * (0.7 + 0.45 * hash(k, sd, 4 + sg)) * (1 - 0.35 * s)
-        const ang = 0.25 + S.leafUp * (0.6 + 0.9 * s) + Math.sin(time * 1.6 + k * 0.9 + sd) * 0.12 * S.flutter
-        leaf(x, y, sg, Math.min(1.45, ang), len, b, atTop, sd * 31 + k * 2 + (sg > 0 ? 1 : 0))
+        // leaves on the side the water pushes to lie flatter; each one flutters a bit
+        const ang = 0.25 + S.leafUp * (0.6 + 0.9 * s) - sg * bend * 0.6
+          + Math.sin(time * 1.3 + k * 0.9 + sd) * 0.1 * S.flutter
+          + Math.sin(time * 2.9 + k * 2.3) * 0.04 * S.flutter
+        leaf(x, y, sg, Math.max(0.05, Math.min(1.45, ang)), len, b, atTop, sd * 31 + k * 2 + (sg > 0 ? 1 : 0))
       }
     }
   }
@@ -306,12 +308,13 @@ function plant(g: DecorGrid, it: DecorItem, time: number, red: boolean) {
     const sd = it.seed * 10 + k
     const hasBranch = rnd() < S.branches
     const at = 0.25 + rnd() * 0.35, bSide = rnd() < 0.5 ? -1 : 1, bh = 0.5 + rnd() * 0.3
-    stem(x0, p.y, h, lean, curve, sd)
+    const ph = rnd() * 0.9 // stems move almost together, not exactly
+    stem(x0, p.y, h, lean, curve, sd, ph)
     if (hasBranch) {
       // side branch from a point on the stem, bending back up
       const by = p.y - at * h
-      const bx = x0 + (lean * at + curve * at * at) * h + swayX(by)
-      stem(bx, by, h * (1 - at) * bh, lean + bSide * 0.4, -bSide * 0.3, sd + 500)
+      const bx = x0 + (lean * at + curve * at * at) * h + swayX(by, ph)
+      stem(bx, by, h * (1 - at) * bh, lean + bSide * 0.4, -bSide * 0.3, sd + 500, ph)
     }
   }
 }
