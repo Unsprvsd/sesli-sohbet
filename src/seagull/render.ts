@@ -104,8 +104,8 @@ export class GullScreen {
     this.key = this.settingsKey()
   }
 
-  /** Draw one frame (gulls unless `noGulls`, then waves). */
-  draw(noGulls = false) {
+  /** Draw one frame (gulls unless `noGulls`, then waves). `beforeWaves` runs after the gulls. */
+  draw(noGulls = false, beforeWaves?: (ctx: CanvasRenderingContext2D) => void) {
     const { ctx, flock } = this
     if (this.key !== this.settingsKey()) this.resize()
     if (!flock.gulls.length && !flock.waves.length) {
@@ -116,6 +116,7 @@ export class GullScreen {
     this.drawn = true
     ctx.clearRect(0, 0, this.W, this.H)
     if (!noGulls) this.drawGulls()
+    beforeWaves?.(ctx)
     const R = SETTINGS.render
     drawCatchWaves(ctx, flock.waves, { ...this, font: this.font, fontSize: R.fontSize })
   }

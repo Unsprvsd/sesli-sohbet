@@ -3,7 +3,7 @@ import { layoutLines } from '../ascii/scenes/spider'
 import { BUTTERFLY, Butterfly, ButterflyLayer } from '../ascii/scenes/butterfly'
 import { drawCatchWaves } from '../seagull/render'
 import { SETTINGS, type Wave } from '../seagull'
-import { clipOutEnv, inEnvHole } from './envHole'
+import { eraseEnvHole, inEnvHole } from './envHole'
 import type { GullListener, GullMsg } from '../lobby'
 
 type Props = {
@@ -142,7 +142,6 @@ export default function AsciiButterfly({ selfId, isLeader, sendGull, onGull, nam
     let last = performance.now()
     let drawn = false
     const loop = (now: number) => {
-      clipOutEnv(canvas) // animals pass behind the aquarium
       raf = requestAnimationFrame(loop)
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
@@ -169,6 +168,7 @@ export default function AsciiButterfly({ selfId, isLeader, sendGull, onGull, nam
       layer.update(dt, lines)
       layer.draw()
       const ctx = canvas.getContext('2d')!
+      eraseEnvHole(ctx, canvas) // animals pass behind the aquarium, waves stay whole
       drawCatchWaves(ctx, st.waves, { ...layer, font: layer.font, fontSize: BUTTERFLY.fontSize })
     }
 

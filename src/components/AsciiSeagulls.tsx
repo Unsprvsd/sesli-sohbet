@@ -1,6 +1,6 @@
 import { useEffect, useRef, type MutableRefObject } from 'react'
 import { GullScreen, SeagullFlock, type Wave } from '../seagull'
-import { clipOutEnv, inEnvHole } from './envHole'
+import { eraseEnvHole, inEnvHole } from './envHole'
 import type { GullListener, GullMsg } from '../lobby'
 
 type Props = {
@@ -136,12 +136,11 @@ export default function AsciiSeagulls({ selfId, isLeader, sendGull, onGull, name
     let raf = 0
     let last = performance.now()
     const loop = (now: number) => {
-      clipOutEnv(canvas) // animals pass behind the aquarium
       raf = requestAnimationFrame(loop)
       const dt = Math.min(0.25, (now - last) / 1000)
       last = now
       flock.update(dt)
-      screen.draw(reduceMotion) // reduced motion: waves only, no gulls
+      screen.draw(reduceMotion, (ctx) => eraseEnvHole(ctx, canvas)) // gulls pass behind the aquarium; reduced motion: waves only, no gulls
     }
 
     resize()

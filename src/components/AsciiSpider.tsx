@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { SPIDER, Spider, SpiderLayer, layoutLines } from '../ascii/scenes/spider'
 import { drawCatchWaves } from '../seagull/render'
 import { SETTINGS, type Wave } from '../seagull'
-import { clipOutEnv, inEnvHole } from './envHole'
+import { eraseEnvHole, inEnvHole } from './envHole'
 import type { GullListener, GullMsg } from '../lobby'
 
 type Props = {
@@ -140,7 +140,6 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
     let last = performance.now()
     let drawn = false
     const loop = (now: number) => {
-      clipOutEnv(canvas) // animals pass behind the aquarium
       raf = requestAnimationFrame(loop)
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
@@ -168,6 +167,7 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
       layer.spiders = layer.spiders.filter((s) => !s.done)
       layer.draw()
       const ctx = canvas.getContext('2d')!
+      eraseEnvHole(ctx, canvas) // animals pass behind the aquarium, waves stay whole
       drawCatchWaves(ctx, st.waves, { ...layer, font: layer.font, fontSize: SPIDER.fontSize })
     }
 

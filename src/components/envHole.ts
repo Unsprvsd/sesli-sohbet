@@ -10,16 +10,19 @@ export function inEnvHole(clientX: number, clientY: number): boolean {
   return !!r && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom
 }
 
-// Cut the aquarium rectangle out of an animal canvas with CSS clip-path (the canvas
-// is position: fixed over the whole window, so canvas pixels = screen pixels).
-// Call once per frame. A CSS clip also hides what was drawn earlier, so nothing
-// stale is left in the hole. No aquarium = no clip, nothing changes.
-export function clipOutEnv(canvas: HTMLCanvasElement) {
+// Erase the aquarium rectangle on an animal canvas, so the animals drawn before
+// this call are hidden there. Call it AFTER the animals and BEFORE the catch waves,
+// so the waves stay whole. The canvas is position: fixed over the whole window, but
+// we still subtract its own top-left. Pixels are scaled by canvas.width / client width
+// (= devicePixelRatio), and the transform is reset, so it works with any ctx transform.
+export function eraseEnvHole(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) {
   const r = envHoleRect()
-  const v = r
-    ? `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ` +
-      `${r.left}px ${r.top}px, ${r.left}px ${r.bottom}px, ${r.right}px ${r.bottom}px, ` +
-      `${r.right}px ${r.top}px, ${r.left}px ${r.top}px)`
-    : ''
-  if (canvas.style.clipPath !== v) canvas.style.clipPath = v
+  if (!r) return
+  const c = canvas.getBoundingClientRect()
+  const kx = canvas.width / (c.width || 1)
+  const ky = canvas.height / (c.height || 1)
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect((r.left - c.left) * kx, (r.top - c.top) * ky, r.width * kx, r.height * ky)
+  ctx.restore()
 }
