@@ -57,6 +57,14 @@ def parse():
     p.add_argument('--glow', type=float, default=0.35, help='edge glow (video skin)')
     p.add_argument('--veil', type=float, default=0.75, help='tail fin opacity (0..1)')
     p.add_argument('--flutter', type=float, default=0.025, help='extra fin flutter (part of the length)')
+    # moving parts (off by default; model units: x -0.5 tail .. +0.5 nose, y up)
+    p.add_argument('--pec', type=str, default='',
+                   help='side fin outline "x,y;x,y;..." (first point = root): cut from the skin, flaps')
+    p.add_argument('--pec-amp', type=float, default=45, help='side fin flap angle (deg)')
+    p.add_argument('--pec-beats', type=int, default=2, help='side fin beats per swim cycle')
+    p.add_argument('--mouth', type=str, default='', help='"x,y,jaw": mouth corner + jaw length; opens and closes')
+    p.add_argument('--mouth-open', type=float, default=22, help='jaw opening (deg)')
+    p.add_argument('--eye', type=str, default='', help='"x,y,r": paint a clear eye here (both sides)')
     p.add_argument('--quality', type=int, default=85, help='WebP quality of the sheet')
     p.add_argument('--preview', type=str, default='')
     p.add_argument('--no-sheet', action='store_true')
@@ -247,6 +255,131 @@ def build_model(m, a):
             np.array(U, np.float32), np.array(A, np.float32))
 
 
+# ------------------------------------------------------------------ 2b. moving parts
+def to_px(m, x, y):
+    return (x + 0.5) * m['length'] + m['xa'], m['h'] / 2 - y * m['length']
+
+
+def body_z(m, a, x, y):
+    """Half width of the body surface at model (x, y) (same shape as build_model)."""
+    px, _ = to_px(m, x, y)
+    xi = int(np.clip(px, 0, m['w'] - 1))
+    if np.isnan(m['top'][xi]):
+        return 0.0
+    yt, yb = m['to_y'](m['top'][xi]), m['to_y'](m['bot'][xi])
+    cy, ry = (yt + yb) / 2, max(1e-3, (yt - yb) / 2)
+    xr = m['to_x'](m['xroot'])
+    k = (x - xr) / (0.5 - xr)
+    rz = ry * a.thick * (0.35 + 0.65 * math.sin(math.pi * min(1, max(0, k)) ** 0.8))
+    q = min(1.0, ((y - cy) / ry) ** 2)
+    return rz * math.sqrt(1 - q)
+
+
+def add_parts(m, a, P, N, T, K, U, A):
+    """Side fins (own flaps), inside of the mouth. Returns the bigger arrays + part info:
+    part 0 = fixed, 1 = side fin right (+z), 2 = side fin left (-z), 3 = lower jaw."""
+    part = np.zeros(len(P), np.int8)
+    ex = {'P': [], 'N': [], 'T': [], 'K': [], 'U': [], 'A': [], 'part': []}
+    info = {}
+
+    def add(pt, nrm, tone, kind, op, pid):
+        ex['P'].append(pt)
+        ex['N'].append(nrm)
+        ex['T'].append(tone)
+        ex['K'].append(kind)
+        ex['U'].append(pt[0])
+        ex['A'].append(op)
+        ex['part'].append(pid)
+
+    if a.pec:
+        poly = np.array([[float(v) for v in q.split(',')] for q in a.pec.split(';')])
+        root = poly[0]
+        pts = np.array([to_px(m, x, y) for x, y in poly], np.float32)
+        msk = np.zeros((m['h'], m['w']), np.uint8)
+        cv2.fillPoly(msk, [np.round(pts * 8).astype(np.int32)], 1, lineType=cv2.LINE_8, shift=3)
+        # the body under the fin: fill the painted fin from its surroundings
+        hole = cv2.dilate(msk, np.ones((3, 3), np.uint8))
+        t8 = np.clip(m['tex'] * 255, 0, 255).astype(np.uint8)
+        m['tex'] = cv2.inpaint(t8, hole, 5, cv2.INPAINT_TELEA).astype(np.float32) / 255
+        zr = body_z(m, a, root[0], root[1])
+        reach = float(np.max(np.hypot(poly[:, 0] - root[0], poly[:, 1] - root[1])))
+        info['pec'] = (root[0], root[1], zr, reach)
+        ys, xs = np.where(cv2.resize(msk, None, fx=3, fy=3, interpolation=cv2.INTER_NEAREST) > 0)
+        for side in (1, -1):
+            for px, py in zip(xs / 3 + 1 / 6, ys / 3 + 1 / 6):
+                x, y = m['to_x'](px), m['to_y'](py)
+                z = body_z(m, a, x, y) + 0.006
+                add((x, y, side * z), (0.0, 0.0, float(side)), 0.5, 1, 1.0, 1 if side > 0 else 2)
+    if a.mouth:
+        mx, my, jaw = (float(v) for v in a.mouth.split(','))
+        info['mouth'] = (mx - jaw, my)
+        # lower jaw = body points below the mouth line, in front of the hinge
+        sel = (P[:, 0] > mx - jaw) & (P[:, 1] < my) & (P[:, 1] > my - jaw * 0.9)
+        part[sel] = 3
+        # dark inside of the mouth: a wedge inside the head, hidden while the mouth is closed
+        for x in np.arange(mx - jaw * 0.9, 0.5, 0.002):
+            for y in np.arange(my - jaw * 0.6, my + 0.004, 0.002):
+                zz = body_z(m, a, x, y) * 0.75
+                for z in np.linspace(-zz, zz, 9):
+                    add((x, y, z), (1.0, 0.0, 0.0), 0.02, 4, 1.0, 0)
+    if not ex['P']:
+        return P, N, T, K, U, A, part, info
+
+    def cat(base, key, dt):
+        return np.concatenate([base, np.array(ex[key], dt).reshape((-1,) + base.shape[1:])])
+    return (cat(P, 'P', np.float32), cat(N, 'N', np.float32), cat(T, 'T', np.float32), cat(K, 'K', np.int8),
+            cat(U, 'U', np.float32), cat(A, 'A', np.float32), np.concatenate([part, np.array(ex['part'], np.int8)]), info)
+
+
+def pose_parts(P, N, part, info, phase, a):
+    """Side fins flap out from the body (bending a bit more at the tip), jaw opens."""
+    P2, N2 = P.copy(), N.copy()
+    if 'pec' in info:
+        rx, ry, zr, reach = info['pec']
+        for pid, side in ((1, 1), (2, -1)):
+            sel = part == pid
+            if not sel.any():
+                continue
+            dx = P[sel, 0] - rx
+            dz = P[sel, 2] - side * zr
+            d = np.clip(np.hypot(dx, P[sel, 1] - ry) / reach, 0, 1)
+            # left and right fins beat a little out of step
+            ph = a.pec_beats * phase + (0 if side > 0 else 0.6)
+            th = math.radians(a.pec_amp) * ((0.5 - 0.5 * np.cos(ph)) + 0.25 * d * np.sin(ph - 2.2 * d))
+            c, s_ = np.cos(th), np.sin(th)
+            # turn around a vertical axis through the root: the trailing edge swings out
+            P2[sel, 0] = rx + dx * c - side * dz * s_
+            P2[sel, 2] = side * zr + side * (-dx) * s_ + dz * c
+            N2[sel, 0] = s_
+            N2[sel, 2] = side * c
+    if 'mouth' in info:
+        hx, hy = info['mouth']
+        sel = part == 3
+        op = math.radians(a.mouth_open) * (0.5 - 0.5 * math.cos(phase))
+        c, s_ = math.cos(-op), math.sin(-op)
+        x, y = P[sel, 0] - hx, P[sel, 1] - hy
+        P2[sel, 0] = hx + x * c - y * s_
+        P2[sel, 1] = hy + x * s_ + y * c
+        nx, ny = N[sel, 0], N[sel, 1]
+        N2[sel, 0] = nx * c - ny * s_
+        N2[sel, 1] = nx * s_ + ny * c
+    return P2, N2
+
+
+def paint_eye(m, a, P, T, K):
+    """A clear eye on both sides: dark pupil, bright ring, small shine."""
+    ex, ey, r = (float(v) for v in a.eye.split(','))
+    d = np.hypot(P[:, 0] - ex, P[:, 1] - ey)
+    side = (K == 0) & (np.abs(P[:, 2]) > 0.3 * body_z(m, a, ex, ey))
+    T = T.copy()
+    T = np.where(side & (d < r * 1.25), T * 0.45, T)  # dark edge around the eye
+    T = np.where(side & (d < r), 0.85, T)  # bright ring (iris)
+    T = np.where(side & (d < r * 0.62), 0.03, T)  # pupil
+    hl = np.hypot(P[:, 0] - (ex + r * 0.28), P[:, 1] - (ey + r * 0.28)) < r * 0.2
+    T = np.where(side & hl, 1.0, T)  # shine
+    return T.astype(np.float32)
+
+
 # ------------------------------------------------------------------ 3. swim
 def swim(P, N, U, phase, amp, K=None, xroot=0.0, flutter=0.0):
     """Side-to-side wave running to the tail: offset in z, normals turned with the slope.
@@ -356,6 +489,7 @@ def main():
     a = parse()
     m = measure(a.kind, a)
     P, N, T, K, U, Aop = build_model(m, a)
+    P, N, T, K, U, Aop, part, info = add_parts(m, a, P, N, T, K, U, Aop)
     ymid = m['y_mid']  # centre the whole fish (fins too) in its picture
     if a.skin == 'video':
         # MOCKUP: every point takes its grey from the video picture right in front of it
@@ -371,6 +505,10 @@ def main():
         T = np.where(K == 1, fT * 1.15, T)  # see-through tail fin: a bit lighter than the video
         T = np.clip(T, 0.05, 1.0).astype(np.float32)
         K = np.where(K == 2, 0, K).astype(np.int8)
+    T = np.where(K == 4, 0.02, T).astype(np.float32)  # inside of the mouth
+    K = np.where(K == 4, 0, K).astype(np.int8)
+    if a.eye:
+        T = paint_eye(m, a, P, T, K)
     if a.rim is None:
         a.rim = 0.0 if a.skin == 'video' else 0.9
     print(f'model: {len(P)} points, skin {a.skin}')
@@ -381,7 +519,9 @@ def main():
     for ang in angles:
         row = []
         for f in range(a.frames):
-            P2, N2 = swim(P, N, U, 2 * math.pi * f / a.frames, a.swim, K, m['to_x'](m['xroot']), a.flutter)
+            ph = 2 * math.pi * f / a.frames
+            P1, N1 = pose_parts(P, N, part, info, ph, a)
+            P2, N2 = swim(P1, N1, U, ph, a.swim, K, m['to_x'](m['xroot']), a.flutter)
             P2[:, 1] -= ymid
             g, al = render(P2, N2, T, K, Aop, math.radians(ang), a, W, H)
             row.append((g, al))
