@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { SPIDER, Spider, SpiderLayer, layoutLines } from '../ascii/scenes/spider'
 import { drawCatchWaves } from '../seagull/render'
 import { SETTINGS, type Wave } from '../seagull'
+import { clipOutEnv, inEnvHole } from './envHole'
 import type { GullListener, GullMsg } from '../lobby'
 
 type Props = {
@@ -99,6 +100,7 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
     // click on the spider: it wins over what is under it (like the gull)
     let blockClickUntil = 0
     const onPointer = (e: PointerEvent) => {
+      if (inEnvHole(e.clientX, e.clientY)) return // the animal is behind the aquarium
       const r = canvas.getBoundingClientRect()
       const sp = layer.hitTest(e.clientX - r.left, e.clientY - r.top)
       if (!sp) return
@@ -138,6 +140,7 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
     let last = performance.now()
     let drawn = false
     const loop = (now: number) => {
+      clipOutEnv(canvas) // animals pass behind the aquarium
       raf = requestAnimationFrame(loop)
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now

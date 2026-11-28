@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MutableRefObject } from 'react'
 import { GullScreen, SeagullFlock, type Wave } from '../seagull'
+import { clipOutEnv, inEnvHole } from './envHole'
 import type { GullListener, GullMsg } from '../lobby'
 
 type Props = {
@@ -105,6 +106,7 @@ export default function AsciiSeagulls({ selfId, isLeader, sendGull, onGull, name
     // underneath gets neither the press nor the click that follows.
     let blockClickUntil = 0
     const onPointer = (e: PointerEvent) => {
+      if (inEnvHole(e.clientX, e.clientY)) return // the animal is behind the aquarium
       if (reduceMotion) return // gulls are not drawn then
       const w = window.innerWidth, h = window.innerHeight
       const g = flock.hitTest(e.clientX, e.clientY, { w, h })
@@ -134,6 +136,7 @@ export default function AsciiSeagulls({ selfId, isLeader, sendGull, onGull, name
     let raf = 0
     let last = performance.now()
     const loop = (now: number) => {
+      clipOutEnv(canvas) // animals pass behind the aquarium
       raf = requestAnimationFrame(loop)
       const dt = Math.min(0.25, (now - last) / 1000)
       last = now
