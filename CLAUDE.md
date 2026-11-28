@@ -176,12 +176,12 @@ Discord/
   Angelfish done in v1 (angel.webp) + v2 (angel3dv.webp, `--fins core`). Recipe for a new fish:
   vault/Fish v2 (how we made it).md. Clownfish: v2 only (clown3dv.webp, `--color orange
   --rotate -12` in fish_sprite.py for the busy background + nose-up tilt), local 2026-11-28.
-- Environments (2026-11-28, local): sidebar section "Environments" → "aquarium": the middle
+- Environments (2026-11-28, LIVE): sidebar section "Environments" → "aquarium": the middle
   shows the 3 fish v2 (watch only), you stay in voice; presence `env`, localStorage
   `sesli-sohbet:env:<srv>`. `src/ascii/scenes/aquarium.ts`, `src/components/Environment.tsx`.
   Fish v2 moving parts (side fins, vacuum mouth, clown eye): fish3d.py --pec/--mouth/--eye.
   vault/Decisions/031.
-- Aquarium = shared pet tank (2026-11-28, local, NOT pushed; plan: vault/Aquarium plan.md, all 8 steps done):
+- Aquarium = shared pet tank (2026-11-28, LIVE; plan: vault/Aquarium plan.md, all 8 steps done):
   tank data ONLY in the admin's browser (`sesli-sohbet:aqua:<srv>`), signed + sent via lobby action
   `aqua` (later a database from the user → swap `adminLocalStore` in `src/aquarium/tank.ts`).
   Buy fish in "$ spend" (buyer picks kind + name, price 15 × (fish + 1), max 12), fish list with hunger
