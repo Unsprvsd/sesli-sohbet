@@ -57,6 +57,14 @@ export const FISH2 = {
   blocks: false, // second layer: block letters on top ("screen")
   blockMix: 0.3,
   blockFrom: 0.3,
+  // ---- shine: bright parts glow white + sparkles (whimsy look, like the ASCII jellyfish reel) ----
+  shineOn: 'clown-video', // which fish: 'off', 'all' or one kind (clownfish first)
+  shineFrom: 0.62, // brightness where letters start to shine white (0..1)
+  shineColor: '#ffffff',
+  shineContrast: 1.35, // extra contrast for these fish (whites brighter, darks darker)
+  glow: 0.9, // glow around the bright letters (in letter widths, 0 = none)
+  shimmer: 0.35, // bright letters twinkle a little (0 = still)
+  sparks: 3, // sparkles per second around the bright parts
   // ---- swimming ----
   speed: 0.07, // screen heights per second
   swimSpeed: 1, // how fast the swim cycle (tail) plays
@@ -94,6 +102,11 @@ function sheet(kind: string) {
 }
 
 /** z = depth when it was let out (0 front .. 1 back), for the water surface height */
+/** does this fish get the shine look? */
+const shines = (kind: string) => FISH2.shineOn === 'all' || FISH2.shineOn === kind
+
+type Spark = { x: number; y: number; age: number; life: number }
+
 type Bubble = { x: number; y: number; r: number; age: number; wob: number; z: number }
 
 export class Fish2 {
@@ -384,6 +397,11 @@ export class Fish2Layer {
   private key = ''
   private lut = new Uint8ClampedArray(256)
   private lutKey = ''
+  private lutShine = new Uint8ClampedArray(256)
+  private lutShineKey = ''
+  /** sparkles around the bright parts (canvas px) */
+  private sparks: Spark[] = []
+  private lastDraw = performance.now()
   readonly font: string
   W = 0
   H = 0
@@ -427,21 +445,108 @@ export class Fish2Layer {
     this.key = this.settingsKey()
   }
 
-  /** grey -> grey after brightness, contrast and grey steps (black stays black) */
-  private toneTable() {
+  /** grey -> grey after brightness, contrast and grey steps (black stays black);
+   *  shine = the extra contrast of the shine look */
+  private toneTable(shine = false) {
     const S = FISH2
-    const key = `${S.brightness}|${S.contrast}|${S.levels}`
-    if (key !== this.lutKey) {
-      this.lutKey = key
+    const c = S.contrast * (shine ? S.shineContrast : 1)
+    const key = `${S.brightness}|${c}|${S.levels}`
+    const lut = shine ? this.lutShine : this.lut
+    if (key !== (shine ? this.lutShineKey : this.lutKey)) {
+      if (shine) this.lutShineKey = key
+      else this.lutKey = key
       for (let v = 0; v < 256; v++) {
-        let x = ((v / 255) * S.brightness - 0.5) * S.contrast + 0.5
+        let x = ((v / 255) * S.brightness - 0.5) * c + 0.5
         x = Math.max(0, Math.min(1, x))
         if (S.levels >= 2) x = Math.round(x * (S.levels - 1)) / (S.levels - 1)
-        this.lut[v] = x * 255
+        lut[v] = x * 255
       }
-      this.lut[0] = 0
+      lut[0] = 0
     }
-    return this.lut
+    return lut
+  }
+
+  /** Shine look: letters brighter than shineFrom are drawn again in white with a glow,
+   *  twinkling a little; new sparkles start next to them. */
+  private drawShine(data: Uint8ClampedArray, lines: string[], c0: number, r0: number, bw: number, bh: number,
+    sx: number, sy: number, time: number, dt: number, nFish: number) {
+    const S = FISH2
+    const { ctx, cellW, lineH } = this
+    const rowW = bw * sx
+    const from = S.shineFrom * 255
+    // 3 brightness steps, one text line per row and step
+    const steps: string[][] = [[], [], []]
+    const bright: [number, number][] = []
+    for (let y = 0; y < bh; y++) {
+      const line = lines[y] ?? ''
+      const row: string[][] = [[], [], []]
+      for (let x = 0; x < bw; x++) {
+        const ch = line[x] ?? ' '
+        let v = 0
+        if (ch !== ' ') {
+          let sum = 0
+          for (let j = 0; j < sy; j++) {
+            const o = ((y * sy + j) * rowW + x * sx) * 4
+            for (let i = 0; i < sx; i++) sum += data[o + i * 4]
+          }
+          const avg = sum / (sx * sy)
+          if (avg >= from) {
+            const k = (avg - from) / Math.max(1, 255 - from) // 0..1 above the line
+            const tw = 1 - S.shimmer * (0.5 + 0.5 * Math.sin(time * 5 + (c0 + x) * 0.9 + (r0 + y) * 1.7))
+            v = Math.min(2, Math.floor((0.35 + 0.65 * k) * tw * 3))
+            bright.push([c0 + x, r0 + y])
+          } else v = -1
+        } else v = -1
+        for (let q = 0; q < 3; q++) row[q].push(q === v ? ch : ' ')
+      }
+      for (let q = 0; q < 3; q++) steps[q].push(row[q].join(''))
+    }
+    ctx.save()
+    ctx.fillStyle = S.shineColor
+    ctx.shadowColor = S.shineColor
+    ctx.shadowBlur = S.glow * cellW
+    const alpha = [0.55, 0.8, 1]
+    for (let q = 0; q < 3; q++) {
+      ctx.globalAlpha = alpha[q]
+      steps[q].forEach((line, y) => {
+        if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
+      })
+    }
+    ctx.restore()
+    // new sparkles next to bright letters
+    let want = S.sparks * dt * nFish
+    while (bright.length && (want >= 1 || Math.random() < want)) {
+      want -= 1
+      const [c, r] = bright[Math.floor(Math.random() * bright.length)]
+      this.sparks.push({
+        x: (c + rand(-3, 3)) * cellW,
+        y: (r + rand(-2, 2)) * lineH,
+        age: 0,
+        life: rand(0.5, 1.1),
+      })
+    }
+  }
+
+  /** sparkles: . + * + . over their short life, white with a glow */
+  private drawSparks(dt: number) {
+    const S = FISH2
+    const { ctx, cellW } = this
+    if (!this.sparks.length) return
+    const seq = '.+*+.'
+    ctx.save()
+    ctx.fillStyle = S.shineColor
+    ctx.shadowColor = S.shineColor
+    ctx.shadowBlur = S.glow * cellW * 1.5
+    ctx.font = `${Math.round(S.fontSize * 1.6)}px ${this.font}`
+    for (const sp of this.sparks) {
+      sp.age += dt
+      const f = sp.age / sp.life
+      if (f >= 1) continue
+      ctx.globalAlpha = Math.sin(Math.PI * f)
+      ctx.fillText(seq[Math.min(seq.length - 1, Math.floor(f * seq.length))], sp.x, sp.y)
+    }
+    ctx.restore()
+    this.sparks = this.sparks.filter((sp) => sp.age < sp.life)
   }
 
   hitTest(x: number, y: number): Fish2 | null {
@@ -462,6 +567,10 @@ export class Fish2Layer {
     const m = this.matcher!
     m.setContrast(S.edge)
     ctx.clearRect(0, 0, this.W, this.H)
+    const nowMs = performance.now()
+    const dt = Math.min(0.1, (nowMs - this.lastDraw) / 1000)
+    this.lastDraw = nowMs
+    const time = nowMs / 1000
     ctx.fillStyle = S.color
     ctx.font = `${S.fontSize}px ${this.font}`
     const sx = m.sx, sy = m.sy
@@ -499,7 +608,8 @@ export class Fish2Layer {
         const order = [...g.fish].sort((p, q) => q.zPos - p.zPos)
         order.forEach((f, i) => f.draw(hctx, this.H, i > 0))
         const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
-        const lut = this.toneTable()
+        const shine = g.fish.some((f) => shines(f.k))
+        const lut = this.toneTable(shine)
         for (let p = 0; p < data.length; p += 4) data[p] = data[p + 1] = data[p + 2] = lut[data[p]]
         const write = (lines: string[]) =>
           lines.forEach((line, y) => {
@@ -507,7 +617,9 @@ export class Fish2Layer {
           })
         ctx.globalCompositeOperation = 'source-over'
         ctx.globalAlpha = 1
-        write(m.convert(data, bw, bh))
+        const lines = m.convert(data, bw, bh)
+        write(lines)
+        if (shine) this.drawShine(data, lines, c0, r0, bw, bh, sx, sy, time, dt, g.fish.length)
         if (S.blocks && S.blockMix > 0) {
           ctx.globalCompositeOperation = 'screen'
           ctx.globalAlpha = Math.min(1, S.blockMix)
@@ -517,6 +629,9 @@ export class Fish2Layer {
         }
       }
     }
+    this.drawSparks(dt)
+    ctx.fillStyle = S.color
+    ctx.font = `${S.fontSize}px ${this.font}`
     for (const f of this.fish) {
       for (const bb of f.bubbles) {
         if (bb.age < 0) continue
