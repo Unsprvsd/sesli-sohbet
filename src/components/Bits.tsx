@@ -25,6 +25,20 @@ export function Speaker() {
   )
 }
 
+/** Small thin-line fish for the aquarium environment (same size as the speaker). */
+export function FishIcon() {
+  return (
+    <svg className="speaker" viewBox="0 0 13 11" aria-hidden="true">
+      <path
+        d="M1.2 5.5c1.8-2.6 5.4-2.6 7.4 0c-2 2.6-5.6 2.6-7.4 0zM8.6 5.5l3.2-2.4v4.8z"
+        fill="none"
+        strokeWidth="1.1"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 /** Small X (same size as the speaker), shown in red to leave a room. */
 export function LeaveX() {
   return (

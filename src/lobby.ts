@@ -22,6 +22,8 @@ export type Presence = {
   adminSig: string
   /** Seagulls caught on this server (self-reported, like `speaking`). */
   score?: number
+  /** Environment I am in (e.g. 'aquarium'), null = none. Older app versions don't send it. */
+  env?: string | null
 }
 
 /**
@@ -81,6 +83,7 @@ const initialPresence = (name: string): Presence => ({
   sharing: false,
   adminSig: '',
   score: 0,
+  env: null,
 })
 
 function isValidMessage(m: unknown): m is ChatMessage {

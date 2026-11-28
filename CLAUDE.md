@@ -176,6 +176,11 @@ Discord/
   Angelfish done in v1 (angel.webp) + v2 (angel3dv.webp, `--fins core`). Recipe for a new fish:
   vault/Fish v2 (how we made it).md. Clownfish: v2 only (clown3dv.webp, `--color orange
   --rotate -12` in fish_sprite.py for the busy background + nose-up tilt), local 2026-11-28.
+- Environments (2026-11-28, local): sidebar section "Environments" → "aquarium": the middle
+  shows the 3 fish v2 (watch only), you stay in voice; presence `env`, localStorage
+  `sesli-sohbet:env:<srv>`. `src/ascii/scenes/aquarium.ts`, `src/components/Environment.tsx`.
+  Fish v2 moving parts (side fins, vacuum mouth, clown eye): fish3d.py --pec/--mouth/--eye.
+  vault/Decisions/031.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

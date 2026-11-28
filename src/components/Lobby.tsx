@@ -27,7 +27,8 @@ import {
   startScreenShare,
   useVoice,
 } from '../voice'
-import { Crown, LOGO_SMALL, Speaker, LeaveX } from './Bits'
+import { Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
+import Environment, { ENVIRONMENTS, isEnvId, type EnvId } from './Environment'
 import Chat from './Chat'
 import ScreenView from './ScreenView'
 import Settings from './Settings'
@@ -108,6 +109,31 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     sendGull,
     onGull,
   } = useLobby(name, password, srv, lobbyEpoch)
+
+  // --- environments (aquarium) ------------------------------------------
+  // A live scene in the middle of the screen; you stay in your voice room.
+  // Remembered in this browser per server, shared via presence (who is where).
+  const envKey = `sesli-sohbet:env:${srv}`
+  const [env, setEnvState] = useState<EnvId | null>(() => {
+    try {
+      const v = localStorage.getItem(envKey)
+      return isEnvId(v) ? v : null
+    } catch {
+      return null
+    }
+  })
+  const setEnv = (v: EnvId | null) => {
+    setEnvState(v)
+    try {
+      if (v) localStorage.setItem(envKey, v)
+      else localStorage.removeItem(envKey)
+    } catch {
+      // private mode: just not remembered
+    }
+  }
+  useEffect(() => {
+    updatePresence({ env })
+  }, [env, updatePresence])
 
   // --- seagull game -------------------------------------------------------
   // My score is kept in this browser (per server) and shared via presence.
@@ -761,6 +787,36 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           )
         })}
 
+        <h2 className="section">Environments</h2>
+        {ENVIRONMENTS.map((e) => {
+          const inside = env === e.id
+          const members = users.filter((u) => u.env === e.id)
+          return (
+            <div key={e.id} className={`room env ${inside ? 'active' : ''}`}>
+              <div className="row">
+                <button
+                  className="room-name"
+                  onClick={() => setEnv(inside ? null : e.id)}
+                  title={inside ? `Leave the ${e.name}` : `Open the ${e.name} (you stay in your voice room)`}
+                >
+                  <span className="label">
+                    <FishIcon />
+                    {e.name}
+                  </span>
+                  {members.length > 0 && <span className="count">{members.length}</span>}
+                </button>
+              </div>
+              <ul>
+                {members.map((u) => (
+                  <li key={u.id}>
+                    <UserName user={u} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        })}
+
         <h2 className="section">
           Text
           {isAdmin && (
@@ -913,7 +969,15 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           {previewView && !previewMini && previewView}
           {watchView && !watchMini && watchView}
 
-          {!myRoom && !watchUid && (
+          {env && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+            <Environment
+              env={env}
+              others={users.filter((u) => u.env === env && u.id !== selfId).map((u) => u.name)}
+              onLeave={() => setEnv(null)}
+            />
+          )}
+
+          {!myRoom && !watchUid && !env && (
             <div className="idle">
               <pre>{IDLE_ART}</pre>
               <p>Join a voice room on the left, or open a text channel.</p>

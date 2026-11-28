@@ -79,7 +79,6 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a)
 const randIn = ([a, b]: P2) => rand(a, b)
 const DEG = Math.PI / 180
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
-const kindOf = () => KINDS[FISH2.kind] ?? KINDS.rainbow
 
 const images: Record<string, HTMLImageElement> = {}
 function sheet(kind: string) {
@@ -114,8 +113,12 @@ export class Fish2 {
   private phase = Math.random()
   private bubbleIn = randIn(FISH2.bubbleEvery)
   bubbles: Bubble[] = []
+  /** which fish (KINDS key); null = the studio setting FISH2.kind */
+  kind: string | null
 
-  constructor(W: number, H: number) {
+  constructor(W: number, H: number, kind: string | null = null) {
+    this.kind = kind
+    sheet(this.k)
     this.Hlast = H
     this.x = rand(0.25, 0.75) * W
     this.y = rand(0.3, 0.7) * H
@@ -131,6 +134,14 @@ export class Fish2 {
 
   get face() {
     return Math.cos(this.yaw)
+  }
+
+  get k() {
+    return this.kind ?? FISH2.kind
+  }
+
+  private get meta() {
+    return (KINDS[this.k] ?? KINDS.rainbow).meta
   }
 
   scale() {
@@ -185,7 +196,7 @@ export class Fish2 {
 
     // swim cycle: faster when it swims fast or turns
     const sp = this.speedNow / Math.max(1, S.speed * H)
-    this.phase = (this.phase + (dt / kindOf().meta.cycle) * S.swimSpeed * (0.5 + 0.6 * Math.min(1.5, sp) + Math.min(0.5, Math.abs(this.yawRate)))) % 1
+    this.phase = (this.phase + (dt / this.meta.cycle) * S.swimSpeed * (0.5 + 0.6 * Math.min(1.5, sp) + Math.min(0.5, Math.abs(this.yawRate)))) % 1
 
     const tiltGoal = Math.max(-1, Math.min(1, -this.vy / Math.max(1, this.speedNow + 5))) * S.tilt * DEG
     this.tiltNow += (tiltGoal - this.tiltNow) * Math.min(1, dt * 3)
@@ -206,10 +217,11 @@ export class Fish2 {
     this.bubbles = this.bubbles.filter((b) => b.y > -20 && b.age < 14)
   }
 
-  /** Draw the right sheet picture(s) on the hidden canvas (screen units, black below). */
-  draw(h: CanvasRenderingContext2D, H: number) {
+  /** Draw the right sheet picture(s) on the hidden canvas (screen units, black below).
+   *  cover: first erase what is under this fish (a fish further back), so it does not shine through. */
+  draw(h: CanvasRenderingContext2D, H: number, cover = false) {
     const S = FISH2
-    const c = sheet(S.kind)
+    const c = sheet(this.k)
     if (!c.ready) return
     const { meta } = c
     // heading -> view angle of the sheet (-90..+90) + mirror for the left half
@@ -234,13 +246,24 @@ export class Fish2 {
     h.translate(this.x, this.y)
     h.rotate(this.tiltNow * this.face)
     if (mirror) h.scale(-1, 1)
-    // "lighter" adds the two neighbours on the black background: A·(1-w) + B·w
-    h.globalCompositeOperation = 'lighter'
     const put = (row: number, a: number) => {
       if (a <= 0.002) return
       h.globalAlpha = a * fog
       h.drawImage(c.img, col * meta.w, row * meta.h, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
     }
+    if (cover) {
+      // cut this fish's shape out of what is already there (fish behind it)
+      h.globalCompositeOperation = 'destination-out'
+      const put1 = (row: number, a: number) => {
+        if (a <= 0.002) return
+        h.globalAlpha = a
+        h.drawImage(c.img, col * meta.w, row * meta.h, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
+      }
+      put1(r0, 1 - wB)
+      if (r1 !== r0) put1(r1, wB)
+    }
+    // "lighter" adds the two neighbours on the black background: A·(1-w) + B·w
+    h.globalCompositeOperation = 'lighter'
     put(r0, 1 - wB)
     if (r1 !== r0) put(r1, wB)
     h.restore()
@@ -256,7 +279,7 @@ export class Fish2 {
   }
 
   box(H: number) {
-    const meta = kindOf().meta
+    const meta = this.meta
     const pw = (FISH2.size * H * this.scale()) / meta.fishWidth / 2 + 2
     const ph = (pw * meta.h) / meta.w + FISH2.size * H * 0.12
     return { x0: this.x - pw, y0: this.y - ph, x1: this.x + pw, y1: this.y + ph }
@@ -373,8 +396,27 @@ export class Fish2Layer {
     ctx.fillStyle = S.color
     ctx.font = `${S.fontSize}px ${this.font}`
     const sx = m.sx, sy = m.sy
-    for (const f of this.fish) {
-      const b = f.box(this.H)
+    // fish whose boxes overlap are drawn together (far ones first, near ones cover them),
+    // so their letters do not get mixed up
+    const groups: { b: { x0: number; y0: number; x1: number; y1: number }; fish: Fish2[] }[] =
+      this.fish.map((f) => ({ b: f.box(this.H), fish: [f] }))
+    for (let merged = true; merged; ) {
+      merged = false
+      for (let i = 0; i < groups.length && !merged; i++)
+        for (let j = i + 1; j < groups.length && !merged; j++) {
+          const a = groups[i].b, o = groups[j].b
+          if (a.x0 < o.x1 && o.x0 < a.x1 && a.y0 < o.y1 && o.y0 < a.y1) {
+            groups[i] = {
+              b: { x0: Math.min(a.x0, o.x0), y0: Math.min(a.y0, o.y0), x1: Math.max(a.x1, o.x1), y1: Math.max(a.y1, o.y1) },
+              fish: [...groups[i].fish, ...groups[j].fish],
+            }
+            groups.splice(j, 1)
+            merged = true
+          }
+        }
+    }
+    for (const g of groups) {
+      const b = g.b
       const c0 = Math.max(0, Math.floor(b.x0 / cellW)), c1 = Math.min(cols, Math.ceil(b.x1 / cellW))
       const r0 = Math.max(0, Math.floor(b.y0 / lineH)), r1 = Math.min(rows, Math.ceil(b.y1 / lineH))
       const bw = c1 - c0, bh = r1 - r0
@@ -385,7 +427,8 @@ export class Fish2Layer {
         hctx.fillStyle = '#000'
         hctx.fillRect(c0 * sx, r0 * sy, bw * sx, bh * sy)
         hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
-        f.draw(hctx, this.H)
+        const order = [...g.fish].sort((p, q) => q.zPos - p.zPos)
+        order.forEach((f, i) => f.draw(hctx, this.H, i > 0))
         const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
         const lut = this.toneTable()
         for (let p = 0; p < data.length; p += 4) data[p] = data[p + 1] = data[p + 2] = lut[data[p]]
@@ -404,6 +447,8 @@ export class Fish2Layer {
           ctx.globalAlpha = 1
         }
       }
+    }
+    for (const f of this.fish) {
       for (const bb of f.bubbles) {
         if (bb.age < 0) continue
         const ch = bb.age < 1.2 ? '.' : bb.r < 0.5 ? 'o' : 'O'
