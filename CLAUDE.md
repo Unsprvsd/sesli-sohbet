@@ -181,6 +181,14 @@ Discord/
   `sesli-sohbet:env:<srv>`. `src/ascii/scenes/aquarium.ts`, `src/components/Environment.tsx`.
   Fish v2 moving parts (side fins, vacuum mouth, clown eye): fish3d.py --pec/--mouth/--eye.
   vault/Decisions/031.
+- Aquarium = shared pet tank (2026-11-28, local, NOT pushed; plan: vault/Aquarium plan.md, all 8 steps done):
+  tank data ONLY in the admin's browser (`sesli-sohbet:aqua:<srv>`), signed + sent via lobby action
+  `aqua` (later a database from the user → swap `adminLocalStore` in `src/aquarium/tank.ts`).
+  Buy fish in "$ spend" (buyer picks kind + name, price 15 × (fish + 1), max 12), fish list with hunger
+  bars in the right panel (empty after 1 h → slow + sad, never dies), growth = age / 3 days + meals / 15
+  (meal count never shown), feed · 1 = food in hand (my fish follow the pointer), admin picks the
+  hungriest fish as eater. Point animals + glow lines pass behind the tank; catch waves stay whole.
+  Fish swim diagonally (pitch: 25° wander, 60° chase). Not yet tested with a 2nd real person.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
