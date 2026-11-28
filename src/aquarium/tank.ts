@@ -29,7 +29,10 @@ export type SignedTank = { body: string; sig: string }
 export const MAX_FISH = 12
 export const MAX_FISH_NAME = 20
 
-const KINDS: FishKind[] = ['rainbow', 'angel', 'clown']
+/** Price of the next fish: 15 x (fish in the tank + 1). */
+export const fishPrice = (tank: Tank) => 15 * (tank.fish.length + 1)
+
+const KINDS:FishKind[] = ['rainbow', 'angel', 'clown']
 
 export const emptyTank = (): Tank => ({ fish: [], ts: 0 })
 

@@ -1651,3 +1651,50 @@ button.shop-item:disabled {
   color: var(--muted, #888);
   pointer-events: none;
 }
+
+/* Aquarium shop: buy a fish */
+.shop-item.picked {
+  border-color: var(--strong);
+}
+
+.shop-buy {
+  display: flex;
+  gap: 6px;
+}
+
+.shop-buy input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  color: var(--strong);
+  border: 1px solid var(--line-2);
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.shop-buy input:focus {
+  outline: none;
+  border-color: var(--strong);
+}
+
+.shop-buy button {
+  background: none;
+  color: var(--text);
+  border: 1px solid var(--line-2);
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+.shop-buy button:hover:not(:disabled) {
+  border-color: var(--strong);
+}
+
+.shop-buy button:disabled {
+  opacity: 0.4;
+}
+
+.shop-note {
+  font-size: 11px;
+  color: var(--muted);
+}

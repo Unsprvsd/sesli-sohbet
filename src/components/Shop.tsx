@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Birds } from './Bits'
+import { MAX_FISH_NAME, type FishKind } from '../aquarium/tank'
+import { cleanName } from '../server'
 
 type Props = {
   /** my points (caught gulls / spiders / butterflies) */
@@ -7,7 +9,21 @@ type Props = {
   flockCost: number
   /** buy a seagull flock (only to watch, flies over everyone's screen) */
   onFlock: () => void
+  /** set while I am in the aquarium: the panel then sells fish instead */
+  aquarium?: {
+    /** price of the next fish */
+    price: number
+    /** why buying is not possible right now ('' = it is possible) */
+    whyNot: string
+    buy: (kind: FishKind, name: string) => Promise<{ ok: true } | { ok: false; reason: string }>
+  }
 }
+
+const AQUARIUM_ITEMS: { kind: FishKind; label: string }[] = [
+  { kind: 'rainbow', label: 'rainbowfish' },
+  { kind: 'angel', label: 'angelfish' },
+  { kind: 'clown', label: 'clownfish' },
+]
 
 /**
  * Points shop: "$ spend" button at the bottom of the online list (bottom right).
@@ -35,10 +51,94 @@ export default function Shop(p: Props) {
     }
   }, [open])
 
+  const aq = p.aquarium
+  const [kind, setKind] = useState<FishKind | null>(null)
+  const [name, setName] = useState('')
+  const [waiting, setWaiting] = useState(false)
+  const [error, setError] = useState('')
+
+  const cancelBuy = () => {
+    setKind(null)
+    setName('')
+    setError('')
+  }
+
+  const submit = async () => {
+    if (!aq || !kind || waiting) return
+    const clean = cleanName(name, MAX_FISH_NAME)
+    if (!clean) return
+    setWaiting(true)
+    setError('')
+    const r = await aq.buy(kind, clean)
+    setWaiting(false)
+    if (r.ok) {
+      cancelBuy()
+      setOpen(false)
+    } else {
+      setError(r.reason)
+    }
+  }
+
   const poor = p.points < p.flockCost
   return (
     <div className="shop" ref={ref}>
-      {open && (
+      {open && aq && (
+        <div className="shop-popup" role="dialog" aria-label="Spend points">
+          <div className="shop-head">
+            <span>aquarium</span>
+            <b>~v~ {p.points}</b>
+          </div>
+          {AQUARIUM_ITEMS.map((it) => (
+            <button
+              key={it.kind}
+              className={`shop-item ${kind === it.kind ? 'picked' : ''}`}
+              disabled={!!aq.whyNot || waiting}
+              aria-label={it.label}
+              title={aq.whyNot || `buy a ${it.label}`}
+              onClick={() => {
+                setKind(it.kind)
+                setError('')
+              }}
+            >
+              <span>{it.label}</span>
+              <span className="cost">~v~ {aq.price}</span>
+            </button>
+          ))}
+          {kind && (
+            <form
+              className="shop-buy"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void submit()
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  cancelBuy()
+                }
+              }}
+            >
+              <input
+                autoFocus
+                value={name}
+                maxLength={MAX_FISH_NAME}
+                placeholder="name"
+                disabled={waiting}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <button type="submit" disabled={waiting || !cleanName(name, MAX_FISH_NAME) || !!aq.whyNot}>
+                buy
+              </button>
+              <button type="button" onClick={cancelBuy} disabled={waiting}>
+                cancel
+              </button>
+            </form>
+          )}
+          {waiting && <div className="shop-note">waiting for the admin…</div>}
+          {!waiting && error && <div className="shop-note">{error}</div>}
+        </div>
+      )}
+      {open && !aq && (
         <div className="shop-popup" role="dialog" aria-label="Spend points">
           <div className="shop-head">
             <span>spend</span>

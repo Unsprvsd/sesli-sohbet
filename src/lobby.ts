@@ -59,7 +59,13 @@ function isGullMsg(m: unknown): m is GullMsg {
 }
 
 /** Aquarium messages (lobby action 'aqua'). More types will come later. */
-export type AquaMsg = { type: 'tank'; signed: SignedTank }
+export type AquaMsg =
+  | { type: 'tank'; signed: SignedTank }
+  // buyer -> everyone: I want to buy a fish
+  | { type: 'buy'; reqId: string; kind: 'rainbow' | 'angel' | 'clown'; name: string; price: number }
+  // admin -> everyone: answer for the buyer `to`
+  | { type: 'buy-ok'; reqId: string; to: string; price: number }
+  | { type: 'buy-no'; reqId: string; to: string; reason: string }
 
 export type AquaListener = (msg: AquaMsg, fromUserId: string) => void
 
@@ -77,6 +83,19 @@ function isAquaMsg(m: unknown): m is AquaMsg {
       s.sig.length <= 200
     )
   }
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+  const short = (v: unknown, max: number) => typeof v === 'string' && v.length > 0 && v.length <= max
+  if (x.type === 'buy') {
+    return (
+      short(x.reqId, 40) &&
+      (x.kind === 'rainbow' || x.kind === 'angel' || x.kind === 'clown') &&
+      typeof x.name === 'string' &&
+      x.name.length <= 60 &&
+      num(x.price)
+    )
+  }
+  if (x.type === 'buy-ok') return short(x.reqId, 40) && short(x.to, 128) && num(x.price)
+  if (x.type === 'buy-no') return short(x.reqId, 40) && short(x.to, 128) && typeof x.reason === 'string' && x.reason.length <= 100
   return false
 }
 

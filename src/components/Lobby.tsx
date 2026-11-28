@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLobby } from '../lobby'
 import { useTank } from '../aquarium/useTank'
+import { MAX_FISH, fishPrice } from '../aquarium/tank'
 import {
   MAX_CHANNEL_NAME,
   MAX_CHANNELS,
@@ -318,15 +319,17 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   )
 
   // The shared aquarium tank (the admin's browser is the source of truth).
-  const { tank, adminOnline } = useTank({
+  const { tank, adminOnline, buyFish } = useTank({
     srv,
     adminKey,
     adminPublicKey: config?.adminKey ?? null,
     isAdmin,
+    selfId,
     users,
     sendAqua,
     onAqua,
   })
+  const fishPriceNow = tank ? fishPrice(tank) : 0
 
   const editConfig = async (change: (c: ServerConfig) => ServerConfig) => {
     if (!adminKey || !config) return
@@ -1057,7 +1060,33 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           </ul>
         </div>
         {env === 'aquarium' && tank && <FishList tank={tank} />}
-        <Shop points={gullScore} flockCost={FLOCK_COST} onFlock={buyFlock} />
+        <Shop
+          points={gullScore}
+          flockCost={FLOCK_COST}
+          onFlock={buyFlock}
+          aquarium={
+            env === 'aquarium'
+              ? {
+                  price: fishPriceNow,
+                  whyNot: !tank
+                    ? 'the aquarium is not ready yet'
+                    : tank.fish.length >= MAX_FISH
+                      ? 'the tank is full'
+                      : !adminOnline
+                        ? 'the aquarium opens when the admin is online'
+                        : gullScore < fishPriceNow
+                          ? `you need ${fishPriceNow} points (you have ${gullScore})`
+                          : '',
+                  buy: async (kind, name) => {
+                    if (gullScore < fishPriceNow) return { ok: false, reason: 'not enough points' }
+                    const r = await buyFish(kind, name, fishPriceNow)
+                    if (r.ok) addScore(-fishPriceNow)
+                    return r
+                  },
+                }
+              : undefined
+          }
+        />
       </aside>
 
       {/* bottom-right: "shut" notices, then small screen windows (stacked) */}
