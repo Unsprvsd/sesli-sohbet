@@ -6,11 +6,13 @@
 //     a dim floor surface going back, one bright row at the front, rows below fading
 //   - moving light patterns on the pebbles (caustics)
 //   - thin glass edges of the box
+//   - stones, plants, moss: separate objects, see decor.ts
 // Settings: TANKVIEW below (final values: src/ascii/final.json, key "tankview").
 // The box is a simple perspective: the front glass is the canvas, the back wall is
 // a smaller copy of it around the eye point (horizon).
 
 import { applyFinal } from '../tune'
+import { DECOR_ITEMS, decorColors, paintDecor, type DecorGrid, type DecorItem } from './decor'
 
 export const TANKVIEW = {
   fontSize: 5, // letter size (small = quiet background, the fish stand out)
@@ -63,15 +65,7 @@ export const TANKVIEW = {
   bedFade: 1.6, // how fast the rows below it fade (bigger = faster)
   caustics: 0.5, // moving light pattern on the pebbles / stones
   causticSize: 1,
-  // ---- stones ----
-  rockColor: '#8e918c',
-  rockLetters: '.,:;=+xX#%@',
-  rocks: 0, // 0 for now (the user adds stones later)
-  rockSize: 0.08, // width, part of the tank width
-  rockHeight: 0.85, // height compared to the width
-  rockLight: 0.8,
-  rockLumps: 0.18, // how bumpy the outline is
-  seed: 7, // another number = other pebble / stone / beam places
+  seed: 7, // another number = other surface / beam places
 }
 applyFinal(TANKVIEW, 'tankview')
 
@@ -103,17 +97,17 @@ function rng(seed: number) {
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
 
 // cell kinds
-const OUT = 0, WATER = 1, SURFACE = 2, FLOOR = 3, ROCK = 4
-// layers (colour) for drawing
-const L_SURF = 0, L_BEAM = 1, L_FLOOR = 2, L_ROCK = 3, L_GLINT = 4
+const OUT = 0, WATER = 1, SURFACE = 2, FLOOR = 3
+// layers (colour) for drawing; decor layers come after L_DECOR
+const L_SURF = 0, L_BEAM = 1, L_FLOOR = 2, L_GLINT = 3, L_DECOR = 4
 const LEVELS = 10
 
-type Rock = { u: number; t: number; r: number; h: number; seed: number }
 type Beam = { u: number; t: number; slant: number; phase: number; speed: number; width: number }
 type Band = { mul: number; shift: number; dir: number }
 
-/** Runs the tank view on a canvas (sized by CSS). Returns stop(). */
-export function startTankView(canvas: HTMLCanvasElement) {
+/** Runs the tank view on a canvas (sized by CSS). Returns stop().
+ *  `items` = the decor objects to show (default: DECOR_ITEMS). */
+export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[] = () => DECOR_ITEMS) {
   const ctx = canvas.getContext('2d')!
   const S = TANKVIEW
   const font = getComputedStyle(canvas).fontFamily || 'monospace'
@@ -123,18 +117,16 @@ export function startTankView(canvas: HTMLCanvasElement) {
   let kind = new Uint8Array(0)
   let U = new Float32Array(0) // across the tank 0..1
   let T = new Float32Array(0) // depth 0 (front) .. 1 (back)
-  let base = new Float32Array(0) // fixed brightness (pebbles / stones)
-  let top = new Float32Array(0) // how much a cell faces up (gets caustics)
-  let ch = new Uint16Array(0) // fixed letter (pebbles / stones)
   // per cell (each frame)
   let bucket = new Int16Array(0)
   let out = new Uint16Array(0)
+  let solid = new Uint8Array(0) // covered by a stone (hides the pebbles behind)
   let beams: Beam[] = []
   let bands: Band[] = []
   // the pebble grid (own letter size)
   let fCols = 0, fRows = 0, fCellW = 8, fLineH = 9
   let fU = new Float32Array(0), fT = new Float32Array(0), fBase = new Float32Array(0), fUp = new Float32Array(0)
-  let fCh = new Uint16Array(0), fBucket = new Int16Array(0)
+  let fCh = new Uint16Array(0), fOut = new Uint16Array(0), fBucket = new Int16Array(0)
   // box in px
   let L = 0, R = 0, TOP = 0, BOT = 0, FLOOR_Y = 0, vx = 0, vy = 0, a = 0
   let surfBack = 0, floorBack = 0
@@ -148,8 +140,7 @@ export function startTankView(canvas: HTMLCanvasElement) {
 
   const shapeKey = () =>
     [S.fontSize, S.lineHeight, S.margin, S.topY, S.bottomY, S.backScale, S.horizon, S.pebbleLetters,
-      S.pebbleFar, S.pebbleFont, S.pebbleGaps, S.floorTop, S.bedHeight, S.bedPeak, S.bedFade, S.rockLetters, S.rocks, S.rockSize,
-      S.rockHeight, S.rockLight, S.rockLumps, S.seed, S.beams, S.beamWidth, S.beamSlant, S.surfaceBands,
+      S.pebbleFar, S.pebbleFont, S.pebbleGaps, S.floorTop, S.bedHeight, S.bedPeak, S.bedFade, S.seed, S.beams, S.beamWidth, S.beamSlant, S.surfaceBands,
       document.fonts?.status, W, H].join('|')
 
   const build = () => {
@@ -169,9 +160,7 @@ export function startTankView(canvas: HTMLCanvasElement) {
     kind = new Uint8Array(n)
     U = new Float32Array(n)
     T = new Float32Array(n)
-    base = new Float32Array(n)
-    top = new Float32Array(n)
-    ch = new Uint16Array(n)
+    solid = new Uint8Array(n)
     bucket = new Int16Array(n)
     out = new Uint16Array(n)
 
@@ -231,6 +220,7 @@ export function startTankView(canvas: HTMLCanvasElement) {
     fBase = new Float32Array(fn)
     fUp = new Float32Array(fn)
     fCh = new Uint16Array(fn)
+    fOut = new Uint16Array(fn)
     fBucket = new Int16Array(fn)
     const nearSet = S.pebbleLetters || 'o'
     const farSet = S.pebbleFar || '.'
@@ -269,50 +259,6 @@ export function startTankView(canvas: HTMLCanvasElement) {
           fCh[i] = set.charCodeAt(Math.floor(h3 * set.length))
         }
       }
-    }
-
-    // 4) stones: far ones first, near ones cover them
-    const tw = R - L
-    const rand = rng(S.seed * 9973 + 1)
-    const rocks: Rock[] = []
-    for (let j = 0; j < S.rocks; j++)
-      rocks.push({ u: 0.06 + rand() * 0.88, t: 0.12 + rand() * 0.8, r: S.rockSize * (0.6 + rand() * 0.8), h: S.rockHeight * (0.7 + rand() * 0.6), seed: rand() * 100 })
-    rocks.sort((p, q) => q.t - p.t)
-    const letters = S.rockLetters || '#'
-    const lx = -0.45, ly = 0.8, lz = 0.4
-    const ll = Math.hypot(lx, ly, lz)
-    for (const rk of rocks) {
-      const p = proj(L + rk.u * tw, FLOOR_Y, rk.t)
-      const rx = rk.r * tw * p.s
-      const ry = rx * rk.h
-      const c0 = Math.max(0, Math.floor((p.x - rx * 1.3) / cellW)), c1 = Math.min(cols, Math.ceil((p.x + rx * 1.3) / cellW))
-      const r0 = Math.max(0, Math.floor((p.y - ry * 1.3) / lineH)), r1 = Math.min(rows, Math.ceil((p.y + ry * 0.2) / lineH))
-      for (let r = r0; r < r1; r++)
-        for (let c = c0; c < c1; c++) {
-          const i = r * cols + c
-          if (kind[i] === OUT || kind[i] === SURFACE) continue
-          const nx = ((c + 0.5) * cellW - p.x) / rx
-          const ny = (p.y - (r + 0.5) * lineH) / ry
-          if (ny < -0.1) continue
-          // bumpy outline: radius changes with the angle
-          const ang = Math.atan2(ny, nx)
-          const lump = 1 + S.rockLumps * (Math.sin(ang * 3 + rk.seed) * 0.6 + Math.sin(ang * 7 + rk.seed * 2) * 0.4)
-          const d = Math.hypot(nx, Math.max(0, ny)) / lump
-          if (d > 1) continue
-          const nz = Math.sqrt(Math.max(0, 1 - d * d))
-          const lam = Math.max(0, (nx * lx + ny * ly + nz * lz) / ll)
-          // rough surface + dark rim (looks round)
-          const grain = hash(c, r, rk.seed) * 0.35 - 0.15
-          let b = (0.18 + lam * S.rockLight + grain) * (0.55 + 0.45 * nz)
-          b *= 1 - 0.35 * rk.t
-          b = clamp01(b)
-          kind[i] = ROCK
-          base[i] = b
-          top[i] = clamp01(ny * 1.2) * nz
-          U[i] = rk.u + nx * rk.r
-          T[i] = rk.t
-          ch[i] = letters.charCodeAt(Math.min(letters.length - 1, Math.floor(b * letters.length)))
-        }
     }
 
     // 5) surface layers: each its own brightness, shift and slide direction
@@ -363,6 +309,29 @@ export function startTankView(canvas: HTMLCanvasElement) {
     if (!lv || code === 32) return
     bucket[i] = layer * (LEVELS + 1) + lv
     out[i] = code
+  }
+
+  // what decor.ts draws into (reads the current sizes each call)
+  const grid: DecorGrid = {
+    get cols() { return cols }, get rows() { return rows }, get cellW() { return cellW }, get lineH() { return lineH },
+    get fCols() { return fCols }, get fRows() { return fRows }, get fCellW() { return fCellW }, get fLineH() { return fLineH },
+    get L() { return L }, get R() { return R }, get TOP() { return TOP }, get FLOOR_Y() { return FLOOR_Y }, get BOT() { return BOT },
+    proj: (X, Y, t) => proj(X, Y, t),
+    inside: (i) => kind[i] === WATER || kind[i] === FLOOR,
+    put: (i, layer, b, code, isSolid) => {
+      if (isSolid) {
+        solid[i] = 1
+        bucket[i] = -1 // a dark stone cell still hides the water behind it
+      }
+      put(i, L_DECOR + layer, b, code)
+    },
+    putF: (i, layer, b, code) => {
+      const lv = level(b)
+      if (!lv || code === 32) return
+      fBucket[i] = (L_DECOR + layer) * (LEVELS + 1) + lv
+      fOut[i] = code
+    },
+    caustic: (u, t, time) => caustic(u, t, time),
   }
 
   const frame = (time: number) => {
@@ -436,12 +405,7 @@ export function startTankView(canvas: HTMLCanvasElement) {
           }
           if (ub > bb) put(i, L_SURF, ub, uch)
           else put(i, L_BEAM, bb, beamLetters.charCodeAt(Math.min(beamLetters.length - 1, Math.floor(clamp01(bb * 1.6) * beamLetters.length))))
-        } else if (k === FLOOR) {
-          continue // drawn by the pebble grid
-        } else {
-          const cs = top[i] > 0 ? caustic(U[i], T[i], time) * S.caustics * top[i] : 0
-          put(i, L_ROCK, clamp01(base[i] + cs), ch[i])
-        }
+        } // FLOOR: drawn by the pebble grid
       }
     }
 
@@ -449,14 +413,28 @@ export function startTankView(canvas: HTMLCanvasElement) {
     for (let i = 0; i < fBucket.length; i++) {
       fBucket[i] = -1
       if (!fCh[i]) continue
+      fOut[i] = fCh[i]
       const cs = fUp[i] > 0 ? caustic(fU[i], fT[i], time) * S.caustics * fUp[i] * (0.4 + fBase[i]) : 0
       const lv = level(clamp01(fBase[i] * S.floorBright + cs))
       if (lv) fBucket[i] = L_FLOOR * (LEVELS + 1) + lv
     }
 
+    // decor objects (stones, plants, moss), then hide the pebbles behind the stones
+    solid.fill(0)
+    paintDecor(grid, items(), time)
+    for (let r = 0; r < fRows; r++) {
+      const mr = Math.floor(((r + 0.5) * fLineH) / lineH)
+      if (mr >= rows) break
+      for (let c = 0; c < fCols; c++) {
+        const i = r * fCols + c
+        if (fBucket[i] < 0 || Math.floor(fBucket[i] / (LEVELS + 1)) !== L_FLOOR) continue
+        if (solid[mr * cols + Math.floor(((c + 0.5) * fCellW) / cellW)]) fBucket[i] = -1
+      }
+    }
+
     // draw: one text line per (row, colour, brightness); pebbles first, the rest over them
     ctx.clearRect(0, 0, W, H)
-    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.rockColor, S.glintColor]
+    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
     const drawGrid = (bk0: Int16Array, chars: Uint16Array, gc: number, gr: number, lh: number, size: number) => {
       ctx.font = `${size}px ${font}`
       const seen = new Set<number>()
@@ -479,7 +457,7 @@ export function startTankView(canvas: HTMLCanvasElement) {
         }
       }
     }
-    drawGrid(fBucket, fCh, fCols, fRows, fLineH, S.pebbleFont)
+    drawGrid(fBucket, fOut, fCols, fRows, fLineH, S.pebbleFont)
     drawGrid(bucket, out, cols, rows, lineH, S.fontSize)
 
     // thin glass edges

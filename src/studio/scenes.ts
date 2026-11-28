@@ -11,6 +11,7 @@ import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
 import { TANKVIEW, startTankView, tankSurfaceY } from '../ascii/scenes/tankview'
+import { DECOR } from '../ascii/scenes/decor'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -32,12 +33,40 @@ const pair = (key: string, label: string, min: number, max: number, step: number
   ({ key, label, kind: 'pair', min, max, step, hint })
 const color = (key: string, label: string, hint?: string): Knob => ({ key, label, kind: 'color', hint })
 
+/** tank view + one fish v2 in front of it (used by the tank and decor scenes) */
+function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
+  const stopTank = startTankView(canvas)
+  // a fish v2 swims in front of the tank (its own canvas on top; click = food)
+  const fishCv = document.createElement('canvas')
+  stage.appendChild(fishCv)
+  const fish = startFish2(fishCv)
+  fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
+  const kindBefore = FISH2.kind
+  const pick = (kind: string) => () => {
+    FISH2.kind = kind
+    fish.newFish()
+  }
+  return {
+    stop: () => {
+      fish.stop()
+      fishCv.remove()
+      stopTank()
+      FISH2.kind = kindBefore
+    },
+    actions: {
+      rainbowfish: pick('rainbow-video'),
+      angelfish: pick('angel-video'),
+      clownfish: pick('clown-video'),
+    },
+  }
+}
+
 export const SCENES: Scene[] = [
   {
     id: 'tankview',
     name: 'aquarium tank (surface + floor)',
     where: 'aquarium environment (behind the fish), local for now',
-    note: 'Buttons above = put that fish in; click the water = food. The 3D box of the aquarium in letters: layered water surface (own brightness per layer, white glints, dim layers under it), light beams coming down, pebbles = one round letter each in tight rows (bright row at the front, fading below), moving light (caustics) on them. Change "seed" for other stone / beam places.',
+    note: 'Buttons above = put that fish in; click the water = food. The 3D box of the aquarium in letters: layered water surface (own brightness per layer, white glints, dim layers under it), light beams coming down, pebbles = one round letter each in tight rows (bright row at the front, fading below), moving light (caustics) on them. Change "seed" for other beam places. Stones + plants: scene "aquarium decor".',
     settings: TANKVIEW,
     knobs: [
       n('fontSize', 'letter size', 4, 14, 1),
@@ -83,41 +112,55 @@ export const SCENES: Scene[] = [
       { key: 'pebbleFar', label: 'pebble letters (far)', kind: 'text' },
       n('caustics', 'floor light pattern', 0, 1.5, 0.05),
       n('causticSize', 'light pattern size', 0.3, 3, 0.05),
-      color('rockColor', 'stone colour'),
-      n('rocks', 'stones', 0, 12, 1),
-      n('rockSize', 'stone size', 0.02, 0.25, 0.005, 'part of the tank width'),
-      n('rockHeight', 'stone height', 0.2, 1.5, 0.05, 'compared to the width'),
-      n('rockLight', 'stone light', 0, 1.5, 0.05),
-      n('rockLumps', 'stone bumps', 0, 0.5, 0.01),
-      { key: 'rockLetters', label: 'stone letters', kind: 'text', hint: 'dark -> bright' },
       n('seed', 'seed (places)', 1, 99, 1),
     ],
-    mount(canvas, stage) {
-      const stopTank = startTankView(canvas)
-      // a fish v2 swims in front of the tank (its own canvas on top; click = food)
-      const fishCv = document.createElement('canvas')
-      stage.appendChild(fishCv)
-      const fish = startFish2(fishCv)
-      fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
-      const kindBefore = FISH2.kind
-      const pick = (kind: string) => () => {
-        FISH2.kind = kind
-        fish.newFish()
-      }
-      return {
-        stop: () => {
-          fish.stop()
-          fishCv.remove()
-          stopTank()
-          FISH2.kind = kindBefore
-        },
-        actions: {
-          rainbowfish: pick('rainbow-video'),
-          angelfish: pick('angel-video'),
-          clownfish: pick('clown-video'),
-        },
-      }
-    },
+    mount: mountTank,
+  },
+  {
+    id: 'decor',
+    name: 'aquarium decor (stones + plants)',
+    where: 'aquarium environment (behind the fish), local for now',
+    note: 'Stones, green / red plants and moss: each one is a separate object in DECOR_ITEMS (src/ascii/scenes/decor.ts: kind, place, size), so we can add or remove them one by one. Here you tune how they LOOK; tell Claude in chat to add / move / remove one. Buttons above = put that fish in.',
+    settings: DECOR,
+    knobs: [
+      { key: 'showStones', label: 'stones', kind: 'bool' },
+      { key: 'showPlants', label: 'green plants', kind: 'bool' },
+      { key: 'showRed', label: 'red plants', kind: 'bool' },
+      { key: 'showMoss', label: 'moss', kind: 'bool' },
+      n('backDim', 'far objects darker', 0, 1, 0.05),
+      color('stoneColor', 'stone colour'),
+      color('stoneEdge', 'stone rim colour'),
+      n('stoneBright', 'stone brightness', 0, 1.5, 0.05),
+      n('stoneRim', 'stone rim brightness', 0, 1.5, 0.05),
+      n('stoneLight', 'stone light (top left)', 0, 2, 0.05),
+      n('stoneLumps', 'stone bumps', 0, 0.5, 0.01),
+      n('stoneGrain', 'stone roughness', 0, 1, 0.05),
+      n('stoneCaustic', 'light pattern on stones', 0, 1.5, 0.05),
+      { key: 'stoneLetters', label: 'stone letters', kind: 'text', hint: 'dark -> bright' },
+      color('plantColor', 'plant colour'),
+      color('plantTip', 'plant top colour'),
+      color('redColor', 'red plant colour'),
+      color('redTip', 'red plant top colour'),
+      n('plantBright', 'plant brightness', 0, 1.5, 0.05),
+      n('stems', 'stems per plant', 1, 12, 1),
+      n('plantSpread', 'plant width', 0.2, 3, 0.05),
+      n('branches', 'side branches', 0, 1, 0.05, 'chance per stem'),
+      n('leafEvery', 'leaf every N rows', 1, 6, 1),
+      n('leafLength', 'leaf length (green)', 1, 8, 0.5, 'letters'),
+      n('redLeaf', 'leaf length (red)', 1, 8, 0.5, 'letters'),
+      n('leafRise', 'leaves bend up', 0, 1, 0.05),
+      { key: 'leafLetters', label: 'leaf letters', kind: 'text' },
+      { key: 'leafTips', label: 'leaf tip letters', kind: 'text' },
+      n('sway', 'sway', 0, 3, 0.05),
+      n('swaySpeed', 'sway speed', 0, 3, 0.05),
+      color('mossColor', 'moss colour'),
+      color('mossTip', 'moss top colour'),
+      n('mossBright', 'moss brightness', 0, 1.5, 0.05),
+      n('mossHeight', 'moss height', 0.05, 0.8, 0.01),
+      n('mossGaps', 'moss gaps', 0, 0.8, 0.01),
+      { key: 'mossLetters', label: 'moss letters', kind: 'text' },
+    ],
+    mount: mountTank,
   },
   {
     id: 'fish2',

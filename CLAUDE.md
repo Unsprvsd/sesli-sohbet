@@ -194,6 +194,10 @@ Discord/
   final.json "tankview" {}). Layered surface + glints + under layers, light beams, pebble floor = ONE round
   letter per pebble in tight rows (own letter size `pebbleFont`), bright front row fading below. Big stones
   off (rocks = 0, user adds later); plants / wood not yet. Bubbles pop at `tankSurfaceY`. vault/Decisions/034.
+- Aquarium decor (2026-11-29, local, not checked by the user yet): stones, green / red plants
+  (sway), moss = separate objects in `DECOR_ITEMS` (`src/ascii/scenes/decor.ts`), drawn by the
+  tank view; studio "aquarium decor" (final.json "decor"). Old `rocks` knob removed. No driftwood
+  yet. vault/Decisions/035.
 - Fish v2 shine look (2026-11-28, local): bright letters drawn white with glow + twinkle + sparkles,
   extra contrast; ON for the clownfish only (`shineOn` in FISH2). Colouring the grey sheets by brightness
   was rejected (looks like a filter; big letters lose the fish's weight). Next: real colour from the video
