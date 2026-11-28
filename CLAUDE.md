@@ -170,7 +170,9 @@ Discord/
   (done) → angelfish (Pexels 3824572) → clownfish (Pexels 5548246). vault/Decisions/029.
 - Fish v1 FROZEN (2026-11-28): git tag `fish-v1`, studio "fish v1", don't change fish.ts.
   Notes: vault/Fish v1 (how we made it).md. Fish v2 = stylized (less realistic) fish,
-  designed in 3D from the video, angle × swim-frame sheets rendered in advance.
+  designed in 3D from the video, angle × swim-frame sheets rendered in advance:
+  `tools/fish3d.py rainbow` → `src/ascii/fish/rainbow3d.webp/.json`, `src/ascii/scenes/fish2.ts`,
+  studio "fish v2" (final.json "fish2"). vault/Decisions/030.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

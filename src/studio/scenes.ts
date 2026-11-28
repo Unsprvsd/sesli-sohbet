@@ -9,6 +9,7 @@ import { GLOW, startGlow } from '../ascii/scenes/glow'
 import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
+import { FISH2, startFish2 } from '../ascii/scenes/fish2'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -31,6 +32,43 @@ const pair = (key: string, label: string, min: number, max: number, step: number
 const color = (key: string, label: string, hint?: string): Knob => ({ key, label, kind: 'color', hint })
 
 export const SCENES: Scene[] = [
+  {
+    id: 'fish2',
+    name: 'fish v2',
+    where: 'studio only for now (aquarium fish, version 2)',
+    note: 'STYLIZED 3D fish designed from the rainbowfish video (tools/fish3d.py): rendered in advance from 25 angles x 12 swim frames; the app only picks / blends pictures, the other half is mirrored. Slow steering turns through the depth. "turn now" = next point behind it.',
+    settings: FISH2,
+    knobs: [
+      n('size', 'size (length)', 0.04, 0.6, 0.005, 'part of the screen height'),
+      n('fontSize', 'letter size', 3, 16, 1, 'smaller = more detail'),
+      n('brightness', 'brightness', 0.3, 3, 0.05),
+      n('contrast', 'contrast', 0.3, 3, 0.05),
+      { key: 'letters', label: 'letters', kind: 'choice', options: { symbols: LETTER_SETS.symbols, mixed: LETTER_SETS.mixed, all: LETTER_SETS.all } },
+      n('edge', 'edge sharpness', 1, 4, 0.1),
+      n('minInk', 'min ink', 0, 0.5, 0.01),
+      n('levels', 'grey steps', 0, 8, 1, '0 = all'),
+      { key: 'blocks', label: 'block layer', kind: 'bool' },
+      n('blockMix', 'block strength', 0, 1, 0.01),
+      n('blockFrom', 'blocks from brightness', 0, 0.9, 0.01),
+      color('color', 'colour'),
+      n('speed', 'swim speed', 0.01, 0.5, 0.005, 'screen heights per second'),
+      n('swimSpeed', 'tail speed', 0.2, 3, 0.05),
+      n('turnRate', 'turn speed (deg/s)', 5, 120, 1, 'small = slow, wide curves'),
+      { key: 'blend', label: 'blend angles', kind: 'bool' },
+      n('tilt', 'tilt (deg)', 0, 45, 1),
+      n('wander', 'up / down', 0, 0.8, 0.01),
+      n('tankDepth', 'aquarium depth', 0, 1.5, 0.05),
+      n('depth', 'far = smaller', 0, 0.9, 0.01),
+      n('restChance', 'rest chance', 0, 1, 0.05),
+      pair('rest', 'rest time (s)', 0, 15, 0.5),
+      { key: 'bubbles', label: 'bubbles', kind: 'bool' },
+      pair('bubbleEvery', 'bubbles every (s)', 0.5, 20, 0.5),
+    ],
+    mount(canvas) {
+      const run = startFish2(canvas)
+      return { stop: run.stop, actions: { 'new fish': run.newFish, 'turn now': run.turnNow } }
+    },
+  },
   {
     id: 'fish',
     name: 'fish v1',

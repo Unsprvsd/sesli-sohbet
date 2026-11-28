@@ -1,0 +1,442 @@
+// FISH v2 — a STYLIZED 3D fish, designed once from the real video, drawn from sheets.
+// Settings: FISH2 below (final values from the studio: src/ascii/final.json, key "fish2").
+// v1 (real video + 2.5D slices) is frozen: fish.ts, git tag fish-v1, vault "Fish v1".
+//
+// The sheet (src/ascii/fish/<kind>3d.webp, made by tools/fish3d.py): rows = view angles
+// from -90° (head away from us) over 0° (side view, head right) to +90° (head towards us),
+// columns = a swim cycle. The app only PICKS the right picture: the other half of the
+// circle (head to the left) is the same pictures mirrored. Between two angles it blends
+// the two neighbours, so turning is smooth. No slicing / bending at run time.
+//
+// Movement (same as v1): it stays in the aquarium (which has depth), always swims forward
+// and slowly turns its heading towards the next point — also towards / away from us.
+// Letters: the picture -> hidden canvas -> letters by shape (+ optional block layer).
+
+import { applyFinal } from '../tune'
+import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
+import rainbowUrl from '../fish/rainbow3d.webp'
+import rainbowMeta from '../fish/rainbow3d.json'
+
+type P2 = [number, number]
+
+/** sheets made by tools/fish3d.py */
+type SheetMeta = { angles: number; from: number; to: number; frames: number; w: number; h: number; fishWidth: number; cycle: number }
+const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
+  rainbow: { url: rainbowUrl, meta: rainbowMeta },
+}
+
+export const BLOCKS = ' ░▒▓█'
+
+export const FISH2 = {
+  kind: 'rainbow',
+  // ---- look ----
+  size: 0.22, // fish length, part of the screen height
+  fontSize: 4, // letter size (smaller = more detail)
+  lineHeight: 1.15,
+  color: '#8a8a8a', // letter colour (grey for now)
+  brightness: 1, // picture brightness before the letters
+  contrast: 1.4, // picture contrast before the letters
+  letters: LETTER_SETS.mixed, // letters (picked by shape)
+  edge: 1.8, // sharper letter edges (1 = off)
+  minInk: 0.05, // less ink than this = empty cell
+  levels: 0, // 0 = all greys; 3–6 = only a few grey steps
+  blocks: false, // second layer: block letters on top ("screen")
+  blockMix: 0.3,
+  blockFrom: 0.3,
+  // ---- swimming ----
+  speed: 0.07, // screen heights per second
+  swimSpeed: 1, // how fast the swim cycle (tail) plays
+  turnRate: 30, // how fast it can change its heading (degrees per second)
+  tilt: 10, // nose up / down when climbing / diving (degrees)
+  wander: 0.35, // how far up / down the next point can be (part of the screen height)
+  tankDepth: 0.6, // how deep the aquarium is (part of the screen height)
+  depth: 0.45, // far away = this much smaller (and darker)
+  restChance: 0.25,
+  rest: [1.5, 5] as P2,
+  blend: true, // blend the two nearest angles (smoother turns)
+  // ---- bubbles ----
+  bubbles: true,
+  bubbleEvery: [3, 8] as P2,
+  hitRadius: 0.5,
+}
+applyFinal(FISH2, 'fish2')
+
+const rand = (a: number, b: number) => a + Math.random() * (b - a)
+const randIn = ([a, b]: P2) => rand(a, b)
+const DEG = Math.PI / 180
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+const kindOf = () => KINDS[FISH2.kind] ?? KINDS.rainbow
+
+const images: Record<string, HTMLImageElement> = {}
+function sheet(kind: string) {
+  const k = KINDS[kind] ?? KINDS.rainbow
+  let img = images[kind]
+  if (!img) {
+    img = images[kind] = new Image()
+    img.src = k.url
+  }
+  return { ...k, img, ready: img.complete && img.naturalWidth > 0 }
+}
+
+type Bubble = { x: number; y: number; r: number; age: number; wob: number }
+
+export class Fish2 {
+  x = 0
+  y = 0
+  /** depth in px: 0 = at the front glass, tankDepth * H = at the back */
+  zPos = 0
+  vy = 0
+  /** heading: 0 = to the right, π = to the left, +π/2 = towards us, -π/2 = away */
+  yaw = 0
+  yawRate = 0
+  private tx = 0
+  private ty = 0
+  private tz = 0
+  private restLeft = 0
+  private speedNow = 0
+  private tiltNow = 0
+  private Hlast = 1
+  /** swim cycle position, 0..1 */
+  private phase = Math.random()
+  private bubbleIn = randIn(FISH2.bubbleEvery)
+  bubbles: Bubble[] = []
+
+  constructor(W: number, H: number) {
+    this.Hlast = H
+    this.x = rand(0.25, 0.75) * W
+    this.y = rand(0.3, 0.7) * H
+    this.zPos = rand(0, 1) * FISH2.tankDepth * H
+    this.yaw = Math.random() < 0.5 ? 0 : Math.PI
+    this.pickTarget(W, H)
+  }
+
+  /** 0 = front, 1 = back of the aquarium */
+  get zn() {
+    return this.zPos / Math.max(1, FISH2.tankDepth * this.Hlast)
+  }
+
+  get face() {
+    return Math.cos(this.yaw)
+  }
+
+  scale() {
+    return 1 - FISH2.depth * this.zn
+  }
+
+  private pickTarget(W: number, H: number) {
+    const S = FISH2
+    const m = S.size * H * 0.75
+    this.tx = rand(m, W - m)
+    this.ty = Math.max(m * 0.7, Math.min(H - m * 0.7, this.y + rand(-1, 1) * S.wander * H))
+    this.tz = rand(0, 1) * S.tankDepth * H
+  }
+
+  update(dt: number, W: number, H: number) {
+    const S = FISH2
+    this.Hlast = H
+    const len = S.size * H
+    const dx = this.tx - this.x
+    const dz = this.tz - this.zPos
+    const dy = this.ty - this.y
+    const dist = Math.hypot(dx, dz)
+
+    let want = S.speed * H
+    if (this.restLeft > 0) {
+      this.restLeft -= dt
+      want *= 0.15
+      if (this.restLeft <= 0) this.pickTarget(W, H)
+    } else if (dist < len * 0.6) {
+      if (Math.random() < S.restChance) this.restLeft = randIn(S.rest)
+      else this.pickTarget(W, H)
+    }
+    this.speedNow += (want - this.speedNow) * Math.min(1, dt * 0.8)
+
+    // steer slowly towards the point (also in depth); towards us = +π/2
+    const goal = Math.atan2(-dz, dx)
+    const diff = wrapAngle(goal - this.yaw)
+    const max = S.turnRate * DEG
+    const rateWant = Math.max(-max, Math.min(max, diff * 1.2))
+    this.yawRate += (rateWant - this.yawRate) * Math.min(1, dt * 1.5)
+    this.yaw = wrapAngle(this.yaw + this.yawRate * dt)
+
+    this.x += Math.cos(this.yaw) * this.speedNow * dt
+    this.zPos -= Math.sin(this.yaw) * this.speedNow * dt
+    const vyWant = Math.max(-1, Math.min(1, dy / (len * 0.8))) * this.speedNow * 0.4
+    this.vy += (vyWant - this.vy) * Math.min(1, dt * 1.5)
+    this.y += this.vy * dt
+    const m = len * 0.5
+    this.x = Math.max(m, Math.min(W - m, this.x))
+    this.y = Math.max(len * 0.3, Math.min(H - len * 0.3, this.y))
+    this.zPos = Math.max(0, Math.min(S.tankDepth * H, this.zPos))
+
+    // swim cycle: faster when it swims fast or turns
+    const sp = this.speedNow / Math.max(1, S.speed * H)
+    this.phase = (this.phase + (dt / kindOf().meta.cycle) * S.swimSpeed * (0.5 + 0.6 * Math.min(1.5, sp) + Math.min(0.5, Math.abs(this.yawRate)))) % 1
+
+    const tiltGoal = Math.max(-1, Math.min(1, -this.vy / Math.max(1, this.speedNow + 5))) * S.tilt * DEG
+    this.tiltNow += (tiltGoal - this.tiltNow) * Math.min(1, dt * 3)
+
+    if (S.bubbles && (this.bubbleIn -= dt) <= 0) {
+      this.bubbleIn = randIn(S.bubbleEvery)
+      const n = 1 + Math.floor(Math.random() * 3)
+      for (let i = 0; i < n; i++)
+        this.bubbles.push({ x: this.x + this.face * len * 0.5 * this.scale(), y: this.y - len * 0.05, r: rand(0, 1), age: -i * 0.3, wob: rand(0, 6) })
+    }
+    for (const b of this.bubbles) {
+      b.age += dt
+      if (b.age > 0) {
+        b.y -= dt * H * 0.06
+        b.x += Math.sin(b.age * 3 + b.wob) * dt * len * 0.12
+      }
+    }
+    this.bubbles = this.bubbles.filter((b) => b.y > -20 && b.age < 14)
+  }
+
+  /** Draw the right sheet picture(s) on the hidden canvas (screen units, black below). */
+  draw(h: CanvasRenderingContext2D, H: number) {
+    const S = FISH2
+    const c = sheet(S.kind)
+    if (!c.ready) return
+    const { meta } = c
+    // heading -> view angle of the sheet (-90..+90) + mirror for the left half
+    let view = this.yaw
+    let mirror = false
+    if (Math.abs(view) > Math.PI / 2) {
+      view = wrapAngle(Math.PI - view)
+      mirror = true
+    }
+    const deg = Math.max(meta.from, Math.min(meta.to, view / DEG))
+    const pos = ((deg - meta.from) / (meta.to - meta.from)) * (meta.angles - 1)
+    const r0 = Math.floor(pos)
+    const r1 = Math.min(meta.angles - 1, r0 + 1)
+    const wB = S.blend ? pos - r0 : Math.round(pos - r0)
+    // mirrored = the tail bend is mirrored too -> half a cycle later
+    const ph = (this.phase + (mirror ? 0.5 : 0)) % 1
+    const col = Math.floor(ph * meta.frames) % meta.frames
+    const boxW = (S.size * H * this.scale()) / meta.fishWidth
+    const boxH = (boxW * meta.h) / meta.w
+    const fog = 1 - 0.6 * S.depth * this.zn
+    h.save()
+    h.translate(this.x, this.y)
+    h.rotate(this.tiltNow * this.face)
+    if (mirror) h.scale(-1, 1)
+    // "lighter" adds the two neighbours on the black background: A·(1-w) + B·w
+    h.globalCompositeOperation = 'lighter'
+    const put = (row: number, a: number) => {
+      if (a <= 0.002) return
+      h.globalAlpha = a * fog
+      h.drawImage(c.img, col * meta.w, row * meta.h, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
+    }
+    put(r0, 1 - wB)
+    if (r1 !== r0) put(r1, wB)
+    h.restore()
+  }
+
+  /** studio button: make it turn around (the next point is behind it) */
+  turnAround(W: number, H: number) {
+    const len = FISH2.size * H
+    const dir = Math.cos(this.yaw) >= 0 ? 1 : -1
+    this.restLeft = 0
+    this.tx = Math.max(len, Math.min(W - len, this.x - dir * W * 0.45))
+    this.tz = rand(0, 1) * FISH2.tankDepth * H
+  }
+
+  box(H: number) {
+    const meta = kindOf().meta
+    const pw = (FISH2.size * H * this.scale()) / meta.fishWidth / 2 + 2
+    const ph = (pw * meta.h) / meta.w + FISH2.size * H * 0.12
+    return { x0: this.x - pw, y0: this.y - ph, x1: this.x + pw, y1: this.y + ph }
+  }
+}
+
+/** One line of letters per cell row: average brightness of each cell -> a letter of `chars`. */
+function cellLetters(data: Uint8ClampedArray, bw: number, bh: number, sx: number, sy: number, chars: string, from: number) {
+  const rowPx = bw * sx * 4
+  const n = chars.length
+  const lines: string[] = []
+  for (let cy = 0; cy < bh; cy++) {
+    let line = ''
+    for (let cx = 0; cx < bw; cx++) {
+      let sum = 0
+      for (let yy = 0; yy < sy; yy++) {
+        const o = (cy * sy + yy) * rowPx + cx * sx * 4
+        for (let xx = 0; xx < sx; xx++) sum += data[o + xx * 4]
+      }
+      const t = (sum / (sx * sy * 255) - from) / Math.max(0.01, 1 - from)
+      line += t <= 0 ? ' ' : chars[Math.min(n - 1, 1 + Math.floor(t * (n - 1)))]
+    }
+    lines.push(line)
+  }
+  return lines
+}
+
+// ============================ the layer ==============================
+
+export class Fish2Layer {
+  fish: Fish2[] = []
+  private ctx: CanvasRenderingContext2D
+  private hidden = document.createElement('canvas')
+  private hctx = this.hidden.getContext('2d', { willReadFrequently: true })!
+  private matcher: ShapeAscii | null = null
+  private key = ''
+  private lut = new Uint8ClampedArray(256)
+  private lutKey = ''
+  readonly font: string
+  W = 0
+  H = 0
+  cols = 0
+  rows = 0
+  cellW = 6
+  lineH = 12
+
+  constructor(private canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext('2d')!
+    this.font = getComputedStyle(canvas).fontFamily || 'monospace'
+    sheet(FISH2.kind)
+    this.resize()
+  }
+
+  private settingsKey() {
+    const S = FISH2
+    return [S.fontSize, S.lineHeight, S.letters, S.minInk, document.fonts?.status].join('|')
+  }
+
+  resize() {
+    const S = FISH2
+    const { canvas, ctx } = this
+    this.W = canvas.clientWidth
+    this.H = canvas.clientHeight
+    const dpr = window.devicePixelRatio || 1
+    canvas.width = this.W * dpr
+    canvas.height = this.H * dpr
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.font = `${S.fontSize}px ${this.font}`
+    ctx.textBaseline = 'top'
+    this.cellW = ctx.measureText('M').width || 6
+    this.lineH = Math.round(S.fontSize * S.lineHeight)
+    this.cols = Math.ceil(this.W / this.cellW)
+    this.rows = Math.ceil(this.H / this.lineH)
+    this.matcher = new ShapeAscii(this.font, S.fontSize, this.cellW, this.lineH, {
+      chars: S.letters, sub: [6, 9], contrast: S.edge, minInk: S.minInk,
+    })
+    this.hidden.width = this.cols * this.matcher.sx
+    this.hidden.height = this.rows * this.matcher.sy
+    this.key = this.settingsKey()
+  }
+
+  /** grey -> grey after brightness, contrast and grey steps (black stays black) */
+  private toneTable() {
+    const S = FISH2
+    const key = `${S.brightness}|${S.contrast}|${S.levels}`
+    if (key !== this.lutKey) {
+      this.lutKey = key
+      for (let v = 0; v < 256; v++) {
+        let x = ((v / 255) * S.brightness - 0.5) * S.contrast + 0.5
+        x = Math.max(0, Math.min(1, x))
+        if (S.levels >= 2) x = Math.round(x * (S.levels - 1)) / (S.levels - 1)
+        this.lut[v] = x * 255
+      }
+      this.lut[0] = 0
+    }
+    return this.lut
+  }
+
+  hitTest(x: number, y: number): Fish2 | null {
+    return this.fish.find((f) => Math.hypot(x - f.x, y - f.y) <= FISH2.hitRadius * FISH2.size * this.H * f.scale()) ?? null
+  }
+
+  update(dt: number) {
+    for (const f of this.fish) f.update(dt, this.W, this.H)
+  }
+
+  draw() {
+    const S = FISH2
+    const { ctx, hctx, cellW, lineH, cols, rows } = this
+    if (this.key !== this.settingsKey()) this.resize()
+    const m = this.matcher!
+    m.setContrast(S.edge)
+    ctx.clearRect(0, 0, this.W, this.H)
+    ctx.fillStyle = S.color
+    ctx.font = `${S.fontSize}px ${this.font}`
+    const sx = m.sx, sy = m.sy
+    for (const f of this.fish) {
+      const b = f.box(this.H)
+      const c0 = Math.max(0, Math.floor(b.x0 / cellW)), c1 = Math.min(cols, Math.ceil(b.x1 / cellW))
+      const r0 = Math.max(0, Math.floor(b.y0 / lineH)), r1 = Math.min(rows, Math.ceil(b.y1 / lineH))
+      const bw = c1 - c0, bh = r1 - r0
+      if (bw > 0 && bh > 0) {
+        hctx.setTransform(1, 0, 0, 1, 0, 0)
+        hctx.globalCompositeOperation = 'source-over'
+        hctx.globalAlpha = 1
+        hctx.fillStyle = '#000'
+        hctx.fillRect(c0 * sx, r0 * sy, bw * sx, bh * sy)
+        hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
+        f.draw(hctx, this.H)
+        const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
+        const lut = this.toneTable()
+        for (let p = 0; p < data.length; p += 4) data[p] = data[p + 1] = data[p + 2] = lut[data[p]]
+        const write = (lines: string[]) =>
+          lines.forEach((line, y) => {
+            if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
+          })
+        ctx.globalCompositeOperation = 'source-over'
+        ctx.globalAlpha = 1
+        write(m.convert(data, bw, bh))
+        if (S.blocks && S.blockMix > 0) {
+          ctx.globalCompositeOperation = 'screen'
+          ctx.globalAlpha = Math.min(1, S.blockMix)
+          write(cellLetters(data, bw, bh, sx, sy, BLOCKS, S.blockFrom))
+          ctx.globalCompositeOperation = 'source-over'
+          ctx.globalAlpha = 1
+        }
+      }
+      for (const bb of f.bubbles) {
+        if (bb.age < 0) continue
+        const ch = bb.age < 1.2 ? '.' : bb.r < 0.5 ? 'o' : 'O'
+        const c = Math.round(bb.x / cellW), r = Math.round(bb.y / lineH)
+        if (c >= 0 && c < cols && r >= 0 && r < rows) ctx.fillText(ch, c * cellW, r * lineH)
+      }
+    }
+  }
+}
+
+// ============================ studio runner ==============================
+
+export function startFish2(canvas: HTMLCanvasElement) {
+  const layer = new Fish2Layer(canvas)
+  if (import.meta.env.DEV) (window as unknown as { __studioFish2: Fish2Layer }).__studioFish2 = layer
+  let raf = 0, last = performance.now(), wait = 0.3
+  const spawn = () => {
+    layer.fish = [new Fish2(layer.W, layer.H)]
+  }
+  const loop = (now: number) => {
+    raf = requestAnimationFrame(loop)
+    const dt = Math.min(0.1, (now - last) / 1000)
+    last = now
+    if (!layer.fish.length && (wait -= dt) <= 0) {
+      spawn()
+      wait = 1.2
+    }
+    layer.update(dt)
+    layer.draw()
+  }
+  const onDown = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect()
+    const k = r.width / (layer.W || 1) || 1
+    const f = layer.hitTest((e.clientX - r.left) / k, (e.clientY - r.top) / k)
+    if (f) layer.fish = layer.fish.filter((o) => o !== f)
+  }
+  const ro = new ResizeObserver(() => layer.resize())
+  ro.observe(canvas)
+  canvas.addEventListener('pointerdown', onDown)
+  raf = requestAnimationFrame(loop)
+  return {
+    stop: () => {
+      cancelAnimationFrame(raf)
+      ro.disconnect()
+      canvas.removeEventListener('pointerdown', onDown)
+    },
+    newFish: spawn,
+    turnNow: () => layer.fish[0]?.turnAround(layer.W, layer.H),
+  }
+}

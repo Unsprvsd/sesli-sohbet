@@ -1,0 +1,283 @@
+"""FISH 3D (v2) — designs a STYLIZED 3D fish from the v1 video sprite and renders sheets.
+
+Fish v2 idea: the fish is not cut / bent at run time any more. We design it in 3D once
+(from the real video), render it from many angles with a swim cycle, and the app only
+picks the right picture. Stylized, not realistic: few flat tones, simple stripes, clear eye,
+bright outline (reads well in letters). Grey.
+
+    python tools/fish3d.py <kind> [--preview out.png] [--angles 25] [--frames 12]
+
+Steps:
+ 1. MEASURE (from src/ascii/fish/<kind>.webp, made from the video by fish_sprite.py):
+    average outline over all frames (top / bottom per column), tail fin vs body (the
+    narrowest point near the tail = the tail root), stripe pattern (average grey per
+    column), eye (darkest spot near the head).
+ 2. MODEL: body = round cross-sections (height from the outline, width = a part of the
+    height), tail fin = a thin surface with the measured fin shape. Fish length = 1,
+    nose at x = +0.5, tail at -0.5, y up, z = towards the viewer.
+ 3. SWIM: a wave runs along the body to the tail (side to side, in z).
+ 4. RENDER: many points on the surface, z-buffer, toon light (3 tones), stylized
+    texture, bright rim. Angles from -90° (head away) over 0° (side, head right) to +90°
+    (head towards us); the app mirrors them for the other half.
+ 5. SHEET: src/ascii/fish/<kind>3d.webp (+ .json): rows = angles, columns = swim frames.
+"""
+
+import argparse
+import json
+import math
+import os
+
+import cv2
+import numpy as np
+
+OUT_DIR = os.path.join('src', 'ascii', 'fish')
+
+
+def parse():
+    p = argparse.ArgumentParser()
+    p.add_argument('kind')
+    p.add_argument('--angles', type=int, default=25, help='-90..+90 degrees, this many steps')
+    p.add_argument('--frames', type=int, default=12, help='swim cycle frames')
+    p.add_argument('--size', type=int, default=160, help='frame width in px (fish ~0.8 of it)')
+    p.add_argument('--thick', type=float, default=0.42, help='body width / body height')
+    p.add_argument('--swim', type=float, default=0.07, help='tail swing (part of the length)')
+    p.add_argument('--tones', type=int, default=3, help='light steps (toon)')
+    p.add_argument('--stripes', type=float, default=0.8, help='how strong the stripes are')
+    p.add_argument('--rim', type=float, default=0.9, help='bright outline strength')
+    p.add_argument('--preview', type=str, default='')
+    p.add_argument('--no-sheet', action='store_true')
+    return p.parse_args()
+
+
+# ------------------------------------------------------------------ 1. measure
+def measure(kind):
+    img = cv2.imread(os.path.join(OUT_DIR, kind + '.webp'), cv2.IMREAD_UNCHANGED)
+    meta = json.load(open(os.path.join(OUT_DIR, kind + '.json')))
+    w, h, n, cols = meta['w'], meta['h'], meta['frames'], meta['cols']
+    alpha = np.zeros((h, w), np.float32)
+    grey = np.zeros((h, w), np.float32)
+    for f in range(n):
+        x0, y0 = (f % cols) * w, (f // cols) * h
+        tile = img[y0:y0 + h, x0:x0 + w].astype(np.float32)
+        alpha += tile[..., 3] / 255
+        grey += tile[..., 0] * tile[..., 3] / 255
+    alpha /= n
+    grey = grey / np.maximum(alpha * n, 1e-3) / 255 * (alpha > 0.05)
+    mask = alpha > 0.5
+    colsx = np.where(mask.any(axis=0))[0]
+    xa, xb = colsx.min(), colsx.max()  # tail tip .. nose
+    top = np.full(w, np.nan)
+    bot = np.full(w, np.nan)
+    for x in range(xa, xb + 1):
+        ys = np.where(mask[:, x])[0]
+        if len(ys):
+            top[x], bot[x] = ys.min(), ys.max()
+    length = xb - xa
+    # tail root = narrowest column in the rear 45 % of the fish
+    rear = range(xa + int(length * 0.08), xa + int(length * 0.45))
+    hts = [(bot[x] - top[x]) if not np.isnan(top[x]) else 1e9 for x in rear]
+    xroot = list(rear)[int(np.argmin(hts))]
+    # eye = a small dark spot with a brighter area around it, in the front 25 %, upper
+    # 70 % of the body (the darkest spot alone was the shadow under the jaw)
+    x0 = xb - int(length * 0.25)
+    inner = cv2.erode(mask.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+    local = cv2.GaussianBlur(grey, (0, 0), 6) - cv2.GaussianBlur(grey, (0, 0), 1.2)  # > 0 = dark spot
+    best, ex, ey = -1.0, x0, h // 2
+    for x in range(x0, xb):
+        if np.isnan(top[x]):
+            continue
+        y1 = int(top[x] + (bot[x] - top[x]) * 0.7)
+        for y in range(int(top[x]), y1):
+            if inner[y, x] and local[y, x] > best:
+                best, ex, ey = local[y, x], x, y
+    # stripes: grey per column inside the body, minus the smooth trend
+    colgrey = np.array([grey[int(top[x]):int(bot[x]) + 1, x].mean() if not np.isnan(top[x]) else 0 for x in range(w)])
+    trend = np.convolve(colgrey, np.ones(15) / 15, 'same')
+    stripes = colgrey - trend
+    to_x = lambda px: (px - xa) / length - 0.5  # px column -> model x (-0.5 tail .. +0.5 nose)
+    to_y = lambda py: -(py - h / 2) / length  # px row -> model y (up)
+    m = {
+        'w': w, 'h': h, 'xa': xa, 'xb': xb, 'length': length,
+        'top': top, 'bot': bot, 'xroot': xroot, 'eye': (to_x(ex), to_y(ey)),
+        'stripes': stripes, 'grey': grey, 'mask': mask, 'to_x': to_x, 'to_y': to_y,
+    }
+    print(f'measured: length {length}px, tail root at x={to_x(xroot):+.2f}, eye at ({to_x(ex):+.2f}, {to_y(ey):+.2f})')
+    return m
+
+
+# ------------------------------------------------------------------ 2. model
+def build_model(m, a):
+    """Points on the surface: position, normal, base tone, kind (0 body, 1 fin, 2 eye)."""
+    P, N, T, K, U = [], [], [], [], []
+    length, h = m['length'], m['h']
+    ex, ey = m['eye']
+    s = m['stripes']
+    sn = s / (np.abs(s).max() + 1e-6)
+    xroot = m['xroot']
+    # body: columns from tail root to nose, ellipse rings
+    ring = 360
+    for px in np.arange(xroot, m['xb'] + 1, 0.34):
+        xi = int(px)
+        if np.isnan(m['top'][xi]):
+            continue
+        x = m['to_x'](px)
+        yt, yb = m['to_y'](m['top'][xi]), m['to_y'](m['bot'][xi])
+        cy, ry = (yt + yb) / 2, max(1e-3, (yt - yb) / 2)
+        # body width: part of the height, thinner at the nose and the tail root
+        k = (x - m['to_x'](xroot)) / (0.5 - m['to_x'](xroot))
+        rz = ry * a.thick * (0.35 + 0.65 * math.sin(math.pi * min(1, max(0, k)) ** 0.8))
+        # stylized tone: light belly, darker back, stripes as bands
+        stripe = sn[xi] * a.stripes
+        for j in range(ring):
+            t = 2 * math.pi * j / ring
+            yy, zz = cy + ry * math.sin(t), rz * math.cos(t)
+            nrm = np.array([0.0, math.sin(t) / ry, math.cos(t) / rz])
+            nrm /= np.linalg.norm(nrm)
+            back = 0.5 + 0.5 * math.sin(t)  # 1 = back (top), 0 = belly
+            tone = 0.78 - 0.22 * back + 0.18 * stripe
+            if (x - ex) ** 2 + (yy - ey) ** 2 < 0.028 ** 2 and abs(zz) > rz * 0.35:
+                K.append(2)
+                tone = 0.06
+            else:
+                K.append(0)
+            P.append((x, yy, zz))
+            N.append(nrm)
+            T.append(tone)
+            U.append(x)
+    # tail fin: thin surface (both sides) where the outline is behind the tail root
+    for px in np.arange(m['xa'], xroot + 1, 0.5):
+        xi = int(px)
+        if np.isnan(m['top'][xi]):
+            continue
+        x = m['to_x'](px)
+        for py in np.arange(m['top'][xi], m['bot'][xi] + 1, 0.5):
+            if not m['mask'][int(py), xi]:
+                continue
+            y = m['to_y'](py)
+            # fin rays: stripes fanning out from the tail root
+            ang = math.atan2(y - m['to_y']((m['top'][xroot] + m['bot'][xroot]) / 2), m['to_x'](xroot) - x)
+            ray = 0.5 + 0.5 * math.cos(ang * 18)
+            tone = 0.42 + 0.18 * ray
+            for side in (1, -1):
+                P.append((x, y, 0.004 * side))
+                N.append(np.array([0.0, 0.0, float(side)]))
+                T.append(tone)
+                K.append(1)
+                U.append(x)
+    return np.array(P, np.float32), np.array(N, np.float32), np.array(T, np.float32), np.array(K, np.int8), np.array(U, np.float32)
+
+
+# ------------------------------------------------------------------ 3. swim
+def swim(P, N, U, phase, amp):
+    """Side-to-side wave running to the tail: offset in z, normals turned with the slope."""
+    back = np.clip(0.5 - U, 0, 1)  # 0 at the nose .. 1 at the tail end
+    A = amp * (0.15 + back ** 2 * 1.6)
+    k = 2 * math.pi * 0.9
+    dz = A * np.sin(phase - k * back)
+    slope = A * -k * np.cos(phase - k * back) * -1  # d(dz)/dx (back = 0.5 - x)
+    P2 = P.copy()
+    P2[:, 2] += dz
+    # turn normals around y by the slope angle
+    th = np.arctan(slope)
+    c, s = np.cos(th), np.sin(th)
+    N2 = N.copy()
+    N2[:, 0] = N[:, 0] * c - N[:, 2] * s
+    N2[:, 2] = N[:, 0] * s + N[:, 2] * c
+    return P2, N2
+
+
+# ------------------------------------------------------------------ 4. render
+def render(P, N, T, K, yaw, a, W, H):
+    """yaw: 0 = side view, head right; +90° = head towards us. Returns grey + alpha."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    X = P[:, 0] * c - P[:, 2] * s
+    Z = P[:, 0] * s + P[:, 2] * c
+    Y = P[:, 1]
+    NX = N[:, 0] * c - N[:, 2] * s
+    NZ = N[:, 0] * s + N[:, 2] * c
+    NY = N[:, 1]
+    fin = K == 1
+    # fins are seen from both sides: turn the normal to the viewer
+    flip = fin & (NZ < 0)
+    NX, NY, NZ = np.where(flip, -NX, NX), np.where(flip, -NY, NY), np.where(flip, -NZ, NZ)
+    # light from the top, a bit from the front-left; toon steps
+    L = np.array([-0.35, 0.8, 0.5]); L /= np.linalg.norm(L)
+    dif = np.clip(NX * L[0] + NY * L[1] + NZ * L[2], 0, 1)
+    lvl = np.floor(dif * a.tones) / max(1, a.tones - 1)
+    shade = 0.45 + 0.55 * np.clip(lvl, 0, 1)
+    val = T * shade
+    val[K == 2] = 0.04
+    # draw (2x bigger, then shrink = smooth edges), far points first
+    S2 = 2
+    scale = W * 0.8 * S2
+    persp = 1 / (1 - Z * 0.25)
+    px = (W * S2 / 2 + X * scale * persp).astype(np.int32)
+    py = (H * S2 / 2 - Y * scale * persp).astype(np.int32)
+    order = np.argsort(Z)
+    img = np.zeros((H * S2, W * S2), np.float32)
+    dep = np.full((H * S2, W * S2), -1e9, np.float32)
+    kin = np.full((H * S2, W * S2), -1, np.int8)  # what is seen: 0 body, 1 fin, 2 eye
+    for dx in (0, 1, 2):
+        for dy in (0, 1, 2):
+            xx, yy = px[order] + dx - 1, py[order] + dy - 1
+            ok = (xx >= 0) & (xx < W * S2) & (yy >= 0) & (yy < H * S2)
+            img[yy[ok], xx[ok]] = val[order][ok]
+            dep[yy[ok], xx[ok]] = Z[order][ok]
+            kin[yy[ok], xx[ok]] = K[order][ok]
+    covered = dep > -1e8
+    # bright rim around the BODY only (a fin seen edge-on must stay a calm thin line,
+    # not a bright bar): body outline + where the body's depth jumps
+    body = (kin == 0) | (kin == 2)
+    er = cv2.erode(body.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    dz = np.abs(cv2.Laplacian(np.where(body, dep, 0).astype(np.float32), cv2.CV_32F))
+    line = (body & ~er) | (er & (dz > 0.06))
+    img = np.where(line, np.maximum(img, a.rim), img)
+    g = cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA)
+    al = cv2.resize(covered.astype(np.float32), (W, H), interpolation=cv2.INTER_AREA)
+    return g, al
+
+
+def main():
+    a = parse()
+    m = measure(a.kind)
+    P, N, T, K, U = build_model(m, a)
+    print(f'model: {len(P)} points')
+    W = a.size
+    H = int(round(W * 0.62))
+    angles = np.linspace(-90, 90, a.angles)
+    tiles = []
+    for ang in angles:
+        row = []
+        for f in range(a.frames):
+            P2, N2 = swim(P, N, U, 2 * math.pi * f / a.frames, a.swim)
+            g, al = render(P2, N2, T, K, math.radians(ang), a, W, H)
+            row.append((g, al))
+        tiles.append(row)
+    if not a.no_sheet:
+        sheet = np.zeros((H * len(angles), W * a.frames, 4), np.uint8)
+        for r, row in enumerate(tiles):
+            for c, (g, al) in enumerate(row):
+                gv = np.clip(g * 255, 0, 255).astype(np.uint8)
+                sheet[r * H:(r + 1) * H, c * W:(c + 1) * W] = np.dstack([gv, gv, gv, np.clip(al * 255, 0, 255).astype(np.uint8)])
+        out = os.path.join(OUT_DIR, a.kind + '3d.webp')
+        cv2.imwrite(out, sheet, [cv2.IMWRITE_WEBP_QUALITY, 90])
+        meta = {'angles': len(angles), 'from': -90, 'to': 90, 'frames': a.frames, 'w': W, 'h': H,
+                'fishWidth': 0.8, 'cycle': 1.2}
+        json.dump(meta, open(os.path.join(OUT_DIR, a.kind + '3d.json'), 'w'), indent=2)
+        print(f'wrote {out} ({os.path.getsize(out) // 1024} KB) {meta}')
+    if a.preview:
+        # row 1: angles at frame 0; row 2: swim cycle at side view; on dark grey
+        pick = np.linspace(0, len(angles) - 1, 9).astype(int)
+        r1 = np.hstack([tiles[i][0][0] for i in pick])
+        mid = len(angles) // 2
+        r2 = np.hstack([tiles[mid][f][0] for f in np.linspace(0, a.frames - 1, 9).astype(int)])
+        prev = np.vstack([r1, r2])
+        prev = cv2.resize((prev * 255).astype(np.uint8), None, fx=1.4, fy=1.4, interpolation=cv2.INTER_NEAREST)
+        for i, k in enumerate(pick):
+            cv2.putText(prev, f'{angles[k]:+.0f}', (int(i * W * 1.4) + 4, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.4, 160, 1)
+        cv2.imwrite(a.preview, prev)
+        print('preview ->', a.preview)
+
+
+if __name__ == '__main__':
+    main()
