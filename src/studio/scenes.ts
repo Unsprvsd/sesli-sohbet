@@ -35,7 +35,7 @@ export const SCENES: Scene[] = [
     id: 'fish',
     name: 'fish',
     where: 'studio only for now (first step towards an aquarium)',
-    note: 'Made from a REAL fish video (rainbowfish, Pexels), turned into letters live. It never turns on screen: it swims across, leaves, and comes back the other way (turned out of sight). Drifts nearer / further (depth). Click it to catch it.',
+    note: 'Made from a REAL fish video (rainbowfish, Pexels), turned into letters live. Stays in the aquarium; when the next point is behind it, it TURNS in 3D (2.5D slices: head first, body follows). Button "turn now" to test. Click the fish to catch it.',
     settings: FISH,
     knobs: [
       { key: 'kind', label: 'fish', kind: 'choice', options: { rainbowfish: 'rainbow' } },
@@ -58,16 +58,21 @@ export const SCENES: Scene[] = [
       n('clipSpeed', 'clip speed', 0.2, 3, 0.05, 'how fast the video plays'),
       n('tilt', 'tilt (deg)', 0, 45, 1),
       n('wander', 'up / down', 0, 0.8, 0.01, 'part of the screen height'),
-      n('hoverChance', 'hover chance', 0, 1, 0.05),
-      pair('hover', 'hover time (s)', 0, 10, 0.5),
+      n('restChance', 'rest chance', 0, 1, 0.05),
+      pair('rest', 'rest time (s)', 0, 15, 0.5),
       n('depth', 'depth (near / far)', 0, 1, 0.05),
-      pair('away', 'out of sight (s)', 0, 30, 0.5, 'before it comes back'),
+      n('turnTime', 'turn time (s)', 0.3, 5, 0.05),
+      n('turnLead', 'head turns first', 0, 2, 0.05, '0 = whole fish at once'),
+      n('turnSlices', 'turn slices', 4, 80, 1, 'more = smoother bend'),
+      n('turnDepth', 'turn: near part bigger', 0, 1, 0.01),
+      n('turnShade', 'turn: edge-on darker', 0, 1, 0.01),
+      n('turnThick', 'turn: body thickness', 0, 0.4, 0.01),
       { key: 'bubbles', label: 'bubbles', kind: 'bool' },
       pair('bubbleEvery', 'bubbles every (s)', 0.5, 20, 0.5),
     ],
     mount(canvas) {
       const run = startFish(canvas)
-      return { stop: run.stop, actions: { 'new fish': run.newFish } }
+      return { stop: run.stop, actions: { 'new fish': run.newFish, 'turn now': run.turnNow } }
     },
   },
   {

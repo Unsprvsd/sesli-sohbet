@@ -10,9 +10,10 @@
 //  2. optional: only a few grey steps (levels) -> a more "drawn" look
 //  3. layer 1: letters — by SHAPE (shapeAscii.ts) or classic by brightness (ramp)
 //  4. layer 2: blocks ░ ▒ ▓ █ by brightness, "screen" blend (the reel's two-layer trick)
-// Movement: it NEVER turns on screen (the clip only shows one side, a flat flip breaks the
-// illusion). It swims across, leaves, and comes back later the other way — as if it turned
-// out of sight. Depth: it drifts nearer / further (far = smaller, darker, slower).
+// Movement: it stays in the aquarium, swims point to point, rests, drifts nearer / further.
+// 3D TURN (2.5D, own code, no AI): the clip frame is cut into thin slices along the body;
+// the head turns first and the body follows; each slice gets narrow when seen edge-on and
+// shows its other side (mirrored) after that; nearer parts get bigger, edge-on darker.
 
 import { applyFinal } from '../tune'
 import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
@@ -50,15 +51,21 @@ export const FISH = {
   blockMix: 0.3, // how strong the block layer is (0..1)
   blockFrom: 0.3, // cells darker than this get no block
   clipFps: 0, // 0 = smooth clip; 6–12 = steppy, like hand-made animation
-  // ---- swimming ----
+  // ---- swimming (it stays in the aquarium) ----
   speed: 0.08, // screen heights per second
   clipSpeed: 1, // how fast the video clip plays (1 = real speed)
   tilt: 10, // nose up / down when climbing / diving (degrees)
-  wander: 0.25, // how much it goes up / down on the way (part of the screen height)
-  hoverChance: 0.3, // sometimes it slows down and hovers for a moment
-  hover: [1.5, 4] as P2, // seconds of hovering
+  wander: 0.35, // how far up / down the next point can be (part of the screen height)
+  restChance: 0.35, // chance to rest (hover) at a point
+  rest: [1.5, 5] as P2, // seconds of resting
   depth: 0.35, // goes nearer / further: 0 = never; far = smaller, darker, slower
-  away: [2, 8] as P2, // seconds out of sight before it comes back
+  // ---- 3D turn (2.5D: the picture is cut in slices along the body) ----
+  turnTime: 1.6, // seconds for a whole turn
+  turnLead: 0.35, // head turns first, the tail follows later (0 = all at once)
+  turnSlices: 32, // more = smoother bend
+  turnDepth: 0.2, // the part coming towards us gets bigger
+  turnShade: 0.45, // parts seen edge-on get darker
+  turnThick: 0.14, // body thickness seen edge-on (part of the fish length)
   // ---- bubbles ----
   bubbles: true,
   bubbleEvery: [3, 8] as P2, // seconds between bubbles
@@ -70,6 +77,8 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a)
 const randIn = ([a, b]: P2) => rand(a, b)
 const DEG = Math.PI / 180
 const kindOf = () => KINDS[FISH.kind] ?? KINDS.rainbow
+const smooth = (t: number) => t * t * (3 - 2 * t)
+const clamp01 = (t: number) => Math.max(0, Math.min(1, t))
 
 // the clip images (loaded once)
 const images: Record<string, HTMLImageElement> = {}
@@ -84,31 +93,49 @@ function clip(kind: string) {
 }
 
 type Bubble = { x: number; y: number; r: number; age: number; wob: number }
+type Turn = { from: number; to: number; t: number }
 
 export class Fish {
   x = 0
   y = 0
   vy = 0
-  /** 1 = swims (and looks) to the right, -1 = to the left. Never changes on screen. */
-  face = 1
+  /** body angle around the vertical axis: 0 = looks right, ±π = looks left */
+  yaw = 0
+  /** set while turning: from -> to (one half turn, via the front or the back) */
+  turn: Turn | null = null
   /** 0 = near (full size), 1 = far back */
   z = 0
   private zGoal = 0
+  private tx = 0
   private ty = 0
-  private hoverLeft = 0
-  private hoverIn = 0
+  private restLeft = 0
   private speedNow = 0
-  private awayLeft = 0
   private tiltNow = 0
   /** position in the clip, in frames */
   private clipPos = Math.random() * 60
   private bubbleIn = randIn(FISH.bubbleEvery)
   bubbles: Bubble[] = []
 
-  constructor(W: number, H: number, inside = true) {
-    this.face = Math.random() < 0.5 ? -1 : 1
-    this.enter(W, H)
-    if (inside) this.x = rand(0.2, 0.8) * W
+  constructor(W: number, H: number) {
+    this.x = rand(0.25, 0.75) * W
+    this.y = rand(0.3, 0.7) * H
+    this.yaw = Math.random() < 0.5 ? 0 : Math.PI
+    this.z = this.zGoal = FISH.depth > 0 ? Math.random() : 0
+    this.pickTarget(W, H)
+  }
+
+  /** angle of the body slice at u (0 = tail end of the clip, 1 = head end) */
+  yawAt(u: number) {
+    const tr = this.turn
+    if (!tr) return this.yaw
+    const lead = Math.max(0, FISH.turnLead)
+    const k = smooth(clamp01(tr.t * (1 + lead) - lead * (1 - u)))
+    return tr.from + (tr.to - tr.from) * k
+  }
+
+  /** where the head looks on screen: 1 = right, -1 = left, between = turning */
+  get face() {
+    return Math.cos(this.yawAt(1))
   }
 
   /** size factor from depth: far = smaller */
@@ -116,75 +143,68 @@ export class Fish {
     return 1 - 0.4 * FISH.depth * this.z
   }
 
-  private halfW(H: number) {
-    return (FISH.size * H * kindOf().box * this.scale()) / 2
-  }
-
-  /** start just outside the screen, swimming in */
-  private enter(W: number, H: number) {
-    this.z = this.zGoal = FISH.depth > 0 ? Math.random() : 0
-    const hw = this.halfW(H)
-    this.x = this.face > 0 ? -hw : W + hw
-    this.y = this.ty = rand(0.25, 0.75) * H
-    this.vy = 0
-    this.speedNow = FISH.speed * H * this.scale()
-    this.hoverIn = rand(2, 6)
-  }
-
-  /** true while it is out of sight (between two crossings) */
-  get away() {
-    return this.awayLeft > 0
+  private pickTarget(W: number, H: number) {
+    const S = FISH
+    const m = S.size * H * 0.75
+    this.tx = rand(m, W - m)
+    this.ty = Math.max(m * 0.7, Math.min(H - m * 0.7, this.y + rand(-1, 1) * S.wander * H))
   }
 
   update(dt: number, W: number, H: number) {
     const S = FISH
     const len = S.size * H
-    if (this.awayLeft > 0) {
-      this.awayLeft -= dt
-      if (this.awayLeft <= 0) {
-        this.face = -this.face // it turned around out of sight
-        this.enter(W, H)
-      }
-      return
-    }
-    // speed: normal, or hovering for a moment (not at the edges)
-    const inView = this.x > len && this.x < W - len
-    if (this.hoverLeft > 0) this.hoverLeft -= dt
-    else if ((this.hoverIn -= dt) <= 0) {
-      this.hoverIn = rand(3, 8)
-      if (inView && Math.random() < S.hoverChance) this.hoverLeft = randIn(S.hover)
-    }
-    const want = S.speed * H * (this.hoverLeft > 0 ? 0.08 : 1) * this.scale()
-    this.speedNow += (want - this.speedNow) * Math.min(1, dt * 1.2)
-    this.x += this.face * this.speedNow * dt
+    const dx = this.tx - this.x
+    const dy = this.ty - this.y
+    const dist = Math.hypot(dx, dy)
+    const dir = Math.cos(this.yaw) >= 0 ? 1 : -1
 
-    // up / down: drift to a new height now and then
-    if (Math.abs(this.ty - this.y) < len * 0.1 && Math.random() < dt * 0.4) {
-      const m = len * 0.6
-      this.ty = Math.max(m, Math.min(H - m, this.y + rand(-1, 1) * S.wander * H))
+    // turning: one half turn, head first
+    if (this.turn) {
+      this.turn.t += dt / Math.max(0.2, S.turnTime)
+      if (this.turn.t >= 1) {
+        this.yaw = Math.atan2(Math.sin(this.turn.to), Math.cos(this.turn.to))
+        if (Math.abs(this.yaw) > 3) this.yaw = Math.PI // keep "left" as +π
+        this.turn = null
+      }
+    } else if (this.restLeft <= 0 && Math.abs(dx) > len * 0.3 && Math.sign(dx) !== dir) {
+      // the next point is behind it -> turn around (randomly via the front or the back)
+      const way = Math.random() < 0.5 ? 1 : -1
+      this.turn = { from: this.yaw, to: this.yaw + way * Math.PI, t: 0 }
     }
-    const vyWant = Math.max(-1, Math.min(1, (this.ty - this.y) / (len * 0.8))) * Math.max(this.speedNow, S.speed * H * 0.3) * 0.35
+
+    // speed: rest at a point, slow while turning
+    let want = 0
+    if (this.restLeft > 0) {
+      this.restLeft -= dt
+      if (this.restLeft <= 0) this.pickTarget(W, H)
+    } else if (dist < len * 0.35) {
+      if (Math.random() < S.restChance) this.restLeft = randIn(S.rest)
+      else this.pickTarget(W, H)
+    } else {
+      want = S.speed * H * Math.min(1, dist / (len * 1.2)) * this.scale()
+    }
+    if (this.turn) want *= 0.35
+    this.speedNow += (want - this.speedNow) * Math.min(1, dt * 1.2)
+    // it swims where its middle points
+    this.x += Math.cos(this.yawAt(0.5)) * this.speedNow * dt
+    const vyWant = Math.max(-1, Math.min(1, dy / (len * 0.8))) * Math.max(this.speedNow, S.speed * H * 0.25) * 0.4
     this.vy += (vyWant - this.vy) * Math.min(1, dt * 1.5)
     this.y += this.vy * dt
+    // never leave the aquarium
+    const m = len * 0.55
+    this.x = Math.max(m, Math.min(W - m, this.x))
+    this.y = Math.max(len * 0.3, Math.min(H - len * 0.3, this.y))
 
     // depth: slowly nearer / further
-    if (Math.random() < dt * 0.15) this.zGoal = S.depth > 0 ? Math.random() : 0
+    if (Math.random() < dt * 0.12) this.zGoal = S.depth > 0 ? Math.random() : 0
     this.z += (this.zGoal - this.z) * Math.min(1, dt * 0.25)
 
-    // the clip plays faster when it swims (the real fish beats its tail faster)
+    // the clip plays faster when it swims or turns (tail beats faster)
     const sp = this.speedNow / Math.max(1, S.speed * H)
-    this.clipPos += dt * kindOf().meta.fps * S.clipSpeed * (0.6 + 0.6 * Math.min(1.5, sp))
+    this.clipPos += dt * kindOf().meta.fps * S.clipSpeed * (0.6 + 0.6 * Math.min(1.5, sp) + (this.turn ? 0.6 : 0))
 
     const tiltGoal = Math.max(-1, Math.min(1, -this.vy / Math.max(1, this.speedNow + 5))) * S.tilt * DEG
     this.tiltNow += (tiltGoal - this.tiltNow) * Math.min(1, dt * 3)
-
-    // left the screen on the far side -> away for a while
-    const hw = this.halfW(H)
-    if ((this.face > 0 && this.x - hw > W) || (this.face < 0 && this.x + hw < 0)) {
-      this.awayLeft = randIn(S.away)
-      this.bubbles = []
-      return
-    }
 
     if (S.bubbles && (this.bubbleIn -= dt) <= 0) {
       this.bubbleIn = randIn(S.bubbleEvery)
@@ -206,7 +226,7 @@ export class Fish {
   draw(h: CanvasRenderingContext2D, H: number) {
     const S = FISH
     const c = clip(S.kind)
-    if (!c.ready || this.away) return
+    if (!c.ready) return
     const { meta } = c
     let f = Math.floor(this.clipPos)
     if (S.clipFps > 0) {
@@ -218,20 +238,79 @@ export class Fish {
     const sy = Math.floor(f / meta.cols) * meta.h
     const boxW = S.size * H * c.box * this.scale()
     const boxH = (boxW * meta.h) / meta.w
+    const base = S.brightness * (1 - 0.5 * S.depth * this.z) // far = darker
+    const face = this.face
     h.save()
     h.translate(this.x, this.y)
-    h.rotate(this.tiltNow * this.face)
-    h.scale(this.face, 1)
-    // far away = darker (water between us and the fish)
-    h.filter = `brightness(${S.brightness * (1 - 0.5 * S.depth * this.z)}) contrast(${S.contrast})`
-    h.drawImage(c.img, sx, sy, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
+    h.rotate(this.tiltNow * face)
+
+    if (!this.turn) {
+      h.scale(Math.cos(this.yaw) >= 0 ? 1 : -1, 1)
+      h.filter = `brightness(${base}) contrast(${S.contrast})`
+      h.drawImage(c.img, sx, sy, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
+      h.restore()
+      return
+    }
+
+    // 2.5D turn: slices along the body. Each slice has its own angle (head first);
+    // walking along the body we add up where each slice ends on screen (x) and how far
+    // it comes towards us (z). Seen edge-on a slice is thin; past edge-on we see its
+    // other side (mirrored picture).
+    const N = Math.max(4, Math.round(S.turnSlices))
+    const step = boxW / N
+    const srcW = meta.w / N
+    const thick = S.turnThick * (boxW / c.box)
+    const px = new Float32Array(N + 1)
+    const pz = new Float32Array(N + 1)
+    const ang = new Float32Array(N)
+    for (let i = 0; i < N; i++) {
+      ang[i] = this.yawAt((i + 0.5) / N)
+      px[i + 1] = px[i] + Math.cos(ang[i]) * step
+      pz[i + 1] = pz[i] + Math.sin(ang[i]) * step
+    }
+    // keep the middle of the body where the fish is
+    const mid = N / 2
+    const mx = (px[Math.floor(mid)] + px[Math.ceil(mid)]) / 2
+    const mz = (pz[Math.floor(mid)] + pz[Math.ceil(mid)]) / 2
+    // draw far slices first, near slices last (they cover the far ones)
+    const order = Array.from({ length: N }, (_, i) => i).sort(
+      (a, b) => pz[a] + pz[a + 1] - (pz[b] + pz[b + 1]),
+    )
+    // the clip has transparency around the fish, so nearer slices cover farther ones
+    for (const i of order) {
+      const cs = Math.cos(ang[i])
+      const cz = (pz[i] + pz[i + 1]) / 2 - mz
+      // perspective: nearer (cz > 0) = bigger, in height AND width, and further out
+      const ky = Math.max(0.3, 1 + (S.turnDepth * cz) / (boxW / 2))
+      const cx = ((px[i] + px[i + 1]) / 2 - mx) * ky
+      const w = (Math.abs(cs) * step + Math.abs(Math.sin(ang[i])) * thick * 0.5) * ky + 0.6
+      const shade = 1 - S.turnShade * (1 - Math.abs(cs))
+      h.save()
+      h.translate(cx, 0)
+      h.scale(cs >= 0 ? 1 : -1, ky)
+      h.filter = `brightness(${base * shade}) contrast(${S.contrast})`
+      h.drawImage(c.img, sx + i * srcW, sy, srcW, meta.h, -w / 2, -boxH / 2, w, boxH)
+      h.restore()
+    }
     h.restore()
+  }
+
+  /** studio button: turn around now and swim the other way */
+  turnAround(W: number, H: number) {
+    if (this.turn) return
+    const way = Math.random() < 0.5 ? 1 : -1
+    this.turn = { from: this.yaw, to: this.yaw + way * Math.PI, t: 0 }
+    const newDir = Math.cos(this.yaw) >= 0 ? -1 : 1
+    const len = FISH.size * H
+    this.restLeft = 0
+    this.tx = Math.max(len, Math.min(W - len, this.x + newDir * W * 0.4))
+    this.ty = this.y
   }
 
   box(H: number) {
     const k = kindOf()
-    const pw = this.halfW(H) + 2
-    const ph = (pw * k.meta.h) / k.meta.w + FISH.size * H * 0.15
+    const pw = (FISH.size * H * k.box * this.scale()) / 2 + 2
+    const ph = ((pw * k.meta.h) / k.meta.w) * (1 + FISH.turnDepth) + FISH.size * H * 0.15
     return { x0: this.x - pw, y0: this.y - ph, x1: this.x + pw, y1: this.y + ph }
   }
 }
@@ -312,7 +391,7 @@ export class FishLayer {
 
   hitTest(x: number, y: number): Fish | null {
     return (
-      this.fish.find((f) => !f.away && Math.hypot(x - f.x, y - f.y) <= FISH.hitRadius * FISH.size * this.H * f.scale()) ?? null
+      this.fish.find((f) => Math.hypot(x - f.x, y - f.y) <= FISH.hitRadius * FISH.size * this.H * f.scale()) ?? null
     )
   }
 
@@ -331,7 +410,6 @@ export class FishLayer {
     ctx.font = `${S.fontSize}px ${this.font}`
     const sx = m.sx, sy = m.sy
     for (const f of this.fish) {
-      if (f.away) continue
       const b = f.box(this.H)
       const c0 = Math.max(0, Math.floor(b.x0 / cellW)), c1 = Math.min(cols, Math.ceil(b.x1 / cellW))
       const r0 = Math.max(0, Math.floor(b.y0 / lineH)), r1 = Math.min(rows, Math.ceil(b.y1 / lineH))
@@ -417,5 +495,6 @@ export function startFish(canvas: HTMLCanvasElement) {
       canvas.removeEventListener('pointerdown', onDown)
     },
     newFish: spawn,
+    turnNow: () => layer.fish[0]?.turnAround(layer.W, layer.H),
   }
 }

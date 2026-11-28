@@ -13,7 +13,8 @@ What it does:
     keeps only the fish (soft mask), everything else becomes black, grey only.
  3. finds a part of the video that loops well (start and end look alike),
     cross-fades the last frames into the first ones -> seamless loop.
- 4. writes  src/ascii/fish/<out-name>.webp (all frames in a grid, grey)
+ 4. writes  src/ascii/fish/<out-name>.webp (all frames in a grid, grey + the fish
+    mask as transparency, so parts of the fish can cover each other when it turns)
        and  src/ascii/fish/<out-name>.json (frame size, count, fps, grid).
  With --debug <file.jpg> it also writes a picture of what it found.
 """
@@ -130,7 +131,9 @@ def main():
     bh = int(round(bw * 0.62))
     H, W = frames[0].shape
 
-    crops = []
+    crops = []  # fish only (grey x mask), used to find the loop
+    raws = []  # the plain grey picture in the box
+    masks = []  # where the fish is (0..1) -> saved as transparency
     for i, g in enumerate(frames):
         # soft mask: the fish piece, a bit bigger (faint fins), feathered
         m = found[i][3].astype(np.uint8) * 255
@@ -140,11 +143,17 @@ def main():
         x0 = int(round(cx[i] - bw / 2))
         y0 = int(round(cy[i] - bh / 2))
         pad = np.zeros((bh, bw), np.float32)
+        rpad = np.zeros((bh, bw), np.float32)
+        mpad = np.zeros((bh, bw), np.float32)
         sx0, sy0 = max(0, x0), max(0, y0)
         sx1, sy1 = min(W, x0 + bw), min(H, y0 + bh)
         if sx1 > sx0 and sy1 > sy0:
             pad[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = img[sy0:sy1, sx0:sx1]
+            rpad[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = g[sy0:sy1, sx0:sx1]
+            mpad[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = m[sy0:sy1, sx0:sx1]
         crops.append(pad)
+        raws.append(rpad)
+        masks.append(mpad)
 
     # the best loop: start + end frames that look most alike
     lo, hi = (int(v) for v in a.loop.split(','))
@@ -158,30 +167,39 @@ def main():
     _, s0, L = best
     print(f'loop: frames {s0}..{s0 + L} ({L / fps:.2f} s), seam difference {best[0]:.1f}')
     loop = [crops[s0 + j].copy() for j in range(L)]
+    lraw = [raws[s0 + j].copy() for j in range(L)]
+    lmask = [masks[s0 + j].copy() for j in range(L)]
     fade = min(a.fade, L // 3)
     for j in range(fade):
         # the last frames fade into the frames just BEFORE the loop start,
         # which lead naturally into frame 0 -> no visible jump at the seam
         t = (j + 1) / (fade + 1)
         k = s0 - fade + j
-        other = crops[k] if k >= 0 else loop[0]
-        loop[L - fade + j] = loop[L - fade + j] * (1 - t) + other * t
+        q = L - fade + j
+        for arr, src in ((loop, crops), (lraw, raws), (lmask, masks)):
+            other = src[k] if k >= 0 else arr[0]
+            arr[q] = arr[q] * (1 - t) + other * t
 
     # normalise brightness, scale, flip, grid
     peak = float(np.percentile(np.stack(loop), 99.7)) or 1
     fw = a.frame_width
     fh = int(round(fw * bh / bw))
-    out = []
-    for c in loop:
+    out = []  # grey with the fish mask applied (for the debug picture)
+    outa = []  # BGRA: grey picture + mask as transparency (what we save)
+    for j, c in enumerate(loop):
         c = np.clip(c / peak * 255, 0, 255).astype(np.uint8)
-        c = cv2.resize(c, (fw, fh), interpolation=cv2.INTER_AREA)
+        r = np.clip(lraw[j] / peak * 255, 0, 255).astype(np.uint8)
+        mk = np.clip(lmask[j] * 255, 0, 255).astype(np.uint8)
+        c, r, mk = (cv2.resize(v, (fw, fh), interpolation=cv2.INTER_AREA) for v in (c, r, mk))
         if a.flip:
-            c = c[:, ::-1]
+            c, r, mk = c[:, ::-1], r[:, ::-1], mk[:, ::-1]
         out.append(c)
+        r = np.where(mk > 0, r, 0).astype(np.uint8)  # nothing under fully clear parts (smaller file)
+        outa.append(np.dstack([r, r, r, mk]))
     cols = int(np.ceil(np.sqrt(len(out) * fh / fw)))
     rows = int(np.ceil(len(out) / cols))
-    sheet = np.zeros((rows * fh, cols * fw), np.uint8)
-    for j, c in enumerate(out):
+    sheet = np.zeros((rows * fh, cols * fw, 4), np.uint8)
+    for j, c in enumerate(outa):
         sheet[(j // cols) * fh:(j // cols + 1) * fh, (j % cols) * fw:(j % cols + 1) * fw] = c
     os.makedirs(a.out_dir, exist_ok=True)
     png = os.path.join(a.out_dir, a.name + '.webp')
