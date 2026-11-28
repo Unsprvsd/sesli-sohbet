@@ -194,6 +194,10 @@ Discord/
   final.json "tankview" {}). Layered surface + glints + under layers, light beams, pebble floor = ONE round
   letter per pebble in tight rows (own letter size `pebbleFont`), bright front row fading below. Big stones
   off (rocks = 0, user adds later); plants / wood not yet. Bubbles pop at `tankSurfaceY`. vault/Decisions/034.
+- Fish v2 shine look (2026-11-28, local): bright letters drawn white with glow + twinkle + sparkles,
+  extra contrast; ON for the clownfish only (`shineOn` in FISH2). Colouring the grey sheets by brightness
+  was rejected (looks like a filter; big letters lose the fish's weight). Next: real colour from the video
+  (colour sheet), only after the user OKs a test picture.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
