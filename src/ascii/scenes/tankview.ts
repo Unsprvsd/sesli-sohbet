@@ -2,8 +2,8 @@
 //   - water surface at the top (seen from below): LAYERS of broken dash lines, each
 //     with its own brightness, white glints on the wave tops, and dim layers under it
 //   - light beams coming down from the surface, slowly swaying
-//   - floor: round pebbles lying over each other (bright on top, dark below), on the
-//     floor surface and stacked in rows behind the front glass (upper rows brighter)
+//   - floor: one round letter per pebble in tight rows (own, bigger letter size):
+//     a dim floor surface going back, one bright row at the front, rows below fading
 //   - moving light patterns on the pebbles (caustics)
 //   - thin glass edges of the box
 // Settings: TANKVIEW below (final values: src/ascii/final.json, key "tankview").
@@ -49,15 +49,19 @@ export const TANKVIEW = {
   beamSpeed: 0.25,
   beamReach: 0.85, // how far down they go (1 = to the floor)
   // ---- floor (pebbles) ----
-  floorColor: '#a2a89c',
-  pebbleLetters: '.:;=oO0@', // dark -> bright
-  floorBright: 0.9,
-  pebbleSize: 0.012, // pebble width, part of the tank width
-  pebbleFlat: 0.55, // height / width of a pebble on the floor surface
-  pebbles: 1.3, // how many (1 = about covered, more = more on top of each other)
-  bedHeight: 0.06, // gravel seen through the front glass (part of the height)
-  bedLayers: 3, // rows of pebbles in it (upper rows are brighter)
-  caustics: 0.8, // moving light pattern on the pebbles / stones
+  // one pebble = one round letter, in tight rows (like the concept art):
+  // a dimmer floor surface, one bright row near the front, rows below it fading out
+  floorColor: '#d9d4c4',
+  pebbleFont: 8, // letter size of the pebbles (own grid, bigger than the rest)
+  pebbleLetters: 'oO0oeo', // pebbles in the bright rows / near
+  pebbleFar: '.,:o', // pebbles far back on the floor surface
+  pebbleGaps: 0.12, // part of the places left empty
+  floorBright: 1,
+  floorTop: 0.4, // brightness of the floor surface (behind the bright row)
+  bedHeight: 0.04, // gravel seen through the front glass (part of the height)
+  bedPeak: 0.25, // where the brightest row is in it (0 = top, 1 = bottom)
+  bedFade: 1.6, // how fast the rows below it fade (bigger = faster)
+  caustics: 0.5, // moving light pattern on the pebbles / stones
   causticSize: 1,
   // ---- stones ----
   rockColor: '#8e918c',
@@ -127,6 +131,10 @@ export function startTankView(canvas: HTMLCanvasElement) {
   let out = new Uint16Array(0)
   let beams: Beam[] = []
   let bands: Band[] = []
+  // the pebble grid (own letter size)
+  let fCols = 0, fRows = 0, fCellW = 8, fLineH = 9
+  let fU = new Float32Array(0), fT = new Float32Array(0), fBase = new Float32Array(0), fUp = new Float32Array(0)
+  let fCh = new Uint16Array(0), fBucket = new Int16Array(0)
   // box in px
   let L = 0, R = 0, TOP = 0, BOT = 0, FLOOR_Y = 0, vx = 0, vy = 0, a = 0
   let surfBack = 0, floorBack = 0
@@ -140,38 +148,9 @@ export function startTankView(canvas: HTMLCanvasElement) {
 
   const shapeKey = () =>
     [S.fontSize, S.lineHeight, S.margin, S.topY, S.bottomY, S.backScale, S.horizon, S.pebbleLetters,
-      S.pebbleSize, S.pebbleFlat, S.pebbles, S.bedHeight, S.bedLayers, S.rockLetters, S.rocks, S.rockSize,
+      S.pebbleFar, S.pebbleFont, S.pebbleGaps, S.floorTop, S.bedHeight, S.bedPeak, S.bedFade, S.rockLetters, S.rocks, S.rockSize,
       S.rockHeight, S.rockLight, S.rockLumps, S.seed, S.beams, S.beamWidth, S.beamSlant, S.surfaceBands,
       document.fonts?.status, W, H].join('|')
-
-  /** one pebble: an oval, bright on top, dark below; covers what is under it */
-  const stamp = (px: number, py: number, rx: number, ry: number, mul: number, up: number, u: number, t: number, seed: number) => {
-    const letters = S.pebbleLetters || 'o'
-    const c0 = Math.max(0, Math.floor((px - rx) / cellW)), c1 = Math.min(cols, Math.ceil((px + rx) / cellW))
-    const r0 = Math.max(0, Math.floor((py - ry) / lineH)), r1 = Math.min(rows, Math.ceil((py + ry) / lineH))
-    for (let r = r0; r < r1; r++)
-      for (let c = c0; c < c1; c++) {
-        const i = r * cols + c
-        if (kind[i] === OUT || kind[i] === SURFACE) continue
-        const x = (c + 0.5) * cellW, y = (r + 0.5) * lineH
-        if (y > BOT) continue
-        const nx = (x - px) / rx, ny = (py - y) / ry // ny > 0 = upper half
-        const d2 = nx * nx + ny * ny
-        if (d2 > 1) continue
-        const nz = Math.sqrt(1 - d2)
-        // light from above: the top of each pebble is bright, the bottom dark
-        const lam = clamp01(0.55 * ny + 0.7 * nz)
-        // dark edge: each pebble stands apart from the ones under it
-        const rim = d2 > 0.6 ? 0.4 : 1
-        const b = clamp01(mul * rim * (0.1 + 0.9 * lam) * (0.8 + 0.4 * hash(c, r, seed)))
-        kind[i] = FLOOR
-        base[i] = b
-        top[i] = up * clamp01(0.4 + 0.6 * ny)
-        U[i] = u
-        T[i] = t
-        ch[i] = letters.charCodeAt(Math.min(letters.length - 1, Math.floor(b * letters.length)))
-      }
-  }
 
   const build = () => {
     W = canvas.clientWidth
@@ -239,40 +218,61 @@ export function startTankView(canvas: HTMLCanvasElement) {
       }
     }
 
-    // 2) pebbles on the floor surface: far ones first, near ones lie over them
-    const prand = rng(S.seed * 7919 + 3)
-    const tw = R - L
-    const nu = Math.max(4, Math.round((1 / (S.pebbleSize * 2)) * S.pebbles))
-    const bandPx = Math.max(1, FLOOR_Y - floorBack)
-    const nt = Math.max(2, Math.round((bandPx / (lineH * 0.9)) * S.pebbles))
-    const list: { u: number; t: number; size: number }[] = []
-    for (let j = 0; j < nt; j++)
-      for (let i = 0; i < nu; i++) list.push({ u: (i + prand()) / nu, t: (j + prand()) / nt, size: 0.6 + prand() * 0.8 })
-    list.sort((p, q) => q.t - p.t)
-    for (const pb of list) {
-      const p = proj(L + pb.u * tw, FLOOR_Y, pb.t)
-      const rx = Math.max(cellW * 0.8, S.pebbleSize * pb.size * tw * p.s)
-      const ry = Math.max(lineH * 0.55, rx * S.pebbleFlat)
-      stamp(p.x, p.y, rx, ry, 1 - 0.35 * pb.t, 1, pb.u, pb.t, pb.u * 99)
-    }
-
-    // 3) pebbles stacked behind the front glass: bottom row first, upper rows lie on
-    //    top of it and are brighter
-    const layers = Math.max(1, Math.round(S.bedLayers))
-    const layerH = (BOT - FLOOR_Y) / layers
-    for (let j = 0; j < layers; j++) {
-      const cy = BOT - (j + 0.5) * layerH
-      const mul = 0.3 + 0.7 * Math.pow((j + 1) / layers, 1.2)
-      let x = L - prand() * 10
-      while (x < R + 10) {
-        const ry = Math.max(lineH * 0.55, layerH * (0.6 + prand() * 0.4))
-        const rx = Math.max(cellW, ry * (1.3 + prand() * 0.8))
-        stamp(x, cy + (prand() - 0.5) * layerH * 0.5, rx, ry, mul, j === layers - 1 ? 0.6 : 0.15, (x - L) / tw, 0, j * 13 + x)
-        x += rx * (1.3 + prand() * 0.6)
+    // 2) pebbles: their own letter grid (bigger letters), one letter = one pebble
+    ctx.font = `${S.pebbleFont}px ${font}`
+    fCellW = ctx.measureText('M').width || 8
+    fLineH = Math.max(2, Math.round(S.pebbleFont * S.lineHeight))
+    ctx.font = `${S.fontSize}px ${font}`
+    fCols = Math.ceil(W / fCellW)
+    fRows = Math.ceil(H / fLineH)
+    const fn = fCols * fRows
+    fU = new Float32Array(fn)
+    fT = new Float32Array(fn)
+    fBase = new Float32Array(fn)
+    fUp = new Float32Array(fn)
+    fCh = new Uint16Array(fn)
+    fBucket = new Int16Array(fn)
+    const nearSet = S.pebbleLetters || 'o'
+    const farSet = S.pebbleFar || '.'
+    const peak = clamp01(S.bedPeak)
+    for (let r = 0; r < fRows; r++) {
+      const y = (r + 0.5) * fLineH
+      if (y < floorBack || y > BOT) continue
+      for (let c = 0; c < fCols; c++) {
+        const x = (c + 0.5) * fCellW
+        if (x < L || x > R) continue
+        const i = r * fCols + c
+        const h1 = hash(c, r, 11), h2 = hash(c, r, 12), h3 = hash(c, r, 13)
+        if (y > FLOOR_Y) {
+          // front of the gravel bed: brightest row at "peak", fading below it
+          if (h1 < S.pebbleGaps) continue
+          const f = (y - FLOOR_Y) / Math.max(1, BOT - FLOOR_Y)
+          const prof = f < peak
+            ? 0.55 + 0.45 * (f / Math.max(0.01, peak))
+            : Math.pow(Math.max(0, 1 - (f - peak) / Math.max(0.01, 1 - peak)), S.bedFade)
+          fBase[i] = prof * (0.65 + 0.35 * h2)
+          fUp[i] = f < peak + 0.15 ? 0.6 : 0
+          fU[i] = (x - L) / (R - L)
+          fCh[i] = nearSet.charCodeAt(Math.floor(h3 * nearSet.length))
+        } else {
+          // floor surface going back: dimmer, more gaps, smaller letters far away
+          const s2 = (y - vy) / (FLOOR_Y - vy)
+          const X = vx + (x - vx) / s2
+          if (X < L || X > R) continue
+          const t = clamp01((1 / s2 - 1) / a)
+          if (h1 < S.pebbleGaps + t * 0.45) continue
+          fU[i] = (X - L) / (R - L)
+          fT[i] = t
+          fBase[i] = S.floorTop * (1 - 0.6 * t) * (0.6 + 0.4 * h2)
+          fUp[i] = 1
+          const set = h2 > t ? nearSet : farSet
+          fCh[i] = set.charCodeAt(Math.floor(h3 * set.length))
+        }
       }
     }
 
     // 4) stones: far ones first, near ones cover them
+    const tw = R - L
     const rand = rng(S.seed * 9973 + 1)
     const rocks: Rock[] = []
     for (let j = 0; j < S.rocks; j++)
@@ -437,10 +437,7 @@ export function startTankView(canvas: HTMLCanvasElement) {
           if (ub > bb) put(i, L_SURF, ub, uch)
           else put(i, L_BEAM, bb, beamLetters.charCodeAt(Math.min(beamLetters.length - 1, Math.floor(clamp01(bb * 1.6) * beamLetters.length))))
         } else if (k === FLOOR) {
-          if (!ch[i]) continue // gap between pebbles
-          const cs = top[i] > 0 ? caustic(U[i], T[i], time) * S.caustics * top[i] * (0.3 + base[i]) : 0
-          const b = clamp01(base[i] * S.floorBright + cs + beamAt((c + 0.5) * cellW, y, c) * S.beamBright * 0.3 * top[i])
-          put(i, L_FLOOR, b, ch[i])
+          continue // drawn by the pebble grid
         } else {
           const cs = top[i] > 0 ? caustic(U[i], T[i], time) * S.caustics * top[i] : 0
           put(i, L_ROCK, clamp01(base[i] + cs), ch[i])
@@ -448,29 +445,42 @@ export function startTankView(canvas: HTMLCanvasElement) {
       }
     }
 
-    // draw: one text line per (row, colour, brightness)
+    // pebbles: brightness now (light pattern on the top ones)
+    for (let i = 0; i < fBucket.length; i++) {
+      fBucket[i] = -1
+      if (!fCh[i]) continue
+      const cs = fUp[i] > 0 ? caustic(fU[i], fT[i], time) * S.caustics * fUp[i] * (0.4 + fBase[i]) : 0
+      const lv = level(clamp01(fBase[i] * S.floorBright + cs))
+      if (lv) fBucket[i] = L_FLOOR * (LEVELS + 1) + lv
+    }
+
+    // draw: one text line per (row, colour, brightness); pebbles first, the rest over them
     ctx.clearRect(0, 0, W, H)
-    ctx.font = `${S.fontSize}px ${font}`
     const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.rockColor, S.glintColor]
-    const seen = new Set<number>()
-    const line: number[] = new Array(cols)
-    for (let r = 0; r < rows; r++) {
-      seen.clear()
-      const o = r * cols
-      for (let c = 0; c < cols; c++) if (bucket[o + c] >= 0) seen.add(bucket[o + c])
-      for (const bk of seen) {
-        let last = -1
-        for (let c = 0; c < cols; c++) {
-          if (bucket[o + c] === bk) {
-            line[c] = out[o + c]
-            last = c
-          } else line[c] = 32
+    const drawGrid = (bk0: Int16Array, chars: Uint16Array, gc: number, gr: number, lh: number, size: number) => {
+      ctx.font = `${size}px ${font}`
+      const seen = new Set<number>()
+      const line: number[] = new Array(gc)
+      for (let r = 0; r < gr; r++) {
+        seen.clear()
+        const o = r * gc
+        for (let c = 0; c < gc; c++) if (bk0[o + c] >= 0) seen.add(bk0[o + c])
+        for (const bk of seen) {
+          let last = -1
+          for (let c = 0; c < gc; c++) {
+            if (bk0[o + c] === bk) {
+              line[c] = chars[o + c]
+              last = c
+            } else line[c] = 32
+          }
+          ctx.fillStyle = colors[Math.floor(bk / (LEVELS + 1))]
+          ctx.globalAlpha = (bk % (LEVELS + 1)) / LEVELS
+          ctx.fillText(String.fromCharCode(...line.slice(0, last + 1)), 0, r * lh)
         }
-        ctx.fillStyle = colors[Math.floor(bk / (LEVELS + 1))]
-        ctx.globalAlpha = (bk % (LEVELS + 1)) / LEVELS
-        ctx.fillText(String.fromCharCode(...line.slice(0, last + 1)), 0, r * lineH)
       }
     }
+    drawGrid(fBucket, fCh, fCols, fRows, fLineH, S.pebbleFont)
+    drawGrid(bucket, out, cols, rows, lineH, S.fontSize)
 
     // thin glass edges
     ctx.globalAlpha = S.glassAlpha
