@@ -37,7 +37,7 @@ export const SCENES: Scene[] = [
     id: 'tankview',
     name: 'aquarium tank (surface + floor)',
     where: 'aquarium environment (behind the fish), local for now',
-    note: 'The 3D box of the aquarium in letters: water surface ripples at the top, light beams coming down, gravel floor with stones, moving light (caustics) on the floor. Change "seed" for other stone / beam places.',
+    note: 'Buttons above = put that fish in; click the water = food. The 3D box of the aquarium in letters: water surface ripples at the top, light beams coming down, gravel floor with stones, moving light (caustics) on the floor. Change "seed" for other stone / beam places.',
     settings: TANKVIEW,
     knobs: [
       n('fontSize', 'letter size', 4, 14, 1),
@@ -79,8 +79,30 @@ export const SCENES: Scene[] = [
       { key: 'rockLetters', label: 'stone letters', kind: 'text', hint: 'dark -> bright' },
       n('seed', 'seed (places)', 1, 99, 1),
     ],
-    mount(canvas) {
-      return { stop: startTankView(canvas) }
+    mount(canvas, stage) {
+      const stopTank = startTankView(canvas)
+      // a fish v2 swims in front of the tank (its own canvas on top; click = food)
+      const fishCv = document.createElement('canvas')
+      stage.appendChild(fishCv)
+      const fish = startFish2(fishCv)
+      const kindBefore = FISH2.kind
+      const pick = (kind: string) => () => {
+        FISH2.kind = kind
+        fish.newFish()
+      }
+      return {
+        stop: () => {
+          fish.stop()
+          fishCv.remove()
+          stopTank()
+          FISH2.kind = kindBefore
+        },
+        actions: {
+          rainbowfish: pick('rainbow-video'),
+          angelfish: pick('angel-video'),
+          clownfish: pick('clown-video'),
+        },
+      }
     },
   },
   {
