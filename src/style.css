@@ -1617,6 +1617,8 @@ button.shop-item:disabled {
   flex-direction: column;
   gap: 8px;
   position: relative;
+  /* solid page colour: the background glow lines pass BEHIND the aquarium */
+  background: var(--bg);
 }
 
 .env-bar {
