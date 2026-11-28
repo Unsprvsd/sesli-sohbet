@@ -10,7 +10,7 @@ import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
-import { TANKVIEW, startTankView } from '../ascii/scenes/tankview'
+import { TANKVIEW, startTankView, tankSurfaceY } from '../ascii/scenes/tankview'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -85,6 +85,7 @@ export const SCENES: Scene[] = [
       const fishCv = document.createElement('canvas')
       stage.appendChild(fishCv)
       const fish = startFish2(fishCv)
+      fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
       const kindBefore = FISH2.kind
       const pick = (kind: string) => () => {
         FISH2.kind = kind

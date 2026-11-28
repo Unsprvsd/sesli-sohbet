@@ -4,6 +4,7 @@
 // Each person's fish swim on their own (not the same positions for everyone).
 
 import { FISH2, Fish2, Fish2Layer } from './fish2'
+import { tankSurfaceY } from './tankview'
 import { fullness, growth, sizeOfGrowth } from '../../aquarium/tank'
 
 export const AQUARIUM = {}
@@ -12,6 +13,8 @@ export type TankFishInfo = { id: string; kind: string; lastFedAt: number; bornAt
 
 export function startAquarium(canvas: HTMLCanvasElement) {
   const layer = new Fish2Layer(canvas)
+  // bubbles pop at the water surface of the tank view behind the fish
+  layer.surfaceAt = (z) => tankSurfaceY(layer.H, z)
   const fishById = new Map<string, Fish2>()
   // wanted fish; applied once the stage has a size
   let wanted: TankFishInfo[] = []

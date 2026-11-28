@@ -93,7 +93,8 @@ function sheet(kind: string) {
   return { ...k, img, ready: img.complete && img.naturalWidth > 0 }
 }
 
-type Bubble = { x: number; y: number; r: number; age: number; wob: number }
+/** z = depth when it was let out (0 front .. 1 back), for the water surface height */
+type Bubble = { x: number; y: number; r: number; age: number; wob: number; z: number }
 
 export class Fish2 {
   x = 0
@@ -117,6 +118,8 @@ export class Fish2 {
   private phase = Math.random()
   private bubbleIn = randIn(FISH2.bubbleEvery)
   bubbles: Bubble[] = []
+  /** water surface height (px) at a depth 0..1; bubbles pop there. null = top of the screen */
+  surfaceAt: ((z: number) => number) | null = null
   /** 1 = normal; lower = slower (hungry fish). The studio never changes it. */
   speedMul = 1
   /** 1 = adult; smaller = baby. The studio never changes it. */
@@ -173,7 +176,7 @@ export class Fish2 {
   /** a little puff of bubbles at the mouth (after eating) */
   puff(H: number) {
     const m = this.mouth(H)
-    for (let i = 0; i < 3; i++) this.bubbles.push({ x: m.x, y: m.y - FISH2.size * H * 0.05, r: rand(0, 1), age: -i * 0.15, wob: rand(0, 6) })
+    for (let i = 0; i < 3; i++) this.bubbles.push({ x: m.x, y: m.y - FISH2.size * H * 0.05, r: rand(0, 1), age: -i * 0.15, wob: rand(0, 6), z: this.zn })
   }
 
   private pickTarget(W: number, H: number) {
@@ -261,7 +264,7 @@ export class Fish2 {
       this.bubbleIn = randIn(S.bubbleEvery)
       const n = 1 + Math.floor(Math.random() * 3)
       for (let i = 0; i < n; i++)
-        this.bubbles.push({ x: this.mouth(H).x, y: this.mouth(H).y - len * 0.05, r: rand(0, 1), age: -i * 0.3, wob: rand(0, 6) })
+        this.bubbles.push({ x: this.mouth(H).x, y: this.mouth(H).y - len * 0.05, r: rand(0, 1), age: -i * 0.3, wob: rand(0, 6), z: this.zn })
     }
     for (const b of this.bubbles) {
       b.age += dt
@@ -270,7 +273,8 @@ export class Fish2 {
         b.x += Math.sin(b.age * 3 + b.wob) * dt * len * 0.12
       }
     }
-    this.bubbles = this.bubbles.filter((b) => b.y > -20 && b.age < 14)
+    const surf = this.surfaceAt
+    this.bubbles = this.bubbles.filter((b) => b.y > (surf ? surf(b.z) : -20) && b.age < 14)
   }
 
   /** Draw the right sheet picture(s) on the hidden canvas (screen units, black below).
@@ -371,6 +375,8 @@ export class Fish2Layer {
   fish: Fish2[] = []
   /** single letters drawn on top, in canvas px (set by the scene every frame) */
   marks: { x: number; y: number; ch: string }[] = []
+  /** water surface height (px) at a depth 0..1 (set by the tank); bubbles pop there */
+  surfaceAt: ((z: number) => number) | null = null
   private ctx: CanvasRenderingContext2D
   private hidden = document.createElement('canvas')
   private hctx = this.hidden.getContext('2d', { willReadFrequently: true })!
@@ -443,7 +449,10 @@ export class Fish2Layer {
   }
 
   update(dt: number) {
-    for (const f of this.fish) f.update(dt, this.W, this.H)
+    for (const f of this.fish) {
+      f.surfaceAt = this.surfaceAt
+      f.update(dt, this.W, this.H)
+    }
   }
 
   draw() {
@@ -586,6 +595,7 @@ export function startFish2(canvas: HTMLCanvasElement) {
       canvas.removeEventListener('pointerdown', onDown)
     },
     newFish: spawn,
+    layer,
     turnNow: () => layer.fish[0]?.turnAround(layer.W, layer.H),
   }
 }

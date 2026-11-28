@@ -58,6 +58,16 @@ export const TANKVIEW = {
 }
 applyFinal(TANKVIEW, 'tankview')
 
+/** Height (px) of the water surface at depth z (0 = front glass, 1 = back wall),
+ *  for a tank view of height H. Bubbles pop there. */
+export function tankSurfaceY(H: number, z: number) {
+  const S = TANKVIEW
+  const a = 1 / Math.max(0.2, Math.min(0.99, S.backScale)) - 1
+  const vy = S.horizon * H
+  const s = 1 / (1 + a * Math.max(0, Math.min(1, z)))
+  return vy + (S.topY * H - vy) * s
+}
+
 // ---- small helpers ----
 const hash = (a: number, b: number, k = 0) => {
   const s = Math.sin(a * 127.1 + b * 311.7 + k * 74.7) * 43758.5453
