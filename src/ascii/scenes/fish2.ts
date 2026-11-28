@@ -61,7 +61,9 @@ export const FISH2 = {
   speed: 0.07, // screen heights per second
   swimSpeed: 1, // how fast the swim cycle (tail) plays
   turnRate: 30, // how fast it can change its heading (degrees per second)
-  tilt: 10, // nose up / down when climbing / diving (degrees)
+  climb: 25, // steepest climb / dive while wandering (degrees, nose up / down)
+  climbChase: 60, // steepest climb / dive while chasing food or the pointer
+  pitchRate: 70, // how fast the nose can turn up / down (degrees per second)
   wander: 0.35, // how far up / down the next point can be (part of the screen height)
   tankDepth: 0.6, // how deep the aquarium is (part of the screen height)
   depth: 0.45, // far away = this much smaller (and darker)
@@ -107,7 +109,9 @@ export class Fish2 {
   private tz = 0
   private restLeft = 0
   private speedNow = 0
-  private tiltNow = 0
+  /** nose up (+) / down (−) in radians: the fish swims along its nose (diagonal paths) */
+  pitch = 0
+  private pitchRate = 0
   private Hlast = 1
   /** swim cycle position, 0..1 */
   private phase = Math.random()
@@ -162,7 +166,8 @@ export class Fish2 {
 
   /** the mouth, in canvas px */
   mouth(H: number) {
-    return { x: this.x + this.face * FISH2.size * H * 0.5 * this.scale(), y: this.y }
+    const half = FISH2.size * H * 0.5 * this.scale()
+    return { x: this.x + this.face * Math.cos(this.pitch) * half, y: this.y - Math.sin(this.pitch) * half }
   }
 
   /** a little puff of bubbles at the mouth (after eating) */
@@ -224,28 +229,39 @@ export class Fish2 {
     this.yawRate += (rateWant - this.yawRate) * Math.min(1, dt * 1.5)
     this.yaw = wrapAngle(this.yaw + this.yawRate * dt)
 
-    this.x += Math.cos(this.yaw) * this.speedNow * dt
-    this.zPos -= Math.sin(this.yaw) * this.speedNow * dt
-    const vyWant = Math.max(-1, Math.min(1, dy / (len * 0.8))) * this.speedNow * 0.4
-    this.vy += (vyWant - this.vy) * Math.min(1, dt * 1.5)
+    // nose up / down towards the point: the steeper the point, the steeper the path
+    // (up to `climb`, or `climbChase` while chasing); it turns smoothly like the heading
+    const yTop = len * 0.3, yBot = H - len * 0.3
+    const maxPitch = (chasing ? S.climbChase : S.climb) * DEG
+    let pitchGoal = Math.atan2(-dy, Math.max(Math.hypot(dx, dz), len * 0.4))
+    pitchGoal = Math.max(-maxPitch, Math.min(maxPitch, pitchGoal))
+    if ((this.y <= yTop + 1 && pitchGoal > 0) || (this.y >= yBot - 1 && pitchGoal < 0)) pitchGoal = 0
+    const pMax = S.pitchRate * DEG * (chasing ? 1.5 : 1)
+    const pWant = Math.max(-pMax, Math.min(pMax, (pitchGoal - this.pitch) * 2))
+    this.pitchRate += (pWant - this.pitchRate) * Math.min(1, dt * 3)
+    this.pitch += this.pitchRate * dt
+
+    // swim along the nose: part of the speed goes up / down
+    const flat = Math.cos(this.pitch) * this.speedNow
+    this.x += Math.cos(this.yaw) * flat * dt
+    this.zPos -= Math.sin(this.yaw) * flat * dt
+    this.vy = -Math.sin(this.pitch) * this.speedNow
     this.y += this.vy * dt
     const m = len * 0.5
     this.x = Math.max(m, Math.min(W - m, this.x))
-    this.y = Math.max(len * 0.3, Math.min(H - len * 0.3, this.y))
+    this.y = Math.max(yTop, Math.min(yBot, this.y))
     this.zPos = Math.max(0, Math.min(S.tankDepth * H, this.zPos))
 
     // swim cycle: faster when it swims fast or turns
     const sp = this.speedNow / Math.max(1, S.speed * H)
     this.phase = (this.phase + (dt / this.meta.cycle) * S.swimSpeed * (1 + 0.5 * (1 - this.sizeMul)) * (0.4 + 0.6 * this.speedMul) * (0.5 + 0.6 * Math.min(1.5, sp) + Math.min(0.5, Math.abs(this.yawRate)))) % 1
 
-    const tiltGoal = Math.max(-1, Math.min(1, -this.vy / Math.max(1, this.speedNow + 5))) * S.tilt * DEG
-    this.tiltNow += (tiltGoal - this.tiltNow) * Math.min(1, dt * 3)
 
     if (S.bubbles && (this.bubbleIn -= dt) <= 0) {
       this.bubbleIn = randIn(S.bubbleEvery)
       const n = 1 + Math.floor(Math.random() * 3)
       for (let i = 0; i < n; i++)
-        this.bubbles.push({ x: this.x + this.face * len * 0.5 * this.scale(), y: this.y - len * 0.05, r: rand(0, 1), age: -i * 0.3, wob: rand(0, 6) })
+        this.bubbles.push({ x: this.mouth(H).x, y: this.mouth(H).y - len * 0.05, r: rand(0, 1), age: -i * 0.3, wob: rand(0, 6) })
     }
     for (const b of this.bubbles) {
       b.age += dt
@@ -284,7 +300,9 @@ export class Fish2 {
     const fog = (1 - 0.6 * S.depth * this.zn) * (this.sad ? 0.7 : 1)
     h.save()
     h.translate(this.x, this.y)
-    h.rotate(this.tiltNow * this.face)
+    // nose up = turn the picture against the clock when it faces right (canvas y points down);
+    // face = cos(heading): full tilt from the side, none when it faces us / swims away
+    h.rotate(-this.pitch * this.face)
     if (mirror) h.scale(-1, 1)
     const put = (row: number, a: number) => {
       if (a <= 0.002) return
@@ -523,14 +541,39 @@ export function startFish2(canvas: HTMLCanvasElement) {
       spawn()
       wait = 1.2
     }
+    feedStep(dt)
     layer.update(dt)
     layer.draw()
   }
+  // click on the fish = catch it; click on an empty spot = food there ('o'): the fish
+  // swims to it (try diagonal paths up / down), the food is gone when the mouth reaches it
+  let food: { x: number; y: number; t: number } | null = null
   const onDown = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect()
     const k = r.width / (layer.W || 1) || 1
-    const f = layer.hitTest((e.clientX - r.left) / k, (e.clientY - r.top) / k)
+    const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k
+    const f = layer.hitTest(x, y)
     if (f) layer.fish = layer.fish.filter((o) => o !== f)
+    else food = { x, y, t: 0 }
+  }
+  const feedStep = (dt: number) => {
+    const f = layer.fish[0]
+    if (!food || !f) {
+      if (f) f.goal = null
+      layer.marks = []
+      return
+    }
+    food.t += dt
+    f.goal = { x: food.x, y: food.y }
+    f.boost = 1.8
+    layer.marks = [{ x: food.x, y: food.y, ch: 'o' }]
+    const mo = f.mouth(layer.H)
+    if (Math.hypot(mo.x - food.x, mo.y - food.y) < FISH2.size * layer.H * 0.15 || food.t > 12) {
+      if (food.t <= 12) f.puff(layer.H)
+      food = null
+      f.goal = null
+      layer.marks = []
+    }
   }
   const ro = new ResizeObserver(() => layer.resize())
   ro.observe(canvas)
