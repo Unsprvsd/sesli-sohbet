@@ -8,6 +8,7 @@ import { PLASMA, startPlasma } from '../ascii/scenes/plasma'
 import { GLOW, startGlow } from '../ascii/scenes/glow'
 import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
+import { FISH, startFish } from '../ascii/scenes/fish'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -30,6 +31,39 @@ const pair = (key: string, label: string, min: number, max: number, step: number
 const color = (key: string, label: string, hint?: string): Knob => ({ key, label, kind: 'color', hint })
 
 export const SCENES: Scene[] = [
+  {
+    id: 'fish',
+    name: 'fish',
+    where: 'studio only for now (first step towards an aquarium)',
+    note: 'One fish, side view. Swims point to point, sometimes rests, turns around smoothly (gets narrow, flips). Bubbles now and then. Click it to catch it (a new one comes).',
+    settings: FISH,
+    knobs: [
+      n('size', 'size (length)', 0.03, 0.4, 0.005, 'part of the screen height'),
+      n('bodyHeight', 'body height', 0.2, 0.9, 0.01, 'slim ↔ round'),
+      n('speed', 'swim speed', 0.01, 0.5, 0.005, 'screen heights per second'),
+      n('tailHz', 'tail beats / s', 0.3, 8, 0.1),
+      n('tailSwing', 'tail swing', 0, 1, 0.01),
+      n('wave', 'body wave', 0, 0.15, 0.005),
+      n('turnTime', 'turn time (s)', 0.1, 3, 0.05),
+      n('tilt', 'tilt (deg)', 0, 45, 1, 'nose up / down when climbing / diving'),
+      pair('rest', 'rest time (s)', 0, 15, 0.5),
+      n('restChance', 'rest chance', 0, 1, 0.05),
+      { key: 'bubbles', label: 'bubbles', kind: 'bool' },
+      pair('bubbleEvery', 'bubbles every (s)', 0.5, 20, 0.5),
+      n('bodyInk', 'body ink', 0.1, 1, 0.01),
+      n('finInk', 'fin ink', 0.1, 1, 0.01),
+      { key: 'stripes', label: 'stripes', kind: 'bool' },
+      color('color', 'colour'),
+      n('fontSize', 'letter size', 4, 20, 1, 'smaller = finer fish'),
+      { key: 'letters', label: 'letter set', kind: 'choice', options: { symbols: LETTER_SETS.symbols, mixed: LETTER_SETS.mixed, all: LETTER_SETS.all } },
+      n('contrast', 'edge contrast', 1, 4, 0.1),
+      n('minInk', 'min ink', 0, 0.4, 0.01),
+    ],
+    mount(canvas) {
+      const run = startFish(canvas)
+      return { stop: run.stop, actions: { 'new fish': run.newFish } }
+    },
+  },
   {
     id: 'butterfly',
     name: 'butterfly',
