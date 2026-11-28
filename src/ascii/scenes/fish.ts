@@ -70,7 +70,7 @@ export const FISH = {
   turnSlices: 48, // more = smoother bend
   turnDepth: 0.3, // the part nearer to us gets bigger
   turnShade: 0, // parts seen edge-on get darker
-  turnThick: 0.22, // body thickness seen edge-on (part of the fish length)
+  turnThick: 0.1, // body thickness seen edge-on (part of the fish length)
   // ---- bubbles ----
   bubbles: true,
   bubbleEvery: [3, 8] as P2, // seconds between bubbles
@@ -144,7 +144,12 @@ export class Fish {
   /** angle of the body slice at u (0 = tail end of the clip, 1 = head end):
    *  while turning, the head is ahead of the tail */
   yawAt(u: number) {
-    return this.yaw + FISH.bend * this.yawRate * (u - 0.5)
+    // the bend fades out near edge-on (pointing right at us / away): otherwise one half
+    // of the body has already flipped while the other has not, and we see the body and
+    // its mirror image next to each other. Near edge-on the whole fish flips at once.
+    const side = Math.abs(Math.cos(this.yaw))
+    const fade = Math.min(1, side / 0.5) ** 2
+    return this.yaw + FISH.bend * this.yawRate * (u - 0.5) * fade
   }
 
   /** where the head looks on screen: 1 = right, -1 = left, near 0 = towards / away from us */
