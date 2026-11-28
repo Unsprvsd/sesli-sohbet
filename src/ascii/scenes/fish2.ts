@@ -59,7 +59,7 @@ export const FISH2 = {
   blockFrom: 0.3,
   // ---- shine: bright parts glow white + sparkles (whimsy look, like the ASCII jellyfish reel) ----
   shineOn: 'clown-video', // which fish: 'off', 'all' or one kind (clownfish first)
-  shineFrom: 0.62, // brightness where letters start to shine white (0..1)
+  shineFrom: 0.9, // brightness where letters start to shine white (0..1)
   shineColor: '#ffffff',
   shineContrast: 1.35, // extra contrast for these fish (whites brighter, darks darker)
   glow: 0.9, // glow around the bright letters (in letter widths, 0 = none)
@@ -71,15 +71,8 @@ export const FISH2 = {
   tintDark: '#3a3a3a', // dark parts (black stripe edges)
   tintMid: '#ff7300', // middle parts (the orange body), full bright orange
   tintLight: '#ffffff', // bright parts (white stripes) stay white
-  tintSplit: [0.1, 0.58] as P2, // brightness where dark -> body and body -> white
-  tintLift: 1, // < 1 brightens the middle greys (fuller body, but moves the split)
-  // coloured fish are drawn with BIG, readable letters, one colour per letter (like the
-  // clownfish ASCII art reference): letter size + letters per part (thin -> solid)
-  tintFont: 7,
-  bodyLetters: '.:cCoO0@', // orange body
-  whiteLetters: ':+NMB8@', // white stripes
-  edgeLetters: '.:', // dark edges ('' = leave empty)
-  tintCover: 0.35, // a letter needs at least this much fish under it
+  tintSplit: [0.2, 0.9] as P2, // brightness where dark -> body and body -> white
+  tintLift: 0.6, // < 1 brightens the middle greys (fuller body, but moves the split)
   // ---- swimming ----
   speed: 0.07, // screen heights per second
   swimSpeed: 1, // how fast the swim cycle (tail) plays
@@ -416,9 +409,6 @@ export class Fish2Layer {
   private lutKey = ''
   private lutShine = new Uint8ClampedArray(256)
   private lift = new Uint8ClampedArray(256)
-  private bigKey = ''
-  private bigW = 6
-  private bigH = 10
   private liftKey = -1
   private lutShineKey = ''
   /** sparkles around the bright parts (canvas px) */
@@ -498,88 +488,42 @@ export class Fish2Layer {
     return this.lift
   }
 
-  /** Coloured fish: a coarser grid of BIG letters (tintFont), each letter readable on
-   *  its own and drawn in the flat colour of its part (dark edges / orange body / white
-   *  stripes). The letter comes from the part's letter set: thin where the part is dim
-   *  or only partly covered, solid where it is bright and full. White letters glow,
-   *  twinkle and start sparkles (when the shine look is on for this fish). */
-  private drawBig(data: Uint8ClampedArray, c0: number, r0: number, bw: number, bh: number, sx: number, sy: number,
-    time: number, dt: number, nFish: number, shine: boolean) {
+  /** Colour by part: each letter is drawn in the flat colour of its part
+   *  (dark edges, orange body, white stripes) — no shading, full colours. */
+  private drawTint(data: Uint8ClampedArray, lines: string[], c0: number, r0: number, bw: number, bh: number, sx: number, sy: number) {
     const S = FISH2
     const { ctx, cellW, lineH } = this
-    ctx.font = `${S.tintFont}px ${this.font}`
-    const key = `${S.tintFont}|${S.lineHeight}|${this.font}`
-    if (key !== this.bigKey) {
-      this.bigKey = key
-      this.bigW = ctx.measureText('M').width || S.tintFont * 0.6
-      this.bigH = Math.max(2, Math.round(S.tintFont * S.lineHeight))
-    }
-    const BW = this.bigW, BH = this.bigH
-    const x0 = c0 * cellW, y0 = r0 * lineH
-    const dw = bw * sx, dh = bh * sy
-    const kx = sx / cellW, ky = sy / lineH // data px per canvas px
-    const C0 = Math.floor(x0 / BW), C1 = Math.ceil((x0 + bw * cellW) / BW)
-    const R0 = Math.floor(y0 / BH), R1 = Math.ceil((y0 + bh * lineH) / BH)
+    const rowW = bw * sx
     const [a, b] = S.tintSplit
-    const sets = [S.edgeLetters, S.bodyLetters, S.whiteLetters]
-    const bounds: P2[] = [[0, a], [a, b], [b, 1]]
-    const parts: { x: number; y: number; ch: string }[][] = [[], [], []]
-    for (let R = R0; R < R1; R++) {
-      const iy0 = Math.max(0, Math.floor((R * BH - y0) * ky)), iy1 = Math.min(dh, Math.ceil(((R + 1) * BH - y0) * ky))
-      if (iy1 <= iy0) continue
-      for (let C = C0; C < C1; C++) {
-        const ix0 = Math.max(0, Math.floor((C * BW - x0) * kx)), ix1 = Math.min(dw, Math.ceil(((C + 1) * BW - x0) * kx))
-        if (ix1 <= ix0) continue
-        let sum = 0, n = 0, cnt = 0
-        for (let iy = iy0; iy < iy1; iy++) {
-          let o = (iy * dw + ix0) * 4
-          for (let ix = ix0; ix < ix1; ix++, o += 4) {
-            n++
-            const v = data[o]
-            if (v > 8) {
-              sum += v
-              cnt++
-            }
+    const parts: string[][] = [[], [], []]
+    for (let y = 0; y < bh; y++) {
+      const line = lines[y] ?? ''
+      const row: string[][] = [[], [], []]
+      for (let x = 0; x < bw; x++) {
+        const ch = line[x] ?? ' '
+        let q = -1
+        if (ch !== ' ') {
+          let sum = 0
+          for (let j = 0; j < sy; j++) {
+            const o = ((y * sy + j) * rowW + x * sx) * 4
+            for (let i = 0; i < sx; i++) sum += data[o + i * 4]
           }
+          const v = sum / (sx * sy) / 255
+          q = v < a ? 0 : v < b ? 1 : 2
         }
-        const cover = cnt / Math.max(1, n)
-        if (cover < S.tintCover) continue
-        const v = sum / cnt / 255 // mean of the fish part only
-        const q = v < a ? 0 : v < b ? 1 : 2
-        const set = sets[q]
-        if (!set) continue
-        const [lo, hi] = bounds[q]
-        const f = Math.min(0.999, Math.max(0, 0.5 * ((v - lo) / Math.max(0.01, hi - lo)) + 0.5 * cover))
-        const ch = set[Math.floor(f * set.length)]
-        if (ch && ch !== ' ') parts[q].push({ x: C * BW, y: R * BH, ch })
+        for (let k = 0; k < 3; k++) row[k].push(k === q ? ch : ' ')
       }
+      for (let k = 0; k < 3; k++) parts[k].push(row[k].join(''))
     }
-    ctx.save()
+    const colors = [S.tintDark, S.tintMid, S.tintLight]
     ctx.globalAlpha = 1
-    ctx.fillStyle = S.tintDark
-    for (const l of parts[0]) ctx.fillText(l.ch, l.x, l.y)
-    ctx.fillStyle = S.tintMid
-    for (const l of parts[1]) ctx.fillText(l.ch, l.x, l.y)
-    ctx.fillStyle = S.tintLight
-    if (shine) {
-      ctx.shadowColor = S.shineColor
-      ctx.shadowBlur = S.glow * BW
+    for (let k = 0; k < 3; k++) {
+      ctx.fillStyle = colors[k]
+      parts[k].forEach((line, y) => {
+        if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
+      })
     }
-    for (const l of parts[2]) {
-      ctx.globalAlpha = shine ? 1 - S.shimmer * (0.5 + 0.5 * Math.sin(time * 5 + l.x * 0.13 + l.y * 0.29)) * 0.6 : 1
-      ctx.fillText(l.ch, l.x, l.y)
-    }
-    ctx.restore()
-    ctx.font = `${S.fontSize}px ${this.font}`
     ctx.fillStyle = S.color
-    // sparkles next to the white letters
-    if (!shine || !parts[2].length) return
-    let want = S.sparks * dt * nFish
-    while (want >= 1 || Math.random() < want) {
-      want -= 1
-      const l = parts[2][Math.floor(Math.random() * parts[2].length)]
-      this.sparks.push({ x: l.x + rand(-2, 2) * BW, y: l.y + rand(-1.5, 1.5) * BH, age: 0, life: rand(0.5, 1.1) })
-    }
   }
 
   /** Shine look: letters brighter than shineFrom are drawn again in white with a glow,
@@ -738,12 +682,10 @@ export class Fish2Layer {
           })
         ctx.globalCompositeOperation = 'source-over'
         ctx.globalAlpha = 1
-        if (tint) this.drawBig(data, c0, r0, bw, bh, sx, sy, time, dt, g.fish.length, shine)
-        else {
-          const lines = m.convert(data, bw, bh)
-          write(lines)
-          if (shine) this.drawShine(data, lines, c0, r0, bw, bh, sx, sy, time, dt, g.fish.length)
-        }
+        const lines = m.convert(data, bw, bh)
+        if (tint) this.drawTint(data, lines, c0, r0, bw, bh, sx, sy)
+        else write(lines)
+        if (shine) this.drawShine(data, lines, c0, r0, bw, bh, sx, sy, time, dt, g.fish.length)
         if (S.blocks && S.blockMix > 0) {
           ctx.globalCompositeOperation = 'screen'
           ctx.globalAlpha = Math.min(1, S.blockMix)
