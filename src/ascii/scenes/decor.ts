@@ -27,20 +27,25 @@ export const DECOR = {
   stoneGrain: 0.3, // rough surface
   stoneCaustic: 0.4, // moving light pattern on the top
   // ---- plants (green + red) ----
-  plantColor: '#4f8c3d',
-  plantTip: '#a6da62', // young leaves at the top
-  redColor: '#b0574b',
-  redTip: '#e38b72',
-  plantBright: 0.85,
-  stems: 5, // stems per plant
+  plantColor: '#5fb047',
+  plantTip: '#b9f27a', // bright leaf edges + young leaves at the top
+  redColor: '#d0644f',
+  redTip: '#ffa07e',
+  shineColor: '#efffc4', // light sparkling on the leaves
+  plantBright: 1.1,
+  plantGlow: 6, // soft glow around the plant letters (px, 0 = off)
+  stems: 4, // stems per plant
   plantSpread: 1, // how wide one plant is
-  leafEvery: 2, // a leaf pair every N rows
-  leafLength: 3, // letters per leaf (green)
-  redLeaf: 2, // letters per leaf (red)
-  leafRise: 0.3, // leaves bend up toward the tip
-  leafLetters: '-~', // leaf body
-  leafTips: 'oe', // leaf tip
-  branches: 0.6, // chance of a side branch per stem
+  leafEvery: 3, // a leaf every N rows
+  leafSize: 0.11, // leaf length, part of the plant height (green)
+  redLeaf: 0.075, // leaf length (red)
+  leafWidth: 0.32, // leaf width compared to its length
+  leafUp: 0.45, // leaf angle up (0 = flat out, 1 = steep); more at the top
+  flutter: 0.6, // leaves move a little in the water
+  shimmer: 0.7, // moving light sparkling on the leaves
+  leafLetters: '~=-:', // inside the leaf
+  leafTips: 'oe', // leaf edge
+  branches: 0.5, // chance of a side branch per stem
   sway: 0.6, // how much the plants move with the water
   swaySpeed: 0.5,
   // ---- moss (floor carpet) ----
@@ -87,10 +92,15 @@ export const DECOR_ITEMS: DecorItem[] = [
 ]
 
 // colour layers (the tank view adds its own offset)
-export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7
+export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_SHINE = 8
 export const decorColors = () => {
   const S = DECOR
-  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip]
+  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.shineColor]
+}
+/** glow (px) per decor layer: plants glow softly */
+export const decorGlow = () => {
+  const g = DECOR.plantGlow
+  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5, g * 1.2]
 }
 
 /** What the tank view gives us to draw into. */
@@ -204,15 +214,55 @@ function plant(g: DecorGrid, it: DecorItem, time: number, red: boolean) {
   const df = 1 - S.backDim * it.t
   const body = red ? D_RED : D_PLANT
   const tipL = red ? D_RED_TIP : D_TIP
-  const leafLen = (red ? S.redLeaf : S.leafLength) * Math.min(1.2, p.s * 1.15)
+  const leafLen = (red ? S.redLeaf : S.leafSize) * H0
   const leafSet = S.leafLetters || '-'
   const tipSet = S.leafTips || 'o'
   const every = Math.max(1, Math.round(S.leafEvery))
   const phase0 = time * S.swaySpeed + it.u * 5
+  const tw0 = g.R - g.L
   // sideways water push: grows with the height above the floor, same for the whole plant
   const swayX = (y: number) => {
     const hh = clamp01((p.y - y) / H0)
     return S.sway * g.lineH * 3 * Math.pow(hh, 1.5) * Math.sin(phase0 - hh * 1.5)
+  }
+
+  /** one leaf: a pointed oval from (x0, y0) going out to `side`, tilted up by `ang` */
+  const leaf = (x0: number, y0: number, side: number, ang: number, len: number, b0: number, top: boolean, sd: number) => {
+    const dx = side * Math.cos(ang), dy = -Math.sin(ang) // along the leaf
+    const px = -dy, py = dx // across the leaf
+    const wid = len * S.leafWidth * 0.5
+    const x1 = x0 + dx * len, y1 = y0 + dy * len
+    const c0 = Math.max(0, Math.floor((Math.min(x0, x1) - wid) / g.cellW)), c1 = Math.min(g.cols, Math.ceil((Math.max(x0, x1) + wid) / g.cellW))
+    const r0 = Math.max(0, Math.floor((Math.min(y0, y1) - wid) / g.lineH)), r1 = Math.min(g.rows, Math.ceil((Math.max(y0, y1) + wid) / g.lineH))
+    const ribCode = Math.abs(dy) < 0.35 ? 45 /* - */ : dx * dy < 0 ? 47 /* / */ : 92 /* \ */
+    for (let r = r0; r < r1; r++)
+      for (let c = c0; c < c1; c++) {
+        const i = r * g.cols + c
+        if (!g.inside(i)) continue
+        const rx = (c + 0.5) * g.cellW - x0, ry = (r + 0.5) * g.lineH - y0
+        const a = (rx * dx + ry * dy) / len
+        if (a < 0.05 || a > 1) continue
+        const across = rx * px + ry * py
+        const half = wid * Math.pow(Math.sin(Math.PI * a), 0.65)
+        const rib = Math.abs(across) < g.lineH * 0.5 && a < 0.92
+        if (Math.abs(across) > half && !rib) continue
+        const rel = half > 0 ? Math.abs(across) / half : 0
+        const upper = across * py < 0 // the side that faces up gets more light
+        // light sparkling over the leaf
+        const cs = g.caustic(((c + 0.5) * g.cellW - g.L) / tw0, it.t + 0.3, time) * S.shimmer
+        if (cs > 0.45 && rel < 0.9) {
+          g.put(i, D_SHINE, Math.min(1, b0 * (0.6 + cs)), tipSet.charCodeAt(Math.floor(hash(c, r, sd) * tipSet.length)))
+          continue
+        }
+        if (rel > 0.62) {
+          // bright edge of the leaf
+          g.put(i, upper || top ? tipL : body, b0 * (upper ? 1 : 0.75), tipSet.charCodeAt(Math.floor(hash(c, r, sd + 1) * tipSet.length)))
+        } else if (rel < 0.3 && rib) {
+          g.put(i, top ? tipL : body, b0 * 0.9, ribCode) // centre line
+        } else {
+          g.put(i, body, b0 * (upper ? 0.7 : 0.5), leafSet.charCodeAt(Math.floor(hash(c, r, sd + 2) * leafSet.length)))
+        }
+      }
   }
 
   const stem = (x0: number, y0: number, h: number, lean: number, curve: number, sd: number) => {
@@ -231,26 +281,19 @@ function plant(g: DecorGrid, it: DecorItem, time: number, red: boolean) {
       prevX = x
       const sCode = Math.abs(dx) < g.cellW * 0.45 ? 124 /* | */ : dx > 0 ? 47 /* / */ : 92 /* \ */
       const atTop = s > 0.78
-      const b = S.plantBright * df * (0.45 + 0.55 * s) * (0.85 + 0.15 * hash(k, sd, 2))
+      const b = S.plantBright * df * (0.55 + 0.45 * s) * (0.88 + 0.12 * hash(k, sd, 2))
       if (col >= 0 && col < g.cols) {
         const i = row * g.cols + col
-        if (g.inside(i)) g.put(i, atTop ? tipL : body, b, sCode)
+        if (g.inside(i)) g.put(i, atTop ? tipL : body, b * 0.85, sCode)
       }
       // leaves at the nodes (alternate sides, sometimes a pair)
-      if (k < 2 || k % every) continue
+      if (k < 2 || (k + Math.floor(hash(sd, 5) * every)) % every) continue
       side = -side
-      const both = hash(k, sd, 3) < 0.35
+      const both = hash(k, sd, 3) < 0.3
       for (const sg of both ? [-1, 1] : [side]) {
-        const n = Math.max(1, Math.round(leafLen * (0.6 + 0.5 * hash(k, sd, 4 + sg)) * (1 - 0.45 * s)))
-        for (let j = 1; j <= n; j++) {
-          const cc = col + sg * j
-          const rr = row - Math.floor(j * S.leafRise)
-          if (cc < 0 || cc >= g.cols || rr < 0) continue
-          const i = rr * g.cols + cc
-          if (!g.inside(i)) continue
-          const code = j === n ? tipSet.charCodeAt(Math.floor(hash(j, k, sd) * tipSet.length)) : leafSet.charCodeAt((j + k) % leafSet.length)
-          g.put(i, atTop || s > 0.6 ? tipL : body, b * (j === n ? 1 : 0.85), code)
-        }
+        const len = leafLen * (0.7 + 0.45 * hash(k, sd, 4 + sg)) * (1 - 0.35 * s)
+        const ang = 0.25 + S.leafUp * (0.6 + 0.9 * s) + Math.sin(time * 1.6 + k * 0.9 + sd) * 0.12 * S.flutter
+        leaf(x, y, sg, Math.min(1.45, ang), len, b, atTop, sd * 31 + k * 2 + (sg > 0 ? 1 : 0))
       }
     }
   }

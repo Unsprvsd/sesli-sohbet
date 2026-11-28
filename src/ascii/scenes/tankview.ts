@@ -12,7 +12,7 @@
 // a smaller copy of it around the eye point (horizon).
 
 import { applyFinal } from '../tune'
-import { DECOR_ITEMS, decorColors, paintDecor, type DecorGrid, type DecorItem } from './decor'
+import { DECOR_ITEMS, decorColors, decorGlow, paintDecor, type DecorGrid, type DecorItem } from './decor'
 
 export const TANKVIEW = {
   fontSize: 5, // letter size (small = quiet background, the fish stand out)
@@ -435,6 +435,7 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     // draw: one text line per (row, colour, brightness); pebbles first, the rest over them
     ctx.clearRect(0, 0, W, H)
     const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
+    const glow = [0, 0, 0, 0, ...decorGlow()]
     const drawGrid = (bk0: Int16Array, chars: Uint16Array, gc: number, gr: number, lh: number, size: number) => {
       ctx.font = `${size}px ${font}`
       const seen = new Set<number>()
@@ -451,7 +452,10 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
               last = c
             } else line[c] = 32
           }
-          ctx.fillStyle = colors[Math.floor(bk / (LEVELS + 1))]
+          const layer = Math.floor(bk / (LEVELS + 1))
+          ctx.fillStyle = colors[layer]
+          ctx.shadowBlur = glow[layer] || 0
+          if (ctx.shadowBlur) ctx.shadowColor = colors[layer]
           ctx.globalAlpha = (bk % (LEVELS + 1)) / LEVELS
           ctx.fillText(String.fromCharCode(...line.slice(0, last + 1)), 0, r * lh)
         }
@@ -459,6 +463,7 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     }
     drawGrid(fBucket, fOut, fCols, fRows, fLineH, S.pebbleFont)
     drawGrid(bucket, out, cols, rows, lineH, S.fontSize)
+    ctx.shadowBlur = 0
 
     // thin glass edges
     ctx.globalAlpha = S.glassAlpha
