@@ -37,6 +37,7 @@ def parse():
     p.add_argument('--start', type=float, default=0, help='seconds to skip at the start')
     p.add_argument('--end', type=float, default=0, help='stop at this second (0 = end)')
     p.add_argument('--box', type=float, default=1.35, help='box size around the fish (x its length)')
+    p.add_argument('--aspect', type=float, default=0.62, help='box height / width (tall fish like angelfish: ~1.0)')
     p.add_argument('--frame-width', type=int, default=256, help='width of one sprite frame')
     p.add_argument('--loop', type=str, default='48,96', help='loop length range in frames')
     p.add_argument('--fps', type=float, default=0, help='output fps (0 = video fps)')
@@ -128,7 +129,7 @@ def main():
     cy = smooth([f[1] for f in found])
     length = float(np.median([f[2] for f in found]))
     bw = int(round(length * a.box))
-    bh = int(round(bw * 0.62))
+    bh = int(round(bw * a.aspect))
     H, W = frames[0].shape
 
     crops = []  # fish only (grey x mask), used to find the loop

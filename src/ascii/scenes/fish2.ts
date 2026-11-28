@@ -20,6 +20,8 @@ import rainbowUrl from '../fish/rainbow3d.webp'
 import rainbowMeta from '../fish/rainbow3d.json'
 import rainbowVideoUrl from '../fish/rainbow3dv.webp'
 import rainbowVideoMeta from '../fish/rainbow3dv.json'
+import angelVideoUrl from '../fish/angel3dv.webp'
+import angelVideoMeta from '../fish/angel3dv.json'
 
 type P2 = [number, number]
 
@@ -28,6 +30,8 @@ type SheetMeta = { angles: number; from: number; to: number; frames: number; w: 
 const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
   rainbow: { url: rainbowUrl, meta: rainbowMeta }, // stylized (toon) skin
   'rainbow-video': { url: rainbowVideoUrl, meta: rainbowVideoMeta }, // the video as the skin (mockup)
+  // angelfish (Pexels 3824572), video skin; made with --fins core (long fins = veils)
+  'angel-video': { url: angelVideoUrl, meta: angelVideoMeta },
 }
 
 export const BLOCKS = ' ░▒▓█'

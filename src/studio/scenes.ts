@@ -39,7 +39,7 @@ export const SCENES: Scene[] = [
     note: 'STYLIZED 3D fish designed from the rainbowfish video (tools/fish3d.py): rendered in advance from 25 angles x 12 swim frames; the app only picks / blends pictures, the other half is mirrored. Slow steering turns through the depth. "turn now" = next point behind it.',
     settings: FISH2,
     knobs: [
-      { key: 'kind', label: 'fish skin', kind: 'choice', options: { stylized: 'rainbow', 'video (mockup)': 'rainbow-video' } },
+      { key: 'kind', label: 'fish', kind: 'choice', options: { 'rainbowfish (video skin)': 'rainbow-video', 'rainbowfish (stylized)': 'rainbow', 'angelfish (video skin)': 'angel-video' } },
       n('size', 'size (length)', 0.04, 0.6, 0.005, 'part of the screen height'),
       n('fontSize', 'letter size', 3, 16, 1, 'smaller = more detail'),
       n('brightness', 'brightness', 0.3, 3, 0.05),
@@ -77,7 +77,7 @@ export const SCENES: Scene[] = [
     note: 'Made from a REAL fish video (rainbowfish, Pexels), turned into letters live. Stays in the aquarium; when the next point is behind it, it TURNS in 3D (2.5D slices: head first, body follows). Button "turn now" to test. Click the fish to catch it.',
     settings: FISH,
     knobs: [
-      { key: 'kind', label: 'fish', kind: 'choice', options: { rainbowfish: 'rainbow' } },
+      { key: 'kind', label: 'fish', kind: 'choice', options: { rainbowfish: 'rainbow', angelfish: 'angel' } },
       n('size', 'size (length)', 0.04, 0.6, 0.005, 'part of the screen height'),
       n('fontSize', 'letter size', 3, 16, 1, 'smaller = more detail, bigger = more ASCII'),
       { key: 'style', label: 'letter style', kind: 'choice', options: { 'by shape': 'shape', 'classic ramp': 'ramp' } },

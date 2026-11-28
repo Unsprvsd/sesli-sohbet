@@ -49,10 +49,15 @@ def parse():
     p.add_argument('--rim', type=float, default=None, help='bright outline strength (toon 0.9, video 0.35)')
     p.add_argument('--skin', choices=['toon', 'video'], default='toon',
                    help='toon = stylized tones; video = the real video picture as the skin (mockup)')
+    p.add_argument('--fins', choices=['tail', 'core'], default='tail',
+                   help='tail = body is everything but the tail fin (rainbowfish); core = body is only the '
+                        'thick core, ALL thin parts (long fins, threads) become veils (angelfish)')
+    p.add_argument('--core', type=float, default=0.14, help='core mode: parts thinner than this (x length) are fins')
     p.add_argument('--shine', type=float, default=0.35, help='wet shine along the back (video skin)')
     p.add_argument('--glow', type=float, default=0.35, help='edge glow (video skin)')
     p.add_argument('--veil', type=float, default=0.75, help='tail fin opacity (0..1)')
     p.add_argument('--flutter', type=float, default=0.025, help='extra fin flutter (part of the length)')
+    p.add_argument('--quality', type=int, default=85, help='WebP quality of the sheet')
     p.add_argument('--preview', type=str, default='')
     p.add_argument('--no-sheet', action='store_true')
     return p.parse_args()
@@ -69,7 +74,7 @@ def fill_edge(tex, mask, px=4):
     return np.where(inner > 0, tex, spread).astype(np.float32)
 
 
-def measure(kind):
+def measure(kind, a=None):
     img = cv2.imread(os.path.join(OUT_DIR, kind + '.webp'), cv2.IMREAD_UNCHANGED)
     meta = json.load(open(os.path.join(OUT_DIR, kind + '.json')))
     w, h, n, cols = meta['w'], meta['h'], meta['frames'], meta['cols']
@@ -90,6 +95,23 @@ def measure(kind):
     grey = grey / np.maximum(alpha * n, 1e-3) / 255 * (alpha > 0.05)
     mask = alpha > 0.5
     solid = alpha > 0.85  # the real fish edge (the soft see-through edge is a bit bigger)
+    core = None
+    if a is not None and a.fins == 'core':
+        # the thick core: "opening" removes everything thinner than the kernel (fins, threads)
+        cols0 = np.where(mask.any(axis=0))[0]
+        k = max(3, int(round((cols0.max() - cols0.min()) * a.core)) | 1)
+        # fill holes first (dark stripes can be partly see-through in the clip -> dents)
+        base = mask.astype(np.uint8).copy()
+        ff = np.zeros((base.shape[0] + 2, base.shape[1] + 2), np.uint8)
+        outside = base.copy()
+        cv2.floodFill(outside, ff, (0, 0), 1)
+        base = base | (1 - outside)
+        core = cv2.morphologyEx(base, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))).astype(bool)
+        # keep only the biggest piece
+        n_, lab, st, _ = cv2.connectedComponentsWithStats(core.astype(np.uint8))
+        if n_ > 1:
+            core = lab == (1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA])))
+        solid = core
     colsx = np.where(mask.any(axis=0))[0]
     xa, xb = colsx.min(), colsx.max()  # tail tip .. nose
     top = np.full(w, np.nan)
@@ -100,9 +122,12 @@ def measure(kind):
             top[x], bot[x] = ys.min(), ys.max()
     length = xb - xa
     # tail root = narrowest column in the rear 45 % of the fish
-    rear = range(xa + int(length * 0.08), xa + int(length * 0.45))
-    hts = [(bot[x] - top[x]) if not np.isnan(top[x]) else 1e9 for x in rear]
-    xroot = list(rear)[int(np.argmin(hts))]
+    if core is not None:
+        xroot = int(np.where(core.any(axis=0))[0].min())
+    else:
+        rear = range(xa + int(length * 0.08), xa + int(length * 0.45))
+        hts = [(bot[x] - top[x]) if not np.isnan(top[x]) else 1e9 for x in rear]
+        xroot = list(rear)[int(np.argmin(hts))]
     # eye = a small dark spot with a brighter area around it, in the front 25 %, upper
     # 70 % of the body (the darkest spot alone was the shadow under the jaw)
     x0 = xb - int(length * 0.25)
@@ -129,6 +154,10 @@ def measure(kind):
         'tex': fill_edge(tex / max(1e-3, float(np.percentile(tex[mask], 99))), mask),
         'fin_tex': tex / max(1e-3, float(np.percentile(tex[mask], 99))),  # raw (no edge fill)
         'fin_alpha': tex_a,  # soft transparency of the sharpest frame
+        'core': core,  # core mode: where the body is (else None)
+        'height_units': float((np.where(mask.any(axis=1))[0].max() - np.where(mask.any(axis=1))[0].min()) / length),
+        # vertical middle of the whole fish (with fins) in model units: used to centre it
+        'y_mid': float(-((np.where(mask.any(axis=1))[0].max() + np.where(mask.any(axis=1))[0].min()) / 2 - h / 2) / length),
     }
     print(f'measured: length {length}px, tail root at x={to_x(xroot):+.2f}, eye at ({to_x(ex):+.2f}, {to_y(ey):+.2f})')
     return m
@@ -179,12 +208,25 @@ def build_model(m, a):
     fa = m['fin_alpha']
     root_y = m['to_y']((m['top'][xroot] + m['bot'][xroot]) / 2)
     left = int(max(0, m['xa'] - 6))
-    for px in np.arange(left, xroot + 1, 0.25):
+    core = m['core']
+    if core is not None:
+        under = cv2.erode(core.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)  # veils start under the body edge
+        right = m['xb'] + 1
+    else:
+        right = xroot + 1
+    for px in np.arange(left, right, 0.25):
         xi = int(px)
         x = m['to_x'](px)
         for py in np.arange(0, m['h'], 0.25):
             yi = int(py)
-            if a.skin == 'video':
+            if core is not None:
+                if under[yi, xi]:
+                    continue
+                op = float(fa[yi, xi]) if a.skin == 'video' else float(m['mask'][yi, xi])
+                if op < 0.06:
+                    continue
+                tone = 0.5 if a.skin == 'video' else 0.55
+            elif a.skin == 'video':
                 op = float(fa[yi, xi])
                 if op < 0.06:
                     continue
@@ -312,8 +354,9 @@ def render(P, N, T, K, Aop, yaw, a, W, H):
 
 def main():
     a = parse()
-    m = measure(a.kind)
+    m = measure(a.kind, a)
     P, N, T, K, U, Aop = build_model(m, a)
+    ymid = m['y_mid']  # centre the whole fish (fins too) in its picture
     if a.skin == 'video':
         # MOCKUP: every point takes its grey from the video picture right in front of it
         # (side projection, both sides the same). The video has its own eye -> no painted eye.
@@ -332,13 +375,14 @@ def main():
         a.rim = 0.0 if a.skin == 'video' else 0.9
     print(f'model: {len(P)} points, skin {a.skin}')
     W = a.size
-    H = int(round(W * 0.62))
+    H = max(int(round(W * 0.62)), int(round(W * 0.8 * m['height_units'] * 1.2)) + 6)
     angles = np.linspace(-90, 90, a.angles)
     tiles = []
     for ang in angles:
         row = []
         for f in range(a.frames):
             P2, N2 = swim(P, N, U, 2 * math.pi * f / a.frames, a.swim, K, m['to_x'](m['xroot']), a.flutter)
+            P2[:, 1] -= ymid
             g, al = render(P2, N2, T, K, Aop, math.radians(ang), a, W, H)
             row.append((g, al))
         tiles.append(row)
@@ -350,7 +394,7 @@ def main():
                 sheet[r * H:(r + 1) * H, c * W:(c + 1) * W] = np.dstack([gv, gv, gv, np.clip(al * 255, 0, 255).astype(np.uint8)])
         name = a.kind + ('3dv' if a.skin == 'video' else '3d')
         out = os.path.join(OUT_DIR, name + '.webp')
-        cv2.imwrite(out, sheet, [cv2.IMWRITE_WEBP_QUALITY, 90])
+        cv2.imwrite(out, sheet, [cv2.IMWRITE_WEBP_QUALITY, a.quality])
         meta = {'angles': len(angles), 'from': -90, 'to': 90, 'frames': a.frames, 'w': W, 'h': H,
                 'fishWidth': 0.8, 'cycle': 1.2}
         json.dump(meta, open(os.path.join(OUT_DIR, name + '.json'), 'w'), indent=2)

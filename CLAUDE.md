@@ -172,7 +172,9 @@ Discord/
   Notes: vault/Fish v1 (how we made it).md. Fish v2 = stylized (less realistic) fish,
   designed in 3D from the video, angle × swim-frame sheets rendered in advance:
   `tools/fish3d.py rainbow` → `src/ascii/fish/rainbow3d.webp/.json`, `src/ascii/scenes/fish2.ts`,
-  studio "fish v2" (final.json "fish2"). vault/Decisions/030.
+  studio "fish v2" (final.json "fish2"). vault/Decisions/030. Video skin (`--skin video`) chosen.
+  Angelfish done in v1 (angel.webp) + v2 (angel3dv.webp, `--fins core`). Recipe for a new fish:
+  vault/Fish v2 (how we made it).md.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

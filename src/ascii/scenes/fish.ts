@@ -20,6 +20,8 @@ import { applyFinal } from '../tune'
 import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
 import rainbowUrl from '../fish/rainbow.webp'
 import rainbowMeta from '../fish/rainbow.json'
+import angelUrl from '../fish/angel.webp'
+import angelMeta from '../fish/angel.json'
 
 type P2 = [number, number]
 
@@ -28,6 +30,8 @@ type SpriteMeta = { frames: number; cols: number; w: number; h: number; fps: num
 const KINDS: Record<string, { url: string; meta: SpriteMeta; box: number }> = {
   // box = clip width / fish length (the --box value of the tool)
   rainbow: { url: rainbowUrl, meta: rainbowMeta, box: 1.35 },
+  // angelfish (Pexels 3824572): taller than long; "length" here = its biggest size (with fins)
+  angel: { url: angelUrl, meta: angelMeta, box: 1.35 },
 }
 
 export const BLOCKS = ' ░▒▓█'
