@@ -58,7 +58,7 @@ export const FISH2 = {
   blockMix: 0.3,
   blockFrom: 0.3,
   // ---- shine: bright parts glow white + sparkles (whimsy look, like the ASCII jellyfish reel) ----
-  shineOn: 'clown-video', // which fish: 'off', 'all' or one kind (clownfish first)
+  shineOn: 'all', // which fish: 'off', 'all' or one kind
   shineFrom: 0.62, // brightness where letters start to shine white (0..1)
   shineColor: '#ffffff',
   shineContrast: 1.35, // extra contrast for these fish (whites brighter, darks darker)
