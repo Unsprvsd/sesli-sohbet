@@ -33,7 +33,7 @@ const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
 export const BLOCKS = ' ░▒▓█'
 
 export const FISH2 = {
-  kind: 'rainbow',
+  kind: 'rainbow-video', // skin: 'rainbow-video' (video mockup, chosen) or 'rainbow' (stylized)
   // ---- look ----
   size: 0.22, // fish length, part of the screen height
   fontSize: 4, // letter size (smaller = more detail)

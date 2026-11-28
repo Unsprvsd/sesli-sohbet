@@ -49,6 +49,10 @@ def parse():
     p.add_argument('--rim', type=float, default=None, help='bright outline strength (toon 0.9, video 0.35)')
     p.add_argument('--skin', choices=['toon', 'video'], default='toon',
                    help='toon = stylized tones; video = the real video picture as the skin (mockup)')
+    p.add_argument('--shine', type=float, default=0.35, help='wet shine along the back (video skin)')
+    p.add_argument('--glow', type=float, default=0.35, help='edge glow (video skin)')
+    p.add_argument('--veil', type=float, default=0.75, help='tail fin opacity (0..1)')
+    p.add_argument('--flutter', type=float, default=0.025, help='extra fin flutter (part of the length)')
     p.add_argument('--preview', type=str, default='')
     p.add_argument('--no-sheet', action='store_true')
     return p.parse_args()
@@ -81,16 +85,17 @@ def measure(kind):
         a_ = tile[..., 3] / 255
         sh = float((np.abs(cv2.Laplacian(tile[..., 0], cv2.CV_32F)) * a_).sum() / max(1.0, a_.sum()))
         if sh > sharpest:
-            sharpest, tex = sh, tile[..., 0] / 255
+            sharpest, tex, tex_a = sh, tile[..., 0] / 255, a_
     alpha /= n
     grey = grey / np.maximum(alpha * n, 1e-3) / 255 * (alpha > 0.05)
     mask = alpha > 0.5
+    solid = alpha > 0.85  # the real fish edge (the soft see-through edge is a bit bigger)
     colsx = np.where(mask.any(axis=0))[0]
     xa, xb = colsx.min(), colsx.max()  # tail tip .. nose
     top = np.full(w, np.nan)
     bot = np.full(w, np.nan)
     for x in range(xa, xb + 1):
-        ys = np.where(mask[:, x])[0]
+        ys = np.where(solid[:, x])[0]  # no solid fish in this column (nose tip) -> skip
         if len(ys):
             top[x], bot[x] = ys.min(), ys.max()
     length = xb - xa
@@ -122,6 +127,8 @@ def measure(kind):
         'top': top, 'bot': bot, 'xroot': xroot, 'eye': (to_x(ex), to_y(ey)),
         'stripes': stripes, 'grey': grey, 'mask': mask, 'to_x': to_x, 'to_y': to_y,
         'tex': fill_edge(tex / max(1e-3, float(np.percentile(tex[mask], 99))), mask),
+        'fin_tex': tex / max(1e-3, float(np.percentile(tex[mask], 99))),  # raw (no edge fill)
+        'fin_alpha': tex_a,  # soft transparency of the sharpest frame
     }
     print(f'measured: length {length}px, tail root at x={to_x(xroot):+.2f}, eye at ({to_x(ex):+.2f}, {to_y(ey):+.2f})')
     return m
@@ -130,7 +137,7 @@ def measure(kind):
 # ------------------------------------------------------------------ 2. model
 def build_model(m, a):
     """Points on the surface: position, normal, base tone, kind (0 body, 1 fin, 2 eye)."""
-    P, N, T, K, U = [], [], [], [], []
+    P, N, T, K, U, A = [], [], [], [], [], []
     length, h = m['length'], m['h']
     ex, ey = m['eye']
     s = m['stripes']
@@ -166,36 +173,49 @@ def build_model(m, a):
             N.append(nrm)
             T.append(tone)
             U.append(x)
-    # tail fin: thin surface (both sides) where the outline is behind the tail root
-    for px in np.arange(m['xa'], xroot + 1, 0.5):
+            A.append(1.0)
+    # tail fin: a thin VEIL. Video skin: its shape and transparency come from the sharpest
+    # video frame (soft, wispy edges, like v1); toon skin: the measured outline + drawn rays.
+    fa = m['fin_alpha']
+    root_y = m['to_y']((m['top'][xroot] + m['bot'][xroot]) / 2)
+    left = int(max(0, m['xa'] - 6))
+    for px in np.arange(left, xroot + 1, 0.25):
         xi = int(px)
-        if np.isnan(m['top'][xi]):
-            continue
         x = m['to_x'](px)
-        for py in np.arange(m['top'][xi], m['bot'][xi] + 1, 0.5):
-            if not m['mask'][int(py), xi]:
-                continue
-            y = m['to_y'](py)
-            # fin rays: stripes fanning out from the tail root
-            ang = math.atan2(y - m['to_y']((m['top'][xroot] + m['bot'][xroot]) / 2), m['to_x'](xroot) - x)
-            ray = 0.5 + 0.5 * math.cos(ang * 18)
-            tone = 0.42 + 0.18 * ray
-            for side in (1, -1):
-                P.append((x, y, 0.004 * side))
-                N.append(np.array([0.0, 0.0, float(side)]))
-                T.append(tone)
-                K.append(1)
-                U.append(x)
-    return np.array(P, np.float32), np.array(N, np.float32), np.array(T, np.float32), np.array(K, np.int8), np.array(U, np.float32)
+        for py in np.arange(0, m['h'], 0.25):
+            yi = int(py)
+            if a.skin == 'video':
+                op = float(fa[yi, xi])
+                if op < 0.06:
+                    continue
+                tone = 0.5
+            else:
+                if np.isnan(m['top'][xi]) or not m['mask'][yi, xi]:
+                    continue
+                op = 1.0
+                ang = math.atan2(m['to_y'](py) - root_y, m['to_x'](xroot) - x)
+                tone = 0.42 + 0.18 * (0.5 + 0.5 * math.cos(ang * 18))
+            P.append((x, m['to_y'](py), 0.0))
+            N.append(np.array([0.0, 0.0, 1.0]))
+            T.append(tone)
+            K.append(1)
+            U.append(x)
+            A.append(op)
+    return (np.array(P, np.float32), np.array(N, np.float32), np.array(T, np.float32), np.array(K, np.int8),
+            np.array(U, np.float32), np.array(A, np.float32))
 
 
 # ------------------------------------------------------------------ 3. swim
-def swim(P, N, U, phase, amp):
-    """Side-to-side wave running to the tail: offset in z, normals turned with the slope."""
+def swim(P, N, U, phase, amp, K=None, xroot=0.0, flutter=0.0):
+    """Side-to-side wave running to the tail: offset in z, normals turned with the slope.
+    Fin points also get a small faster flutter that grows towards the fin edge (veil)."""
     back = np.clip(0.5 - U, 0, 1)  # 0 at the nose .. 1 at the tail end
     A = amp * (0.15 + back ** 2 * 1.6)
     k = 2 * math.pi * 0.9
     dz = A * np.sin(phase - k * back)
+    if K is not None and flutter > 0:
+        d = np.clip(xroot - U, 0, None)  # distance behind the tail root
+        dz = dz + np.where(K == 1, flutter * (d / 0.17) ** 1.5 * np.sin(2 * phase - 28 * d), 0)
     slope = A * -k * np.cos(phase - k * back) * -1  # d(dz)/dx (back = 0.5 - x)
     P2 = P.copy()
     P2[:, 2] += dz
@@ -209,8 +229,9 @@ def swim(P, N, U, phase, amp):
 
 
 # ------------------------------------------------------------------ 4. render
-def render(P, N, T, K, yaw, a, W, H):
-    """yaw: 0 = side view, head right; +90° = head towards us. Returns grey + alpha."""
+def render(P, N, T, K, Aop, yaw, a, W, H):
+    """yaw: 0 = side view, head right; +90° = head towards us. Returns grey + alpha.
+    Body = opaque (z-buffer). Fin = a see-through veil on top where it is in front."""
     c, s = math.cos(yaw), math.sin(yaw)
     X = P[:, 0] * c - P[:, 2] * s
     Z = P[:, 0] * s + P[:, 2] * c
@@ -222,50 +243,77 @@ def render(P, N, T, K, yaw, a, W, H):
     # fins are seen from both sides: turn the normal to the viewer
     flip = fin & (NZ < 0)
     NX, NY, NZ = np.where(flip, -NX, NX), np.where(flip, -NY, NY), np.where(flip, -NZ, NZ)
-    # light from the top, a bit from the front-left; toon steps
     L = np.array([-0.35, 0.8, 0.5]); L /= np.linalg.norm(L)
-    dif = np.clip(NX * L[0] + NY * L[1] + NZ * L[2], 0, 1)
+    ndl = NX * L[0] + NY * L[1] + NZ * L[2]
     if a.skin == 'video':
-        shade = 0.6 + 0.4 * dif  # soft light: the video's own detail shows
+        # soft "wrapped" key light (gentle shadow edge), fill light from below-front,
+        # wet shine along the back, faint edge glow (fresnel)
+        dif = np.clip((ndl + 0.5) / 1.5, 0, 1)
+        L2 = np.array([0.3, -0.6, 0.6]); L2 /= np.linalg.norm(L2)
+        fill = np.clip(NX * L2[0] + NY * L2[1] + NZ * L2[2], 0, 1)
+        Hh = L + np.array([0.0, 0.0, 1.0]); Hh /= np.linalg.norm(Hh)
+        spec = np.clip(NX * Hh[0] + NY * Hh[1] + NZ * Hh[2], 0, 1) ** 28 * a.shine
+        fres = (1 - np.clip(NZ, 0, 1)) ** 3 * a.glow
+        val = T * (0.28 + 0.72 * dif + 0.25 * fill) + spec + fres * T
+        # the veil: lit from behind as well (thin fins glow a little)
+        val = np.where(fin, T * (0.8 + 0.3 * np.abs(ndl)), val)
     else:
+        dif = np.clip(ndl, 0, 1)
         lvl = np.floor(dif * a.tones) / max(1, a.tones - 1)
-        shade = 0.45 + 0.55 * np.clip(lvl, 0, 1)
-    val = T * shade
-    val[K == 2] = 0.04
-    # draw (2x bigger, then shrink = smooth edges), far points first
-    S2 = 2
+        val = T * (0.45 + 0.55 * np.clip(lvl, 0, 1))
+        val[K == 2] = 0.04
+    val = np.clip(val, 0, 1)
+    # draw 3x bigger, then shrink = smooth; far points first, near ones overwrite
+    S2 = 3
     scale = W * 0.8 * S2
     persp = 1 / (1 - Z * 0.25)
-    px = (W * S2 / 2 + X * scale * persp).astype(np.int32)
-    py = (H * S2 / 2 - Y * scale * persp).astype(np.int32)
-    order = np.argsort(Z)
-    img = np.zeros((H * S2, W * S2), np.float32)
-    dep = np.full((H * S2, W * S2), -1e9, np.float32)
-    kin = np.full((H * S2, W * S2), -1, np.int8)  # what is seen: 0 body, 1 fin, 2 eye
-    for dx in (0, 1, 2):
-        for dy in (0, 1, 2):
-            xx, yy = px[order] + dx - 1, py[order] + dy - 1
-            ok = (xx >= 0) & (xx < W * S2) & (yy >= 0) & (yy < H * S2)
-            img[yy[ok], xx[ok]] = val[order][ok]
-            dep[yy[ok], xx[ok]] = Z[order][ok]
-            kin[yy[ok], xx[ok]] = K[order][ok]
-    covered = dep > -1e8
-    # bright rim around the BODY only (a fin seen edge-on must stay a calm thin line,
-    # not a bright bar): body outline + where the body's depth jumps
-    body = (kin == 0) | (kin == 2)
-    er = cv2.erode(body.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-    dz = np.abs(cv2.Laplacian(np.where(body, dep, 0).astype(np.float32), cv2.CV_32F))
-    line = (body & ~er) | (er & (dz > 0.06))
-    img = np.where(line, np.maximum(img, a.rim), img)
-    g = cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA)
-    al = cv2.resize(covered.astype(np.float32), (W, H), interpolation=cv2.INTER_AREA)
-    return g, al
+    px = np.round(W * S2 / 2 + X * scale * persp).astype(np.int32)
+    py = np.round(H * S2 / 2 - Y * scale * persp).astype(np.int32)
+    HH, WW = H * S2, W * S2
+
+    def splat(sel):
+        idx = np.where(sel)[0]
+        idx = idx[np.argsort(Z[idx])]
+        img = np.zeros((HH, WW), np.float32)
+        dep = np.full((HH, WW), -1e9, np.float32)
+        op = np.zeros((HH, WW), np.float32)
+        kin = np.full((HH, WW), -1, np.int8)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                xx, yy = px[idx] + dx, py[idx] + dy
+                ok = (xx >= 0) & (xx < WW) & (yy >= 0) & (yy < HH)
+                img[yy[ok], xx[ok]] = val[idx][ok]
+                dep[yy[ok], xx[ok]] = Z[idx][ok]
+                op[yy[ok], xx[ok]] = Aop[idx][ok]
+                kin[yy[ok], xx[ok]] = K[idx][ok]
+        return img, dep, op, kin
+
+    bimg, bdep, _, bkin = splat(~fin)
+    body = bdep > -1e8
+    if a.rim > 0:
+        # bright rim around the body only (stylized skin)
+        er = cv2.erode(body.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+        dz = np.abs(cv2.Laplacian(np.where(body, bdep, 0).astype(np.float32), cv2.CV_32F))
+        line = (body & ~er) | (er & (dz > 0.06))
+        bimg = np.where(line, np.maximum(bimg, a.rim), bimg)
+    fimg, fdep, fop, _ = splat(fin)
+    fop = cv2.GaussianBlur(fop, (0, 0), 1.6)  # soft, wispy veil edges
+    show = (fdep > -1e8) & (~body | (fdep > bdep))
+    fa = np.where(show, fop * a.veil, 0)
+    out = bimg * (1 - fa) + fimg * fa
+    alpha = np.maximum(body.astype(np.float32), fa)
+    out = np.where(alpha > 0, out, 0)
+    g = cv2.resize(out, (W, H), interpolation=cv2.INTER_AREA)
+    al = cv2.resize(alpha, (W, H), interpolation=cv2.INTER_AREA)
+    # keep the grey "un-darkened" by the transparency (the app multiplies by alpha)
+    g = np.where(al > 0.01, g / np.maximum(al, 1e-3) * (al > 0), 0)
+    return np.clip(g, 0, 1), al
 
 
 def main():
     a = parse()
     m = measure(a.kind)
-    P, N, T, K, U = build_model(m, a)
+    P, N, T, K, U, Aop = build_model(m, a)
     if a.skin == 'video':
         # MOCKUP: every point takes its grey from the video picture right in front of it
         # (side projection, both sides the same). The video has its own eye -> no painted eye.
@@ -275,7 +323,9 @@ def main():
         mx = np.pad((P[:, 0] + 0.5) * m['length'] + m['xa'], (0, pad)).astype(np.float32).reshape(-1, 1024)
         my = np.pad(m['h'] / 2 - P[:, 1] * m['length'], (0, pad)).astype(np.float32).reshape(-1, 1024)
         T = cv2.remap(m['tex'].astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).ravel()[:n]
-        T = np.where(K == 1, T * 1.35, T)  # see-through tail fin in the video = too dark
+        # the veil uses the raw video picture (its wispy edges are outside the body mask)
+        fT = cv2.remap(m['fin_tex'].astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).ravel()[:n]
+        T = np.where(K == 1, fT * 1.15, T)  # see-through tail fin: a bit lighter than the video
         T = np.clip(T, 0.05, 1.0).astype(np.float32)
         K = np.where(K == 2, 0, K).astype(np.int8)
     if a.rim is None:
@@ -288,8 +338,8 @@ def main():
     for ang in angles:
         row = []
         for f in range(a.frames):
-            P2, N2 = swim(P, N, U, 2 * math.pi * f / a.frames, a.swim)
-            g, al = render(P2, N2, T, K, math.radians(ang), a, W, H)
+            P2, N2 = swim(P, N, U, 2 * math.pi * f / a.frames, a.swim, K, m['to_x'](m['xroot']), a.flutter)
+            g, al = render(P2, N2, T, K, Aop, math.radians(ang), a, W, H)
             row.append((g, al))
         tiles.append(row)
     if not a.no_sheet:
@@ -308,9 +358,10 @@ def main():
     if a.preview:
         # row 1: angles at frame 0; row 2: swim cycle at side view; on dark grey
         pick = np.linspace(0, len(angles) - 1, 9).astype(int)
-        r1 = np.hstack([tiles[i][0][0] for i in pick])
+        # what the app shows = picture x transparency, on black
+        r1 = np.hstack([tiles[i][0][0] * tiles[i][0][1] for i in pick])
         mid = len(angles) // 2
-        r2 = np.hstack([tiles[mid][f][0] for f in np.linspace(0, a.frames - 1, 9).astype(int)])
+        r2 = np.hstack([tiles[mid][f][0] * tiles[mid][f][1] for f in np.linspace(0, a.frames - 1, 9).astype(int)])
         prev = np.vstack([r1, r2])
         prev = cv2.resize((prev * 255).astype(np.uint8), None, fx=1.4, fy=1.4, interpolation=cv2.INTER_NEAREST)
         for i, k in enumerate(pick):
