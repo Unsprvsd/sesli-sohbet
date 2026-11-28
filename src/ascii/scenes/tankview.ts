@@ -49,7 +49,7 @@ export const TANKVIEW = {
   // ---- stones ----
   rockColor: '#8e918c',
   rockLetters: '.,:;=+xX#%@',
-  rocks: 6,
+  rocks: 0, // 0 for now (the user adds stones later)
   rockSize: 0.08, // width, part of the tank width
   rockHeight: 0.85, // height compared to the width
   rockLight: 0.8,
