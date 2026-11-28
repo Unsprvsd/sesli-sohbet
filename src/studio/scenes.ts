@@ -33,7 +33,7 @@ const color = (key: string, label: string, hint?: string): Knob => ({ key, label
 export const SCENES: Scene[] = [
   {
     id: 'fish',
-    name: 'fish',
+    name: 'fish v1',
     where: 'studio only for now (first step towards an aquarium)',
     note: 'Made from a REAL fish video (rainbowfish, Pexels), turned into letters live. Stays in the aquarium; when the next point is behind it, it TURNS in 3D (2.5D slices: head first, body follows). Button "turn now" to test. Click the fish to catch it.',
     settings: FISH,

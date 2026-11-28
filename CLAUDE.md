@@ -168,6 +168,9 @@ Discord/
   `src/ascii/fish/<name>.webp/.json`; fish.ts plays it as detail letters + `░▒▓█` blocks
   ("screen" blend, idea from the timhosqo/Grainrad reel). Grey for now. Order: rainbowfish
   (done) → angelfish (Pexels 3824572) → clownfish (Pexels 5548246). vault/Decisions/029.
+- Fish v1 FROZEN (2026-11-28): git tag `fish-v1`, studio "fish v1", don't change fish.ts.
+  Notes: vault/Fish v1 (how we made it).md. Fish v2 = stylized (less realistic) fish,
+  designed in 3D from the video, angle × swim-frame sheets rendered in advance.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
