@@ -1643,6 +1643,27 @@ button.shop-item:disabled {
   font-family: var(--font);
 }
 
+/* the fish canvas lies on top of the tank box canvas (surface, beams, floor) */
+.env-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.env-stage .env-back,
+.env-stage .env-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.env-back {
+  display: block;
+  font-family: var(--font);
+  pointer-events: none;
+}
+
 /* food in hand: the pellet letter replaces the pointer over the tank */
 .env-view.holding .env-canvas {
   cursor: none;

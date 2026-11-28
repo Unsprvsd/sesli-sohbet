@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { startAquarium } from '../ascii/scenes/aquarium'
+import { startTankView } from '../ascii/scenes/tankview'
 import { sheetKind, type Tank } from '../aquarium/tank'
 import type { FedEvent } from '../aquarium/useTank'
 import { newId } from '../server'
@@ -31,6 +32,8 @@ type Props = {
 
 export default function Environment({ env, tank, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  /** the tank box (surface, beams, floor) behind the fish */
+  const back = useRef<HTMLCanvasElement>(null)
   const runRef = useRef<ReturnType<typeof startAquarium> | null>(null)
   const tankRef = useRef(tank)
   tankRef.current = tank
@@ -99,10 +102,12 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
     if (!canvas.current || env !== 'aquarium') return
     const run = startAquarium(canvas.current)
     runRef.current = run
+    const stopBack = back.current ? startTankView(back.current) : () => {}
     if (tankRef.current) run.setFish(tankRef.current.fish.map((f) => ({ id: f.id, kind: sheetKind(f.kind), lastFedAt: f.lastFedAt, bornAt: f.bornAt, feeds: f.feeds })))
     return () => {
       runRef.current = null
       run.stop()
+      stopBack()
     }
   }, [env])
 
@@ -127,13 +132,16 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
           Leave
         </button>
       </div>
-      <canvas
-        ref={canvas}
-        className="env-canvas"
-        onPointerMove={onMove}
-        onPointerLeave={() => runRef.current?.setLure(null)}
-        onClick={onClick}
-      />
+      <div className="env-stage">
+        <canvas ref={back} className="env-back" aria-hidden />
+        <canvas
+          ref={canvas}
+          className="env-canvas"
+          onPointerMove={onMove}
+          onPointerLeave={() => runRef.current?.setLure(null)}
+          onClick={onClick}
+        />
+      </div>
       {note && <div className="env-note">{note}</div>}
     </div>
   )

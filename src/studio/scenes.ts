@@ -10,6 +10,7 @@ import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
+import { TANKVIEW, startTankView } from '../ascii/scenes/tankview'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -32,6 +33,56 @@ const pair = (key: string, label: string, min: number, max: number, step: number
 const color = (key: string, label: string, hint?: string): Knob => ({ key, label, kind: 'color', hint })
 
 export const SCENES: Scene[] = [
+  {
+    id: 'tankview',
+    name: 'aquarium tank (surface + floor)',
+    where: 'aquarium environment (behind the fish), local for now',
+    note: 'The 3D box of the aquarium in letters: water surface ripples at the top, light beams coming down, gravel floor with stones, moving light (caustics) on the floor. Change "seed" for other stone / beam places.',
+    settings: TANKVIEW,
+    knobs: [
+      n('fontSize', 'letter size', 4, 14, 1),
+      n('fps', 'frames per second', 10, 60, 1),
+      n('backScale', 'back wall size', 0.5, 0.98, 0.01, 'smaller = deeper box'),
+      n('horizon', 'eye height', 0.1, 0.9, 0.01, 'up = more floor, down = more surface'),
+      n('topY', 'glass top', 0, 0.3, 0.005),
+      n('bottomY', 'glass bottom', 0.7, 1, 0.005),
+      n('margin', 'side space', 0, 0.2, 0.005),
+      color('glassColor', 'glass colour'),
+      n('glassAlpha', 'glass strength', 0, 1, 0.05),
+      color('surfaceColor', 'surface colour'),
+      n('surfaceBright', 'surface brightness', 0, 1, 0.05),
+      n('waveSpeed', 'wave speed', 0, 3, 0.05),
+      n('waveSize', 'wave size', 0.3, 3, 0.05),
+      { key: 'surfaceLetters', label: 'surface letters', kind: 'text', hint: 'low wave -> high wave, space = gap' },
+      color('beamColor', 'beam colour'),
+      n('beams', 'beams', 0, 14, 1),
+      n('beamBright', 'beam brightness', 0, 1.5, 0.05),
+      n('beamWidth', 'beam width', 0.005, 0.1, 0.005),
+      n('beamSlant', 'beam slant', -0.8, 0.8, 0.02, '0 = straight down'),
+      n('beamSway', 'beam sway', 0, 2, 0.05),
+      n('beamSpeed', 'beam sway speed', 0, 2, 0.05),
+      n('beamReach', 'beam length', 0.2, 1, 0.05, '1 = to the floor'),
+      { key: 'beamLetters', label: 'beam letters', kind: 'text', hint: 'faint -> bright' },
+      color('floorColor', 'gravel colour'),
+      n('floorBright', 'gravel brightness', 0, 1.5, 0.05),
+      n('floorGaps', 'gravel gaps', 0, 0.8, 0.01),
+      { key: 'gravelNear', label: 'gravel letters (near)', kind: 'text' },
+      { key: 'gravelFar', label: 'gravel letters (far)', kind: 'text' },
+      n('caustics', 'floor light pattern', 0, 1.5, 0.05),
+      n('causticSize', 'light pattern size', 0.3, 3, 0.05),
+      color('rockColor', 'stone colour'),
+      n('rocks', 'stones', 0, 12, 1),
+      n('rockSize', 'stone size', 0.02, 0.25, 0.005, 'part of the tank width'),
+      n('rockHeight', 'stone height', 0.2, 1.5, 0.05, 'compared to the width'),
+      n('rockLight', 'stone light', 0, 1.5, 0.05),
+      n('rockLumps', 'stone bumps', 0, 0.5, 0.01),
+      { key: 'rockLetters', label: 'stone letters', kind: 'text', hint: 'dark -> bright' },
+      n('seed', 'seed (places)', 1, 99, 1),
+    ],
+    mount(canvas) {
+      return { stop: startTankView(canvas) }
+    },
+  },
   {
     id: 'fish2',
     name: 'fish v2',
