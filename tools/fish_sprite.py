@@ -194,6 +194,9 @@ def main():
         if a.flip:
             c, r, mk = c[:, ::-1], r[:, ::-1], mk[:, ::-1]
         out.append(c)
+        # dark water inside the soft mask edge must be fully clear: when the fish turns, many
+        # slices lie on top of each other and faint edges would add up to a grey box
+        mk = (mk.astype(np.float32) * np.clip((r.astype(np.float32) - 22) / 28, 0, 1)).astype(np.uint8)
         r = np.where(mk > 0, r, 0).astype(np.uint8)  # nothing under fully clear parts (smaller file)
         outa.append(np.dstack([r, r, r, mk]))
     cols = int(np.ceil(np.sqrt(len(out) * fh / fw)))

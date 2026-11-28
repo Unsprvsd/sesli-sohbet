@@ -68,9 +68,9 @@ export const FISH = {
   // ---- 3D look while it is turned (2.5D: the picture is cut in slices along the body) ----
   bend: 0.9, // the body bends while it turns (head ahead of the tail)
   turnSlices: 48, // more = smoother bend
-  turnDepth: 0.2, // the part nearer to us gets bigger
-  turnShade: 0.45, // parts seen edge-on get darker
-  turnThick: 0.14, // body thickness seen edge-on (part of the fish length)
+  turnDepth: 0.3, // the part nearer to us gets bigger
+  turnShade: 0, // parts seen edge-on get darker
+  turnThick: 0.22, // body thickness seen edge-on (part of the fish length)
   // ---- bubbles ----
   bubbles: true,
   bubbleEvery: [3, 8] as P2, // seconds between bubbles
@@ -100,6 +100,9 @@ function clip(kind: string) {
 // small canvas where the turn slices are put together (shared, one fish draws at a time)
 const turnCanvas = document.createElement('canvas')
 const turnCtx = turnCanvas.getContext('2d')!
+// one slice at a time (to darken it alone)
+const sliceCanvas = document.createElement('canvas')
+const sliceCtx = sliceCanvas.getContext('2d')!
 
 type Bubble = { x: number; y: number; r: number; age: number; wob: number }
 
@@ -296,20 +299,36 @@ export class Fish {
       // perspective: nearer (cz > 0) = bigger, in height AND width, and further out
       const ky = Math.max(0.3, 1 + (S.turnDepth * cz) / (meta.w / 2))
       const cx = ((px[i] + px[i + 1]) / 2 - mx) * ky
-      const w = (Math.abs(cs) * step + Math.abs(Math.sin(ang[i])) * thick * 0.5) * ky + 0.6
+      // seen from the front / back the body still has its thickness (not a thin line):
+      // thick in the middle, thin at the nose and the tail -> a lens shape, not a box
+      const u = (i + 0.5) / N
+      const body = Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, (u - 0.12) / 0.8)))), 0.8)
+      const w = (Math.abs(cs) * step + Math.abs(Math.sin(ang[i])) * thick * (0.15 + 0.85 * body)) * ky + 0.6
       const hh = meta.h * ky
-      t.setTransform(cs >= 0 ? 1 : -1, 0, 0, 1, tw / 2 + cx, th / 2)
-      t.globalCompositeOperation = 'source-over'
-      t.drawImage(c.img, sx + i * step, sy, step, meta.h, -w / 2, -hh / 2, w, hh)
-      // edge-on = darker: a see-through black layer only on this slice's fish pixels
+      // edge-on = darker. Darken the slice on its OWN small canvas first: darkening on the
+      // shared canvas also darkened the slices under it, and when the fish points away
+      // all slices lie on top of each other -> the fish went completely black.
       const dark = S.turnShade * (1 - Math.abs(cs))
+      let src: CanvasImageSource = c.img
+      let ssx = sx + i * step, ssy = sy
       if (dark > 0.01) {
-        t.globalCompositeOperation = 'source-atop'
-        t.fillStyle = `rgba(0,0,0,${dark})`
-        t.fillRect(-w / 2, -hh / 2, w, hh)
+        const sw = Math.ceil(step)
+        if (sliceCanvas.width !== sw || sliceCanvas.height !== meta.h) {
+          sliceCanvas.width = sw
+          sliceCanvas.height = meta.h
+        }
+        sliceCtx.globalCompositeOperation = 'copy'
+        sliceCtx.drawImage(c.img, sx + i * step, sy, step, meta.h, 0, 0, step, meta.h)
+        sliceCtx.globalCompositeOperation = 'source-atop'
+        sliceCtx.fillStyle = `rgba(0,0,0,${dark})`
+        sliceCtx.fillRect(0, 0, sw, meta.h)
+        src = sliceCanvas
+        ssx = 0
+        ssy = 0
       }
+      t.setTransform(cs >= 0 ? 1 : -1, 0, 0, 1, tw / 2 + cx, th / 2)
+      t.drawImage(src, ssx, ssy, step, meta.h, -w / 2, -hh / 2, w, hh)
     }
-    t.globalCompositeOperation = 'source-over'
     const k = boxW / meta.w // clip pixels -> screen
     h.drawImage(turnCanvas, (-tw / 2) * k, (-th / 2) * k, tw * k, th * k)
     h.restore()
