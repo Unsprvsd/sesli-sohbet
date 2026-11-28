@@ -7,6 +7,7 @@ import {
   adminLocalStore,
   emptyTank,
   fishPrice,
+  fullness,
   signTank,
   verifyTank,
   type FishKind,
@@ -29,6 +30,9 @@ type Args = {
 }
 
 export type BuyResult = { ok: true } | { ok: false; reason: string }
+
+/** A food pellet to show: at x, y (0..1) and this fish eats it. */
+export type FedEvent = { reqId: string; x: number; y: number; fishId: string }
 
 const KINDS: FishKind[] = ['rainbow', 'angel', 'clown']
 
@@ -171,6 +175,85 @@ export function useTank({ srv, adminKey, adminPublicKey, isAdmin, selfId, users,
     [isAdmin, addBoughtFish, sendAqua],
   )
 
+  // --- feeding --------------------------------------------------------------
+  // Everyone who has the aquarium open hears 'fed' events (pellet at x, y; `fishId` eats it).
+  const fedListenersRef = useRef(new Set<(e: FedEvent) => void>())
+  const onFed = useCallback((fn: (e: FedEvent) => void) => {
+    fedListenersRef.current.add(fn)
+    return () => {
+      fedListenersRef.current.delete(fn)
+    }
+  }, [])
+  const emitFed = useCallback((e: FedEvent) => {
+    for (const fn of fedListenersRef.current) fn(e)
+  }, [])
+
+  // Admin: the hungriest fish eats; count the meal and tell everyone.
+  const doFeed = useCallback(
+    (reqId: string, x: number, y: number, dropper: string): BuyResult => {
+      const cur = tankRef.current
+      if (!cur) return { ok: false, reason: 'the tank is not ready' }
+      if (cur.fish.length === 0) return { ok: false, reason: 'the tank is empty' }
+      const now = Date.now()
+      const low = Math.min(...cur.fish.map((f) => fullness(f, now)))
+      const hungriest = cur.fish.filter((f) => fullness(f, now) === low)
+      const eater = hungriest[Math.floor(Math.random() * hungriest.length)]
+      const fish = cur.fish.map((f) => (f.id === eater.id ? { ...f, feeds: f.feeds + 1, lastFedAt: now } : f))
+      setTank({ fish, ts: now })
+      sendAqua({ type: 'fed', reqId, x, y, fishId: eater.id, to: dropper })
+      emitFed({ reqId, x, y, fishId: eater.id })
+      return { ok: true }
+    },
+    [setTank, sendAqua, emitFed],
+  )
+
+  // Admin: answer feed requests from others.
+  useEffect(() => {
+    if (!isAdmin) return
+    return onAqua((msg, from) => {
+      if (msg.type !== 'feed') return
+      const r = doFeed(msg.reqId, msg.x, msg.y, from)
+      if (!r.ok) sendAqua({ type: 'feed-no', reqId: msg.reqId, to: from, reason: r.reason })
+    })
+  }, [isAdmin, onAqua, sendAqua, doFeed])
+
+  // Others: show the pellet when the admin says so; answer my own drop.
+  const pendingFeedRef = useRef(new Map<string, (r: BuyResult) => void>())
+  useEffect(() => {
+    if (isAdmin) return
+    return onAqua((msg, from) => {
+      if (msg.type !== 'fed' && msg.type !== 'feed-no') return
+      // only the admin may answer
+      if (!usersRef.current.find((u) => u.id === from)?.admin) return
+      if (msg.type === 'fed') emitFed({ reqId: msg.reqId, x: msg.x, y: msg.y, fishId: msg.fishId })
+      if (msg.to !== selfId) return
+      const done = pendingFeedRef.current.get(msg.reqId)
+      if (!done) return
+      done(msg.type === 'fed' ? { ok: true } : { ok: false, reason: msg.reason })
+    })
+  }, [isAdmin, onAqua, selfId, emitFed])
+
+  /** Drop food at x, y (0..1). Admin: directly. Others: ask the admin and wait up to 8 s. */
+  const feedAt = useCallback(
+    (reqId: string, x: number, y: number): Promise<BuyResult> => {
+      if (isAdmin) {
+        const me = usersRef.current.find((u) => u.self)?.id ?? selfId
+        return Promise.resolve(doFeed(reqId, x, y, me))
+      }
+      return new Promise<BuyResult>((resolve) => {
+        const finish = (r: BuyResult) => {
+          clearTimeout(timer)
+          pendingFeedRef.current.delete(reqId)
+          resolve(r)
+        }
+        const timer = setTimeout(() => finish({ ok: false, reason: 'no answer from the admin' }), 8000)
+        pendingFeedRef.current.set(reqId, finish)
+        sendAqua({ type: 'feed', reqId, x, y })
+      })
+    },
+    [isAdmin, doFeed, sendAqua, selfId],
+  )
+
   // Admin: send the tank again when people come or go (so newcomers get it).
   const idsKey = users
     .map((u) => u.id)
@@ -207,5 +290,5 @@ export function useTank({ srv, adminKey, adminPublicKey, isAdmin, selfId, users,
   }, [isAdmin, setTank])
 
   const adminOnline = isAdmin || users.some((u) => u.admin === true)
-  return { tank, adminOnline, buyFish, setTank: isAdmin ? setTank : undefined }
+  return { tank, adminOnline, buyFish, feedAt, onFed, setTank: isAdmin ? setTank : undefined }
 }

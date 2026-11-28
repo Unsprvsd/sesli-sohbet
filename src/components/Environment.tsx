@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { startAquarium } from '../ascii/scenes/aquarium'
 import { sheetKind, type Tank } from '../aquarium/tank'
+import type { FedEvent } from '../aquarium/useTank'
+import { newId } from '../server'
 
 /** Environments: a live scene in the middle of the screen. You stay in your voice room. */
 export const ENVIRONMENTS = [{ id: 'aquarium', name: 'aquarium' }] as const
@@ -18,13 +20,80 @@ type Props = {
   /** other people in this environment (names) */
   others: string[]
   onLeave: () => void
+  /** I hold food: the pointer is a pellet and a click drops it */
+  holding: boolean
+  onStopHolding: () => void
+  /** drop food at x, y (0..1); the answer comes later */
+  onDrop: (reqId: string, x: number, y: number) => Promise<{ ok: true } | { ok: false; reason: string }>
+  /** subscribe to food dropped by anyone ("stop listening" is returned) */
+  onFed: (fn: (e: FedEvent) => void) => () => void
 }
 
-export default function Environment({ env, tank, adminOnline, others, onLeave }: Props) {
+export default function Environment({ env, tank, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const runRef = useRef<ReturnType<typeof startAquarium> | null>(null)
   const tankRef = useRef(tank)
   tankRef.current = tank
+  const holdingRef = useRef(holding)
+  holdingRef.current = holding
+  const stopRef = useRef(onStopHolding)
+  stopRef.current = onStopHolding
+  const dropping = useRef(false)
+
+  // Food dropped by anyone: show the pellet (the same reqId only makes one pellet).
+  useEffect(() => {
+    if (env !== 'aquarium') return
+    return onFed((e) => runRef.current?.addPellet({ id: e.reqId, x: e.x, y: e.y, eater: e.fishId }))
+  }, [env, onFed])
+
+  // Holding food: Esc puts it away; no pointer pellet when not holding.
+  useEffect(() => {
+    if (!holding) {
+      runRef.current?.setLure(null)
+      return
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onStopHolding()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [holding, onStopHolding])
+
+  // Leaving the aquarium (or hiding it) puts the food away too.
+  useEffect(
+    () => () => {
+      if (holdingRef.current) stopRef.current()
+    },
+    [],
+  )
+
+  /** pointer position: px in the canvas and 0..1 */
+  const where = (e: React.PointerEvent | React.MouseEvent) => {
+    const c = canvas.current!
+    const r = c.getBoundingClientRect()
+    const x = (e.clientX - r.left) / Math.max(1, r.width)
+    const y = (e.clientY - r.top) / Math.max(1, r.height)
+    return { x, y, px: x * c.clientWidth, py: y * c.clientHeight }
+  }
+  const onMove = (e: React.PointerEvent) => {
+    if (!holding) return
+    const p = where(e)
+    runRef.current?.setLure(p.px, p.py)
+  }
+  const onClick = (e: React.MouseEvent) => {
+    if (!holding || dropping.current) return
+    const { x, y } = where(e)
+    if (x < 0 || x > 1 || y < 0 || y > 1) return
+    const reqId = newId() + newId()
+    dropping.current = true
+    // show the pellet at once; take it away if the admin says no
+    runRef.current?.addPellet({ id: reqId, x, y, eater: '' })
+    onStopHolding()
+    onDrop(reqId, x, y).then((r) => {
+      dropping.current = false
+      if (!r.ok) runRef.current?.removePellet(reqId)
+    })
+  }
 
   useEffect(() => {
     if (!canvas.current || env !== 'aquarium') return
@@ -48,7 +117,7 @@ export default function Environment({ env, tank, adminOnline, others, onLeave }:
 
   const info = ENVIRONMENTS.find((e) => e.id === env)
   return (
-    <div className="env-view">
+    <div className={`env-view ${holding ? 'holding' : ''}`}>
       <div className="env-bar">
         <span>
           ~ {info?.name}
@@ -58,7 +127,13 @@ export default function Environment({ env, tank, adminOnline, others, onLeave }:
           Leave
         </button>
       </div>
-      <canvas ref={canvas} className="env-canvas" />
+      <canvas
+        ref={canvas}
+        className="env-canvas"
+        onPointerMove={onMove}
+        onPointerLeave={() => runRef.current?.setLure(null)}
+        onClick={onClick}
+      />
       {note && <div className="env-note">{note}</div>}
     </div>
   )

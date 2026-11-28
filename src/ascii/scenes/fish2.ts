@@ -121,6 +121,10 @@ export class Fish2 {
   sad = false
   /** which fish (KINDS key); null = the studio setting FISH2.kind */
   kind: string | null
+  /** a point to swim to (food or the pointer), in canvas px; null = swim around freely */
+  goal: { x: number; y: number } | null = null
+  /** speed factor while it has a goal */
+  boost = 1
 
   constructor(W: number, H: number, kind: string | null = null) {
     this.kind = kind
@@ -154,6 +158,19 @@ export class Fish2 {
     return (1 - FISH2.depth * this.zn) * this.sizeMul
   }
 
+  private wasChasing = false
+
+  /** the mouth, in canvas px */
+  mouth(H: number) {
+    return { x: this.x + this.face * FISH2.size * H * 0.5 * this.scale(), y: this.y }
+  }
+
+  /** a little puff of bubbles at the mouth (after eating) */
+  puff(H: number) {
+    const m = this.mouth(H)
+    for (let i = 0; i < 3; i++) this.bubbles.push({ x: m.x, y: m.y - FISH2.size * H * 0.05, r: rand(0, 1), age: -i * 0.15, wob: rand(0, 6) })
+  }
+
   private pickTarget(W: number, H: number) {
     const S = FISH2
     const m = S.size * H * 0.75
@@ -167,13 +184,29 @@ export class Fish2 {
     const S = FISH2
     this.Hlast = H
     const len = S.size * H
+    const chasing = this.goal !== null
+    if (this.goal) {
+      // chase the goal: no resting, swim to the front of the tank
+      this.tx = this.goal.x
+      this.ty = this.goal.y
+      this.tz = 0
+      this.restLeft = 0
+    } else if (this.wasChasing) {
+      this.pickTarget(W, H)
+    }
+    this.wasChasing = chasing
     const dx = this.tx - this.x
     const dz = this.tz - this.zPos
     const dy = this.ty - this.y
     const dist = Math.hypot(dx, dz)
 
     let want = S.speed * H * this.speedMul * (0.6 + 0.4 * this.sizeMul)
-    if (this.restLeft > 0) {
+    if (chasing) {
+      want *= this.boost
+      // close to the point: slow down (no jitter)
+      const near = Math.hypot(dx, dy)
+      if (near < len * 0.3) want *= Math.max(0.15, near / (len * 0.3))
+    } else if (this.restLeft > 0) {
       this.restLeft -= dt
       want *= 0.15
       if (this.restLeft <= 0) this.pickTarget(W, H)
@@ -186,7 +219,7 @@ export class Fish2 {
     // steer slowly towards the point (also in depth); towards us = +π/2
     const goal = Math.atan2(-dz, dx)
     const diff = wrapAngle(goal - this.yaw)
-    const max = S.turnRate * DEG
+    const max = S.turnRate * DEG * (chasing ? 2 : 1)
     const rateWant = Math.max(-max, Math.min(max, diff * 1.2))
     this.yawRate += (rateWant - this.yawRate) * Math.min(1, dt * 1.5)
     this.yaw = wrapAngle(this.yaw + this.yawRate * dt)
@@ -318,6 +351,8 @@ function cellLetters(data: Uint8ClampedArray, bw: number, bh: number, sx: number
 
 export class Fish2Layer {
   fish: Fish2[] = []
+  /** single letters drawn on top, in canvas px (set by the scene every frame) */
+  marks: { x: number; y: number; ch: string }[] = []
   private ctx: CanvasRenderingContext2D
   private hidden = document.createElement('canvas')
   private hctx = this.hidden.getContext('2d', { willReadFrequently: true })!
@@ -462,6 +497,11 @@ export class Fish2Layer {
         const c = Math.round(bb.x / cellW), r = Math.round(bb.y / lineH)
         if (c >= 0 && c < cols && r >= 0 && r < rows) ctx.fillText(ch, c * cellW, r * lineH)
       }
+    }
+    // extra letters (food pellets, the pointer pellet)
+    for (const mk of this.marks) {
+      const c = Math.round(mk.x / cellW), r = Math.round(mk.y / lineH)
+      if (c >= 0 && c < cols && r >= 0 && r < rows) ctx.fillText(mk.ch, c * cellW, r * lineH)
     }
   }
 }

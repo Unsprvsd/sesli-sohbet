@@ -16,6 +16,12 @@ type Props = {
     /** why buying is not possible right now ('' = it is possible) */
     whyNot: string
     buy: (kind: FishKind, name: string) => Promise<{ ok: true } | { ok: false; reason: string }>
+    /** food in hand (1 point per drop) */
+    feed: {
+      whyNot: string
+      /** take food in hand (the panel closes) */
+      pick: () => void
+    }
   }
 }
 
@@ -88,6 +94,20 @@ export default function Shop(p: Props) {
             <span>aquarium</span>
             <b>~v~ {p.points}</b>
           </div>
+          <button
+            className="shop-item"
+            disabled={!!aq.feed.whyNot || waiting}
+            aria-label="feed"
+            title={aq.feed.whyNot || 'feed: take food in hand, click in the tank to drop it'}
+            onClick={() => {
+              aq.feed.pick()
+              cancelBuy()
+              setOpen(false)
+            }}
+          >
+            <span>feed</span>
+            <span className="cost">~v~ 1</span>
+          </button>
           {AQUARIUM_ITEMS.map((it) => (
             <button
               key={it.kind}

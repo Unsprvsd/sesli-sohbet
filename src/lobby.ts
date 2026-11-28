@@ -66,6 +66,11 @@ export type AquaMsg =
   // admin -> everyone: answer for the buyer `to`
   | { type: 'buy-ok'; reqId: string; to: string; price: number }
   | { type: 'buy-no'; reqId: string; to: string; reason: string }
+  // dropper -> everyone: I drop food here (x, y = 0..1 of the tank)
+  | { type: 'feed'; reqId: string; x: number; y: number }
+  // admin -> everyone: this fish eats that food; `to` = the dropper (pays 1 point)
+  | { type: 'fed'; reqId: string; x: number; y: number; fishId: string; to: string }
+  | { type: 'feed-no'; reqId: string; to: string; reason: string }
 
 export type AquaListener = (msg: AquaMsg, fromUserId: string) => void
 
@@ -96,6 +101,10 @@ function isAquaMsg(m: unknown): m is AquaMsg {
   }
   if (x.type === 'buy-ok') return short(x.reqId, 40) && short(x.to, 128) && num(x.price)
   if (x.type === 'buy-no') return short(x.reqId, 40) && short(x.to, 128) && typeof x.reason === 'string' && x.reason.length <= 100
+  const unit = (v: unknown) => num(v) && (v as number) >= 0 && (v as number) <= 1
+  if (x.type === 'feed') return short(x.reqId, 80) && unit(x.x) && unit(x.y)
+  if (x.type === 'fed') return short(x.reqId, 80) && unit(x.x) && unit(x.y) && short(x.fishId, 40) && short(x.to, 128)
+  if (x.type === 'feed-no') return short(x.reqId, 80) && short(x.to, 128) && typeof x.reason === 'string' && x.reason.length <= 100
   return false
 }
 

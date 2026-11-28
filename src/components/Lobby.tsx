@@ -319,7 +319,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   )
 
   // The shared aquarium tank (the admin's browser is the source of truth).
-  const { tank, adminOnline, buyFish } = useTank({
+  const { tank, adminOnline, buyFish, feedAt, onFed } = useTank({
     srv,
     adminKey,
     adminPublicKey: config?.adminKey ?? null,
@@ -330,6 +330,24 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onAqua,
   })
   const fishPriceNow = tank ? fishPrice(tank) : 0
+
+  // Food in hand: the pointer is a pellet in the aquarium; a click drops it (1 point).
+  const [holding, setHolding] = useState(false)
+  const stopHolding = useCallback(() => setHolding(false), [])
+  useEffect(() => {
+    if (env !== 'aquarium') setHolding(false)
+  }, [env])
+  const scoreNowRef = useRef(gullScore)
+  scoreNowRef.current = gullScore
+  const dropFood = useCallback(
+    async (reqId: string, x: number, y: number) => {
+      if (scoreNowRef.current < 1) return { ok: false as const, reason: 'you need 1 point' }
+      const r = await feedAt(reqId, x, y)
+      if (r.ok) addScore(-1) // paid only when the admin said yes
+      return r
+    },
+    [feedAt, addScore],
+  )
 
   const editConfig = async (change: (c: ServerConfig) => ServerConfig) => {
     if (!adminKey || !config) return
@@ -994,6 +1012,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               adminOnline={adminOnline}
               others={users.filter((u) => u.env === env && u.id !== selfId).map((u) => u.name)}
               onLeave={() => setEnv(null)}
+              holding={holding}
+              onStopHolding={stopHolding}
+              onDrop={dropFood}
+              onFed={onFed}
             />
           )}
 
@@ -1082,6 +1104,18 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                     const r = await buyFish(kind, name, fishPriceNow)
                     if (r.ok) addScore(-fishPriceNow)
                     return r
+                  },
+                  feed: {
+                    whyNot: !tank
+                      ? 'the aquarium is not ready yet'
+                      : !adminOnline
+                        ? 'the aquarium opens when the admin is online'
+                        : tank.fish.length === 0
+                          ? 'the tank is empty'
+                          : gullScore < 1
+                            ? 'you need 1 point'
+                            : '',
+                    pick: () => setHolding(true),
                   },
                 }
               : undefined

@@ -1641,6 +1641,11 @@ button.shop-item:disabled {
   font-family: var(--font);
 }
 
+/* food in hand: the pellet letter replaces the pointer over the tank */
+.env-view.holding .env-canvas {
+  cursor: none;
+}
+
 .env-note {
   position: absolute;
   left: 0;
