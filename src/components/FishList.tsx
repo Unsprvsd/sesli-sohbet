@@ -1,7 +1,10 @@
 // Right panel (bottom half, only in the aquarium): the fish and how hungry they are.
 
 import { useEffect, useState } from 'react'
-import { fullness, moodOf, type Tank } from '../aquarium/tank'
+import { fullness, growth, moodOf, type Tank } from '../aquarium/tank'
+
+// a small word for the age; no numbers
+const stage = (g: number) => (g < 0.34 ? ' · baby' : g < 1 ? ' · young' : '')
 
 export default function FishList({ tank }: { tank: Tank }) {
   // re-render now and then so the bars move
@@ -23,10 +26,10 @@ export default function FishList({ tank }: { tank: Tank }) {
         {rows.map(({ f, full }) => {
           const mood = moodOf(full)
           return (
-            <li key={f.id} title={`hunger: ${Math.round(full * 100)}% full · fed ${f.feeds} times`}>
+            <li key={f.id} title={`hunger: ${Math.round(full * 100)}% full`}>
               <div className="fish-top">
                 <b className="fish-name">{f.name}</b>
-                <small>{f.kind}</small>
+                <small>{f.kind}{stage(growth(f, now))}</small>
                 <span className="fish-mood">{mood}</span>
               </div>
               <div className="fish-bar">

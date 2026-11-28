@@ -4,11 +4,11 @@
 // Each person's fish swim on their own (not the same positions for everyone).
 
 import { Fish2, Fish2Layer } from './fish2'
-import { fullness } from '../../aquarium/tank'
+import { fullness, growth, sizeOfGrowth } from '../../aquarium/tank'
 
 export const AQUARIUM = {}
 
-export type TankFishInfo = { id: string; kind: string; lastFedAt: number }
+export type TankFishInfo = { id: string; kind: string; lastFedAt: number; bornAt: number; feeds: number }
 
 export function startAquarium(canvas: HTMLCanvasElement) {
   const layer = new Fish2Layer(canvas)
@@ -22,12 +22,19 @@ export function startAquarium(canvas: HTMLCanvasElement) {
     const ids = new Set(wanted.map((f) => f.id))
     for (const id of [...fishById.keys()]) if (!ids.has(id)) fishById.delete(id)
     for (const f of wanted) {
-      if (!fishById.has(f.id)) fishById.set(f.id, new Fish2(layer.W, layer.H, f.kind))
+      if (!fishById.has(f.id)) {
+        const fish = new Fish2(layer.W, layer.H, f.kind)
+        fish.sizeMul = sizeOfGrowth(growth(f, Date.now()))
+        fishById.set(f.id, fish)
+      }
     }
     // keep the order of the list
     layer.fish = wanted.map((f) => fishById.get(f.id)!)
     mood()
   }
+
+  // the size each fish is growing towards
+  const sizeGoal = new Map<string, number>()
 
   // hungry fish swim slower, empty ones are sad (checked about once a second)
   const mood = () => {
@@ -38,6 +45,7 @@ export function startAquarium(canvas: HTMLCanvasElement) {
       const full = fullness(f, now)
       fish.speedMul = full >= 0.25 ? 1 : 0.35 + 0.65 * (full / 0.25)
       fish.sad = full <= 0
+      sizeGoal.set(f.id, sizeOfGrowth(growth(f, now)))
     }
   }
   let moodAt = 0
@@ -53,6 +61,11 @@ export function startAquarium(canvas: HTMLCanvasElement) {
     if (now - moodAt > 1000) {
       moodAt = now
       mood()
+    }
+    // grow smoothly
+    for (const [id, goal] of sizeGoal) {
+      const fish = fishById.get(id)
+      if (fish) fish.sizeMul += (goal - fish.sizeMul) * Math.min(1, dt * 0.5)
     }
     layer.update(dt)
     layer.draw()

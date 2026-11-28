@@ -53,6 +53,18 @@ export function moodOf(full: number): 'full' | 'ok' | 'hungry' | 'sad' {
   return full > 0 ? 'hungry' : 'sad'
 }
 
+/** A fish needs 3 days (or 15 meals, or a mix) to be fully grown. */
+export const GROW_MS = 3 * 24 * 60 * 60 * 1000
+export const GROW_FEEDS = 15
+
+/** 0 = just born (baby), 1 = adult */
+export function growth(f: { bornAt: number; feeds: number }, now: number): number {
+  return Math.max(0, Math.min(1, (now - f.bornAt) / GROW_MS + f.feeds / GROW_FEEDS))
+}
+
+/** A baby is 40 % of the adult length. */
+export const sizeOfGrowth = (g: number) => 0.4 + 0.6 * g
+
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 
 /** Strict check of a tank body. Returns null if anything looks wrong. */

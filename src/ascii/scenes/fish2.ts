@@ -115,6 +115,8 @@ export class Fish2 {
   bubbles: Bubble[] = []
   /** 1 = normal; lower = slower (hungry fish). The studio never changes it. */
   speedMul = 1
+  /** 1 = adult; smaller = baby. The studio never changes it. */
+  sizeMul = 1
   /** sad fish stay low in the tank and look dim */
   sad = false
   /** which fish (KINDS key); null = the studio setting FISH2.kind */
@@ -149,7 +151,7 @@ export class Fish2 {
   }
 
   scale() {
-    return 1 - FISH2.depth * this.zn
+    return (1 - FISH2.depth * this.zn) * this.sizeMul
   }
 
   private pickTarget(W: number, H: number) {
@@ -170,7 +172,7 @@ export class Fish2 {
     const dy = this.ty - this.y
     const dist = Math.hypot(dx, dz)
 
-    let want = S.speed * H * this.speedMul
+    let want = S.speed * H * this.speedMul * (0.6 + 0.4 * this.sizeMul)
     if (this.restLeft > 0) {
       this.restLeft -= dt
       want *= 0.15
@@ -201,7 +203,7 @@ export class Fish2 {
 
     // swim cycle: faster when it swims fast or turns
     const sp = this.speedNow / Math.max(1, S.speed * H)
-    this.phase = (this.phase + (dt / this.meta.cycle) * S.swimSpeed * (0.4 + 0.6 * this.speedMul) * (0.5 + 0.6 * Math.min(1.5, sp) + Math.min(0.5, Math.abs(this.yawRate)))) % 1
+    this.phase = (this.phase + (dt / this.meta.cycle) * S.swimSpeed * (1 + 0.5 * (1 - this.sizeMul)) * (0.4 + 0.6 * this.speedMul) * (0.5 + 0.6 * Math.min(1.5, sp) + Math.min(0.5, Math.abs(this.yawRate)))) % 1
 
     const tiltGoal = Math.max(-1, Math.min(1, -this.vy / Math.max(1, this.speedNow + 5))) * S.tilt * DEG
     this.tiltNow += (tiltGoal - this.tiltNow) * Math.min(1, dt * 3)
