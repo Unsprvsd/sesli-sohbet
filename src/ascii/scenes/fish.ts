@@ -92,6 +92,10 @@ function clip(kind: string) {
   return { ...k, img, ready: img.complete && img.naturalWidth > 0 }
 }
 
+// small canvas where the turn slices are put together (shared, one fish draws at a time)
+const turnCanvas = document.createElement('canvas')
+const turnCtx = turnCanvas.getContext('2d')!
+
 type Bubble = { x: number; y: number; r: number; age: number; wob: number }
 type Turn = { from: number; to: number; t: number }
 
@@ -238,15 +242,17 @@ export class Fish {
     const sy = Math.floor(f / meta.cols) * meta.h
     const boxW = S.size * H * c.box * this.scale()
     const boxH = (boxW * meta.h) / meta.w
-    const base = S.brightness * (1 - 0.5 * S.depth * this.z) // far = darker
-    const face = this.face
+    // far = darker (water between us and the fish). No canvas filters here: they are
+    // very slow (each one works on the whole canvas). Brightness / contrast are done on
+    // the pixels later, only around the fish (FishLayer.draw).
+    const fog = 1 - 0.5 * S.depth * this.z
     h.save()
     h.translate(this.x, this.y)
-    h.rotate(this.tiltNow * face)
+    h.rotate(this.tiltNow * this.face)
+    h.globalAlpha = fog
 
     if (!this.turn) {
       h.scale(Math.cos(this.yaw) >= 0 ? 1 : -1, 1)
-      h.filter = `brightness(${base}) contrast(${S.contrast})`
       h.drawImage(c.img, sx, sy, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
       h.restore()
       return
@@ -255,11 +261,11 @@ export class Fish {
     // 2.5D turn: slices along the body. Each slice has its own angle (head first);
     // walking along the body we add up where each slice ends on screen (x) and how far
     // it comes towards us (z). Seen edge-on a slice is thin; past edge-on we see its
-    // other side (mirrored picture).
+    // other side (mirrored picture). The slices are put together on a small canvas
+    // (clip pixels), then drawn on the big one in one go.
     const N = Math.max(4, Math.round(S.turnSlices))
-    const step = boxW / N
-    const srcW = meta.w / N
-    const thick = S.turnThick * (boxW / c.box)
+    const step = meta.w / N // in clip pixels
+    const thick = (S.turnThick * meta.w) / c.box
     const px = new Float32Array(N + 1)
     const pz = new Float32Array(N + 1)
     const ang = new Float32Array(N)
@@ -272,26 +278,40 @@ export class Fish {
     const mid = N / 2
     const mx = (px[Math.floor(mid)] + px[Math.ceil(mid)]) / 2
     const mz = (pz[Math.floor(mid)] + pz[Math.ceil(mid)]) / 2
-    // draw far slices first, near slices last (they cover the far ones)
-    const order = Array.from({ length: N }, (_, i) => i).sort(
-      (a, b) => pz[a] + pz[a + 1] - (pz[b] + pz[b + 1]),
-    )
-    // the clip has transparency around the fish, so nearer slices cover farther ones
+    // far slices first, near slices last (they cover the far ones: the clip has
+    // transparency around the fish)
+    const order = Array.from({ length: N }, (_, i) => i).sort((a, b) => pz[a] + pz[a + 1] - (pz[b] + pz[b + 1]))
+    const tw = Math.ceil(meta.w * (1 + S.turnDepth) + 4)
+    const th = Math.ceil(meta.h * (1 + S.turnDepth) + 4)
+    if (turnCanvas.width !== tw || turnCanvas.height !== th) {
+      turnCanvas.width = tw
+      turnCanvas.height = th
+    }
+    const t = turnCtx
+    t.setTransform(1, 0, 0, 1, 0, 0)
+    t.clearRect(0, 0, tw, th)
     for (const i of order) {
       const cs = Math.cos(ang[i])
       const cz = (pz[i] + pz[i + 1]) / 2 - mz
       // perspective: nearer (cz > 0) = bigger, in height AND width, and further out
-      const ky = Math.max(0.3, 1 + (S.turnDepth * cz) / (boxW / 2))
+      const ky = Math.max(0.3, 1 + (S.turnDepth * cz) / (meta.w / 2))
       const cx = ((px[i] + px[i + 1]) / 2 - mx) * ky
       const w = (Math.abs(cs) * step + Math.abs(Math.sin(ang[i])) * thick * 0.5) * ky + 0.6
-      const shade = 1 - S.turnShade * (1 - Math.abs(cs))
-      h.save()
-      h.translate(cx, 0)
-      h.scale(cs >= 0 ? 1 : -1, ky)
-      h.filter = `brightness(${base * shade}) contrast(${S.contrast})`
-      h.drawImage(c.img, sx + i * srcW, sy, srcW, meta.h, -w / 2, -boxH / 2, w, boxH)
-      h.restore()
+      const hh = meta.h * ky
+      t.setTransform(cs >= 0 ? 1 : -1, 0, 0, 1, tw / 2 + cx, th / 2)
+      t.globalCompositeOperation = 'source-over'
+      t.drawImage(c.img, sx + i * step, sy, step, meta.h, -w / 2, -hh / 2, w, hh)
+      // edge-on = darker: a see-through black layer only on this slice's fish pixels
+      const dark = S.turnShade * (1 - Math.abs(cs))
+      if (dark > 0.01) {
+        t.globalCompositeOperation = 'source-atop'
+        t.fillStyle = `rgba(0,0,0,${dark})`
+        t.fillRect(-w / 2, -hh / 2, w, hh)
+      }
     }
+    t.globalCompositeOperation = 'source-over'
+    const k = boxW / meta.w // clip pixels -> screen
+    h.drawImage(turnCanvas, (-tw / 2) * k, (-th / 2) * k, tw * k, th * k)
     h.restore()
   }
 
@@ -389,6 +409,25 @@ export class FishLayer {
     this.key = this.settingsKey()
   }
 
+  private lut = new Uint8ClampedArray(256)
+  private lutKey = ''
+  /** grey value -> grey value after brightness, contrast and grey steps */
+  private toneTable() {
+    const S = FISH
+    const key = `${S.brightness}|${S.contrast}|${S.levels}`
+    if (key !== this.lutKey) {
+      this.lutKey = key
+      for (let v = 0; v < 256; v++) {
+        let x = ((v / 255) * S.brightness - 0.5) * S.contrast + 0.5
+        x = Math.max(0, Math.min(1, x))
+        if (S.levels >= 2) x = Math.round(x * (S.levels - 1)) / (S.levels - 1)
+        this.lut[v] = x * 255
+      }
+      this.lut[0] = 0 // the black background stays black
+    }
+    return this.lut
+  }
+
   hitTest(x: number, y: number): Fish | null {
     return (
       this.fish.find((f) => Math.hypot(x - f.x, y - f.y) <= FISH.hitRadius * FISH.size * this.H * f.scale()) ?? null
@@ -416,20 +455,15 @@ export class FishLayer {
       const bw = c1 - c0, bh = r1 - r0
       if (bw > 0 && bh > 0) {
         hctx.setTransform(1, 0, 0, 1, 0, 0)
-        hctx.filter = 'none'
         hctx.fillStyle = '#000'
         hctx.fillRect(c0 * sx, r0 * sy, bw * sx, bh * sy)
         hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
         f.draw(hctx, this.H)
         const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
-        // fewer grey steps = a more "drawn" look
-        if (S.levels >= 2) {
-          const q = S.levels - 1
-          for (let p = 0; p < data.length; p += 4) {
-            const v = Math.round((data[p] / 255) * q) * (255 / q)
-            data[p] = data[p + 1] = data[p + 2] = v
-          }
-        }
+        // brightness + contrast (+ fewer grey steps = a more "drawn" look), with a
+        // table of 256 values; only the pixels around the fish
+        const lut = this.toneTable()
+        for (let p = 0; p < data.length; p += 4) data[p] = data[p + 1] = data[p + 2] = lut[data[p]]
         const write = (lines: string[]) =>
           lines.forEach((line, y) => {
             if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
