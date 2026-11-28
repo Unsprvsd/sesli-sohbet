@@ -11,7 +11,7 @@
 import { applyFinal } from '../tune'
 
 export const TANKVIEW = {
-  fontSize: 7, // letter size
+  fontSize: 5, // letter size (small = quiet background, the fish stand out)
   lineHeight: 1.15,
   fps: 30, // frames per second (lower = less work)
   // ---- box ----
@@ -25,14 +25,14 @@ export const TANKVIEW = {
   // ---- water surface ----
   surfaceColor: '#d6eee6',
   surfaceLetters: ' _-~=', // from low to high wave (space = gap)
-  surfaceBright: 0.95,
+  surfaceBright: 0.8,
   waveSpeed: 0.6,
   waveSize: 1, // bigger = longer waves
   // ---- light beams ----
   beamColor: '#8fb8ac',
   beamLetters: '.:|', // from faint to bright
   beams: 6,
-  beamBright: 1.1,
+  beamBright: 0.8,
   beamWidth: 0.035, // part of the width
   beamSlant: 0.2, // sideways per step down (0 = straight down)
   beamSway: 0.4, // how much they move left / right
@@ -42,7 +42,7 @@ export const TANKVIEW = {
   floorColor: '#a2a89c',
   gravelNear: 'oO0o@', // gravel letters near the glass
   gravelFar: '.,:o°', // gravel letters far away
-  floorBright: 0.6,
+  floorBright: 0.45,
   floorGaps: 0.15, // part of the floor cells left empty
   caustics: 0.8, // moving light pattern on the floor / stones
   causticSize: 1,
