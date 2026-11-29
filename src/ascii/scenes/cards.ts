@@ -91,6 +91,7 @@ export const CARDS = {
     fieldInside: 0, // field inside the porthole (x field brightness)
     patches: 0, // brighter / darker patches in the field (0 = even)
     wheel: 0.55, // card back: colour wheel radius (x symbol size)
+    backField: false, // card back: fill with letters too (false = only the colour wheel)
     dots: 0, // wild cards: coloured lights around the saucer
     scan: 0, // dark scan lines over the card (0 = off)
     glow: 0, // neon glow (0 = off, clean)
@@ -712,7 +713,8 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
         }
         if (dr < ringT + ch * 0.8) continue // dark gap on both sides of the ring
       }
-      // 5. the letter field (patchy), dimmer inside the porthole
+      // 5. the letter field (patchy), dimmer inside the porthole; the back stays empty (unless backField)
+      if (back && !N.backField) continue
       if (rnd(x, y, 6) > N.fieldDensity) continue
       const patch = 1 - N.patches + N.patches * patchNoise(x / 6, y / 3.5, seed) * 1.4
       let t = N.fieldBright * patch * (0.7 + 0.3 * rnd(x, y, 8))
