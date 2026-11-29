@@ -307,8 +307,15 @@ function plant(g: DecorGrid, it: DecorItem, time: number, red: boolean) {
     }
   }
 
+  // stems spread evenly left + right of the centre (in a shuffled order), a little jitter;
+  // so the plant always stands on its own spot (pure random stems could all land on one side)
+  const slots = Array.from({ length: nStems }, (_, k) => (nStems === 1 ? 0 : (k / (nStems - 1)) * 2 - 1))
+  for (let k = slots.length - 1; k > 0; k--) {
+    const j = Math.floor(rnd() * (k + 1))
+    ;[slots[k], slots[j]] = [slots[j], slots[k]]
+  }
   for (let k = 0; k < nStems; k++) {
-    const x0 = p.x + (rnd() - 0.5) * 2 * spread
+    const x0 = p.x + (slots[k] * 0.8 + (rnd() - 0.5) * 0.3) * spread
     const h = H0 * (0.45 + 0.55 * rnd())
     const lean = ((x0 - p.x) / Math.max(1, spread)) * 0.15 + (rnd() - 0.5) * 0.12
     const curve = (rnd() - 0.5) * 0.25
