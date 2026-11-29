@@ -126,8 +126,12 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
     order.forEach((k, step) => window.setTimeout(() => setTurn(k), 700 * step))
     window.setTimeout(() => setTurn(-1), 700 * order.length)
   }
+  /** I may draw only when it's my turn and NO card in my hand can be played */
+  const hasPlayable = hand.some((c) => canPlay(c, top, color))
+  const canDraw = turn === -1 && !hasPlayable && drawLeft > 0
+  const drawTitle = hasPlayable ? 'You have a card you can play' : 'Draw a card'
   const draw = () => {
-    if (turn !== -1 || drawLeft <= 0) return
+    if (!canDraw) return
     flyIn.current = true
     setHand((h) => [...h, randomFace()])
     setDrawLeft((n) => n - 1)
@@ -222,7 +226,7 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
         {phase === 'play' ? (
           <div className="piles">
             <div className="pile">
-              <button ref={drawRef} className="pile-stack" onClick={draw} disabled={turn !== -1} title="Draw a card">
+              <button ref={drawRef} className="pile-stack" onClick={draw} disabled={!canDraw} title={drawTitle}>
                 <CardView face={{ color: 'wild', kind: 'back' }} scale={0.62} />
               </button>
               <small className="muted">draw · {drawLeft}</small>
@@ -311,7 +315,7 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
                     final card!
                   </button>
                 )}
-                <button className="btn ghost" onClick={draw} disabled={turn !== -1}>
+                <button className="btn ghost" onClick={draw} disabled={!canDraw} title={drawTitle}>
                   draw
                 </button>
               </span>
