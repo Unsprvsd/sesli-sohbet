@@ -45,6 +45,12 @@ export const FISH3 = {
   lightColor: '#fff2d8',
   solid: 1, // dark body behind the letters (the tank does not show through)
   bodyColor: '#020403',
+  // ---- details (from the second parts sheet clown3dq.webp) ----
+  finDark: 0.55, // side fin: darker orange (part of the normal light)
+  finLine: '#140603', // black line around the side fin
+  eyeRing: '#fff3dc', // the eye ring
+  eyeGlint: '#ffffff', // colour of the eye letter
+  eyeLetter: '@', // the letter in the middle of the eye
 }
 applyFinal(FISH3, 'fish3')
 
@@ -74,6 +80,8 @@ export class Fish3Layer {
   private hctx = this.hidden.getContext('2d', { willReadFrequently: true })!
   private partCv = document.createElement('canvas') // parts picture (colours)
   private pctx = this.partCv.getContext('2d', { willReadFrequently: true })!
+  private part2Cv = document.createElement('canvas') // side fin + eye picture
+  private qctx = this.part2Cv.getContext('2d', { willReadFrequently: true })!
   private glowCv = document.createElement('canvas')
   private gx = this.glowCv.getContext('2d')!
   private matcher: ShapeAscii | null = null
@@ -109,8 +117,8 @@ export class Fish3Layer {
     this.matcher = new ShapeAscii(this.font, S.fontSize, this.cellW, this.lineH, {
       chars: S.letters, sub: [6, 9], contrast: S.edgeSharp, minInk: S.minInk,
     })
-    this.hidden.width = this.partCv.width = cols * this.matcher.sx
-    this.hidden.height = this.partCv.height = rows * this.matcher.sy
+    this.hidden.width = this.partCv.width = this.part2Cv.width = cols * this.matcher.sx
+    this.hidden.height = this.partCv.height = this.part2Cv.height = rows * this.matcher.sy
     this.glowCv.width = Math.max(1, Math.ceil(this.W / 4))
     this.glowCv.height = Math.max(1, Math.ceil(this.H / 4))
     this.gx.setTransform(0.25, 0, 0, 0.25, 0, 0)
@@ -197,8 +205,17 @@ export class Fish3Layer {
       const kindBefore = f.kind
       f.kind = 'clown-parts'
       f.draw(pctx, this.H)
+      // 3) side fin + eye picture (same pose)
+      const qctx = this.qctx
+      qctx.setTransform(1, 0, 0, 1, 0, 0)
+      qctx.globalCompositeOperation = 'source-over'
+      qctx.clearRect(px0, py0, bw * sx, bh * sy)
+      tf(qctx)
+      f.kind = 'clown-parts2'
+      f.draw(qctx, this.H)
       f.kind = kindBefore
       const pd = pctx.getImageData(px0, py0, bw * sx, bh * sy).data
+      const qd = qctx.getImageData(px0, py0, bw * sx, bh * sy).data
       const rowW = bw * sx
       const fog = 1 - 0.6 * FISH2.depth * f.zn
       // fish cell = cell index relative to the fish (flashing letters stay on the body)
@@ -206,11 +223,14 @@ export class Fish3Layer {
       const cov = new Float32Array(bw * bh)
       type Out = { x: number; y: number; ch: string; col: string; a: number; glow: boolean }
       const outs: Out[] = []
-      const cells: { i: number; x: number; y: number; ch: string; g: number; wh: number; dk: number; li: number }[] = []
+      const finA = new Float32Array(bw * bh) // side fin amount per cell
+      type C = { i: number; x: number; y: number; ch: string; g: number; wh: number; dk: number; li: number; ring: number; pup: number }
+      const cells: C[] = []
+      let glint: C | null = null // the pupil cell that gets the small shine
       for (let y = 0; y < bh; y++) {
         const line = lines[y] ?? ''
         for (let x = 0; x < bw; x++) {
-          let as = 0, ws = 0, ds = 0, ls = 0, gs = 0
+          let as = 0, ws = 0, ds = 0, ls = 0, gs = 0, fs = 0, rs = 0, ps = 0
           for (let j = 0; j < sy; j++) {
             const o = ((y * sy + j) * rowW + x * sx) * 4
             for (let i = 0; i < sx; i++) {
@@ -221,12 +241,23 @@ export class Fish3Layer {
               ds += pd[q + 1] * a
               ls += pd[q + 2] * a
               gs += data[q]
+              const a2 = qd[q + 3] / 255
+              fs += qd[q] * a2
+              rs += qd[q + 1] * a2
+              ps += qd[q + 2] * a2
             }
           }
-          cov[y * bw + x] = as / (sx * sy)
+          const n = sx * sy
+          cov[y * bw + x] = as / n
+          finA[y * bw + x] = as > 0.05 ? fs / as / 255 : 0
+          const ring = as > 0.05 ? rs / as / 255 : 0, pup = as > 0.05 ? ps / as / 255 : 0
           const ch = line[x] ?? ' '
-          if (ch === ' ' || as < 0.05) continue
-          cells.push({ i: y * bw + x, x: ox + (c0 + x) * cellW, y: oy + (r0 + y) * lineH, ch, g: gs / (sx * sy) / 255, wh: ws / as / 255, dk: ds / as / 255, li: ls / as / 255 })
+          if (as < 0.05) continue
+          const cell: C = { i: y * bw + x, x: ox + (c0 + x) * cellW, y: oy + (r0 + y) * lineH, ch, g: gs / n / 255, wh: ws / as / 255, dk: ds / as / 255, li: ls / as / 255, ring, pup }
+          if (pup > 0.3 && (!glint || pup > glint.pup)) glint = cell
+          // the eye is drawn even where the shape letter is empty
+          if (ch === ' ' && ring < 0.3 && pup < 0.3) continue
+          cells.push(cell)
         }
       }
       const inside = (i: number) => i >= 0 && i < cov.length && cov[i] > 0.3
@@ -236,6 +267,24 @@ export class Fish3Layer {
         // inside: letter by the picture brightness; outline: the shape-picked letter
         if (!rim && fill) c.ch = fill[Math.min(fill.length - 1, Math.floor(clamp01(c.g) * fill.length))]
         const t = clamp01(((c.li - S.lightLo) / Math.max(0.01, S.lightHi - S.lightLo)) * S.bright + (rim ? S.rim : 0))
+        // eye: dark pupil (no letter) with one small shine, bright ring around it
+        if (c.pup > 0.3) {
+          // the middle of the pupil: '@' (round ring with a dark middle = reads as an eye)
+          if (c === glint) outs.push({ x: c.x, y: c.y, ch: S.eyeLetter, col: S.eyeGlint, a: fog, glow: true })
+          continue
+        }
+        if (c.ring > 0.3) {
+          outs.push({ x: c.x, y: c.y, ch: 'o', col: S.eyeRing, a: fog, glow: true })
+          continue
+        }
+        // side fin: darker orange, with a black line around it
+        if (finA[c.i] > 0.45) {
+          const nb = (k: number) => k >= 0 && k < finA.length && cov[k] > 0.3 && finA[k] <= 0.45
+          const line = nb(c.i - 1) || nb(c.i + 1) || nb(c.i - bw) || nb(c.i + bw)
+          if (line) outs.push({ x: c.x, y: c.y, ch: c.ch === ' ' ? ':' : c.ch, col: S.finLine, a: fog, glow: false })
+          else outs.push({ x: c.x, y: c.y, ch: c.ch, col: oTab[step(t * S.finDark)], a: fog, glow: false })
+          continue
+        }
         // a few letters flash now and then (fixed on the body)
         if (S.twinkle > 0) {
           const cx = Math.round(c.x / cellW) - fc, cy = Math.round(c.y / lineH) - fr

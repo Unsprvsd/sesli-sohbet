@@ -26,6 +26,8 @@ import clownVideoUrl from '../fish/clown3dv.webp'
 import clownVideoMeta from '../fish/clown3dv.json'
 import clownPartsUrl from '../fish/clown3dp.webp'
 import clownPartsMeta from '../fish/clown3dp.json'
+import clownParts2Url from '../fish/clown3dq.webp'
+import clownParts2Meta from '../fish/clown3dq.json'
 
 type P2 = [number, number]
 
@@ -41,6 +43,8 @@ const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
   'clown-video': { url: clownVideoUrl, meta: clownVideoMeta },
   // fish v3 only: the same clownfish, but R = white amount, G = dark amount, B = light (lossless)
   'clown-parts': { url: clownPartsUrl, meta: clownPartsMeta },
+  // fish v3 only: R = side fin, G = eye ring, B = pupil (lossless)
+  'clown-parts2': { url: clownParts2Url, meta: clownParts2Meta },
 }
 
 export const BLOCKS = ' ░▒▓█'

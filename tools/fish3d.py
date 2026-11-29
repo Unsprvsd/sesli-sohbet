@@ -548,11 +548,23 @@ def main():
         Twhite = sstep(w0, w1, T).astype(np.float32)
         Tdark = (1 - sstep(d0, d1, T)).astype(np.float32)
         Tone = np.full_like(T, 0.55)  # mid grey skin: the light value does not run past white
+        # second parts sheet <kind>3dq: R = side fin, G = eye ring, B = pupil
+        Tfin = ((part == 1) | (part == 2)).astype(np.float32)
+        Tring = np.zeros_like(T)
+        Tpup = np.zeros_like(T)
+        if a.eye:
+            ex_, ey_, er_ = (float(v) for v in a.eye.split(','))
+            de_ = np.hypot(P[:, 0] - ex_, P[:, 1] - ey_)
+            side_ = (K == 0) & (np.abs(P[:, 2]) > 0.3 * body_z(m, a, ex_, ey_))
+            Tring = (side_ & (de_ < er_ * 1.1) & (de_ >= er_ * 0.62)).astype(np.float32)
+            Tpup = (side_ & (de_ < er_ * 0.62)).astype(np.float32)
         ptiles = []
+        qtiles = []
     tiles = []
     for ang in angles:
         row = []
         prow = []
+        qrow = []
         for f in range(a.frames):
             ph = 2 * math.pi * f / a.frames
             P1, N1 = pose_parts(P, N, part, info, ph, a)
@@ -565,9 +577,14 @@ def main():
                 dv, _ = render(P2, N2, Tdark, K, Aop, math.radians(ang), a, W, H, flat=True)
                 lv, _ = render(P2, N2, Tone, K, Aop, math.radians(ang), a, W, H)
                 prow.append((wv, dv, lv, al))
+                fv, _ = render(P2, N2, Tfin, K, Aop, math.radians(ang), a, W, H, flat=True)
+                rv, _ = render(P2, N2, Tring, K, Aop, math.radians(ang), a, W, H, flat=True)
+                pv, _ = render(P2, N2, Tpup, K, Aop, math.radians(ang), a, W, H, flat=True)
+                qrow.append((fv, rv, pv, al))
         tiles.append(row)
         if a.parts:
             ptiles.append(prow)
+            qtiles.append(qrow)
     if a.parts:
         psheet = np.zeros((H * len(angles), W * a.frames, 4), np.uint8)
         u8 = lambda x: np.clip(x * 255, 0, 255).astype(np.uint8)
@@ -581,6 +598,17 @@ def main():
         json.dump({'angles': len(angles), 'from': -90, 'to': 90, 'frames': a.frames, 'w': W, 'h': H,
                    'fishWidth': 0.8, 'cycle': 1.2}, open(os.path.join(OUT_DIR, pname + '.json'), 'w'), indent=2)
         print(f'wrote {pout} ({os.path.getsize(pout) // 1024} KB)')
+        qsheet = np.zeros_like(psheet)
+        for r, qrow in enumerate(qtiles):
+            for c, (fv, rv, pv, al) in enumerate(qrow):
+                # B, G, R, A -> in the browser: R = side fin, G = eye ring, B = pupil
+                qsheet[r * H:(r + 1) * H, c * W:(c + 1) * W] = np.dstack([u8(pv), u8(rv), u8(fv), u8(al)])
+        qname = a.kind + '3dq'
+        qout = os.path.join(OUT_DIR, qname + '.webp')
+        cv2.imwrite(qout, qsheet, [cv2.IMWRITE_WEBP_QUALITY, 101])
+        json.dump({'angles': len(angles), 'from': -90, 'to': 90, 'frames': a.frames, 'w': W, 'h': H,
+                   'fishWidth': 0.8, 'cycle': 1.2}, open(os.path.join(OUT_DIR, qname + '.json'), 'w'), indent=2)
+        print(f'wrote {qout} ({os.path.getsize(qout) // 1024} KB)')
     if not a.no_sheet:
         sheet = np.zeros((H * len(angles), W * a.frames, 4), np.uint8)
         for r, row in enumerate(tiles):
