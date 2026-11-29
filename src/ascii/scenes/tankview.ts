@@ -424,18 +424,14 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     return S.backLight * 0.5 * fall * (1 - S.lightRipples + S.lightRipples * ripple)
   }
 
-  /** navy light from the back bottom at a cell: strongest at the back floor line, in the middle,
-   *  fading upwards and to the sides, slowly rippling */
-  const underLightAt = (x: number, y: number, c: number, time: number) => {
+  /** navy light from the back bottom at a cell: along the WHOLE bottom (full width), strongest
+   *  at the back floor line, fading upwards, slowly rippling */
+  const underLightAt = (y: number, c: number, time: number) => {
     if (S.underLight <= 0) return 0
-    const k = scaleAt(1)
-    const bL = vx + (L - vx) * k, bR = vx + (R - vx) * k
     const d = Math.max(0, (floorBack - y) / Math.max(1, (floorBack - surfBack) * Math.max(0.05, S.underHeight)))
     if (d >= 1) return 0
-    const wx = (x - (bL + bR) / 2) / Math.max(1, (bR - bL) / 2)
-    const side = Math.max(0, 1 - 0.55 * wx * wx)
     const ripple = 0.4 + 0.6 * caustic(c / Math.max(1, cols) + 0.37, 0.8 - d * 0.5, time * 0.35)
-    return S.underLight * Math.pow(1 - d, 1.8) * side * (1 - S.lightRipples + S.lightRipples * ripple)
+    return S.underLight * Math.pow(1 - d, 1.8) * (1 - S.lightRipples + S.lightRipples * ripple)
   }
 
   const level = (b: number) => Math.min(LEVELS, Math.round(b * LEVELS))
@@ -561,7 +557,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
               uch = surfLetters.charCodeAt(Math.min(surfLetters.length - 1, Math.floor(f * surfLetters.length)))
             }
           }
-          const nb = underLightAt((c + 0.5) * cellW, y, c, time) // navy light from the back bottom
+          const nb = underLightAt(y, c, time) // navy light from the back bottom
           const letter = (v: number) => beamLetters.charCodeAt(Math.min(beamLetters.length - 1, Math.floor(clamp01(v * 1.6) * beamLetters.length)))
           if (nb > ub && nb > bb) put(i, L_UNDER, nb, letter(nb))
           else if (ub > bb) put(i, L_SURF, ub, uch)
