@@ -246,7 +246,7 @@ Discord/
   Localhost vs live looking different = browser zoom per site (Ctrl+0).
 - Feeding (2026-11-30, LIVE e6f74c1): the first fish that reaches the food gets full (dropper's
   screen decides, `ate` / `eaten` aqua messages, 30 s fallback = hungriest). vault/Decisions/041.
-- Local, NOT pushed (2026-11-30): bet box switch says "bet" in for-fun mode; aquarium chat opens
+- Pushed + LIVE (2026-11-30, 39333f1): bet box switch says "bet" in for-fun mode; aquarium chat opens
   on top of the tank; UFO no final card penalty when the turn comes straight back (2 players).
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
