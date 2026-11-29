@@ -1083,6 +1083,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               myName={name}
               others={users.filter((u) => u.game === game && u.id !== selfId).map((u) => u.name)}
               onLeave={() => setGame(null)}
+              myPoints={gullScore}
             />
           )}
 

@@ -1,12 +1,16 @@
+import { useMemo, useState } from 'react'
+import CardView from './CardView'
+import { SUITS, type CardFace, type CardKind } from '../ascii/scenes/cards'
+
 /** Game rooms: a table in the middle of the screen. You stay in your voice room.
- *  Step 1 = the room only (who sits at the table). The card game comes next. */
+ *  Step 2 = DESIGN PREVIEW: the screen layout with demo cards (no real game yet). */
 export const GAMES = [{ id: 'table', name: 'card table' }] as const
 
 export type GameId = (typeof GAMES)[number]['id']
 
 export const isGameId = (v: unknown): v is GameId => GAMES.some((g) => g.id === v)
 
-/** max people at one table (the card game will use this too) */
+/** max people at one table */
 export const MAX_SEATS = 6
 
 type Props = {
@@ -15,13 +19,62 @@ type Props = {
   /** other people at this table (names, in join order) */
   others: string[]
   onLeave: () => void
+  /** my gull points (for the bet box) */
+  myPoints: number
 }
 
-export default function GameRoom({ game, myName, others, onLeave }: Props) {
+// ---------------------------------------------------------------- demo data
+
+const KINDS: CardKind[] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'skip', 'reverse', 'draw2']
+const randomFace = (): CardFace =>
+  Math.random() < 0.08
+    ? { color: 'wild', kind: Math.random() < 0.5 ? 'wild' : 'draw4' }
+    : { color: SUITS[Math.floor(Math.random() * 4)], kind: KINDS[Math.floor(Math.random() * KINDS.length)] }
+
+/** can `c` go on top of `top` (current colour `color`)? */
+const canPlay = (c: CardFace, top: CardFace, color: string) =>
+  c.color === 'wild' || c.color === color || c.kind === top.kind
+
+const DEMO_NAMES = ['demo-ayse', 'demo-mert', 'demo-can']
+
+export default function GameRoom({ game, myName, others, onLeave, myPoints }: Props) {
   const info = GAMES.find((g) => g.id === game)
-  // me at the bottom, the others around the table (clockwise from the left)
-  const seats = [myName, ...others].slice(0, MAX_SEATS)
-  const watching = others.length + 1 - seats.length
+  const [phase, setPhase] = useState<'bet' | 'play'>('play')
+
+  // players around the table: the real ones, filled up with demo players for the preview
+  const opponents = useMemo(() => {
+    const names = others.slice(0, MAX_SEATS - 1)
+    for (const d of DEMO_NAMES) if (names.length < 3) names.push(d)
+    return names.map((name, i) => ({ name, cards: 3 + ((i * 5 + 4) % 6), bet: 10, inn: i !== 1 }))
+  }, [others])
+
+  // --- demo game state (only in this browser)
+  const [hand, setHand] = useState<CardFace[]>(() => Array.from({ length: 7 }, randomFace))
+  const [top, setTop] = useState<CardFace>({ color: 'red', kind: '7' })
+  const [color, setColor] = useState<string>('red')
+  const [drawLeft, setDrawLeft] = useState(64)
+  const [turn, setTurn] = useState(-1) // -1 = me, else opponent index
+  const [stake, setStake] = useState(10)
+  const [imIn, setImIn] = useState(false)
+
+  const play = (i: number) => {
+    const c = hand[i]
+    if (turn !== -1 || !canPlay(c, top, color)) return
+    setHand((h) => h.filter((_, j) => j !== i))
+    setTop(c)
+    // wild: (demo) pick a random colour; the real game will ask
+    setColor(c.color === 'wild' ? SUITS[Math.floor(Math.random() * 4)] : c.color)
+    setTurn(0)
+    window.setTimeout(() => setTurn(-1), 1400) // demo: the others "play" and it's my turn again
+  }
+  const draw = () => {
+    if (turn !== -1 || drawLeft <= 0) return
+    setHand((h) => [...h, randomFace()])
+    setDrawLeft((n) => n - 1)
+  }
+
+  const players = opponents.length + 1
+  const pot = stake * (opponents.filter((o) => o.inn).length + (imIn ? 1 : 0))
 
   return (
     <div className="env-view game-view">
@@ -30,41 +83,136 @@ export default function GameRoom({ game, myName, others, onLeave }: Props) {
           ~ {info?.name}
           <small className="muted">
             {' '}
-            · {seats.length}/{MAX_SEATS} at the table
-            {watching > 0 && ` · ${watching} watching`}
+            · {players}/{MAX_SEATS} players · pot {pot} ~v~
           </small>
         </span>
-        <button className="btn ghost" onClick={onLeave}>
-          Leave
-        </button>
+        <span className="game-bar-right">
+          <span className="seg" title="Design preview: switch between the two screens">
+            <button className={phase === 'bet' ? 'on' : ''} onClick={() => setPhase('bet')}>
+              before start
+            </button>
+            <button className={phase === 'play' ? 'on' : ''} onClick={() => setPhase('play')}>
+              in game
+            </button>
+          </span>
+          <button className="btn ghost" onClick={onLeave}>
+            Leave
+          </button>
+        </span>
       </div>
-      <div className="game-stage">
-        <div className="game-table">
-          <div className="game-center">
-            {seats.length < 2 ? (
-              <>
-                <p>waiting for players</p>
-                <small className="muted">a game needs 2 or more people at the table</small>
-              </>
-            ) : (
-              <>
-                <p>{seats.length} players ready</p>
-                <small className="muted">the card game comes in the next step</small>
-              </>
+
+      <div className="game-board">
+        {/* the others, across the top */}
+        <div className="opponents">
+          {opponents.map((o, i) => (
+            <div key={o.name + i} className={`opp ${phase === 'play' && turn === i ? 'turn' : ''}`}>
+              <div className="opp-name">
+                {phase === 'play' && turn === i && <span className="turn-mark">&gt; </span>}
+                {o.name}
+              </div>
+              {phase === 'play' ? (
+                <>
+                  <div className="mini-hand">
+                    {Array.from({ length: Math.min(o.cards, 8) }, (_, k) => (
+                      <CardView key={k} face={{ color: 'wild', kind: 'back' }} scale={0.22} />
+                    ))}
+                  </div>
+                  <small className="muted">
+                    {o.cards} cards · bet {o.bet}
+                  </small>
+                </>
+              ) : (
+                <small className={o.inn ? '' : 'muted'}>{o.inn ? `in · ${stake} ~v~` : 'deciding…'}</small>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* the middle: piles (in game) or the bet box (before start) */}
+        {phase === 'play' ? (
+          <div className="piles">
+            <div className="pile">
+              <button className="pile-stack" onClick={draw} disabled={turn !== -1} title="Draw a card">
+                <CardView face={{ color: 'wild', kind: 'back' }} scale={0.62} />
+              </button>
+              <small className="muted">draw · {drawLeft}</small>
+            </div>
+            <div className="pile">
+              <CardView face={top} scale={0.62} />
+              <small>
+                colour <span className={`swatch s-${color}`} /> {color}
+              </small>
+            </div>
+            <div className="pile-info">
+              <small className="muted">direction</small>
+              <span className="dir">&gt;&gt;</span>
+              <small className="muted">clockwise</small>
+            </div>
+          </div>
+        ) : (
+          <div className="bet-box">
+            <div className="bet-title">stake per player</div>
+            <div className="bet-row">
+              <button className="btn ghost" onClick={() => setStake((s) => Math.max(1, s - 5))} disabled={imIn}>
+                -
+              </button>
+              <span className="bet-amount">{stake} ~v~</span>
+              <button className="btn ghost" onClick={() => setStake((s) => Math.min(myPoints || 999, s + 5))} disabled={imIn}>
+                +
+              </button>
+            </div>
+            <small className="muted">
+              you have {myPoints} ~v~ · winner takes the pot ({pot} ~v~)
+            </small>
+            <button
+              className={`btn ${imIn ? 'ghost' : ''}`}
+              onClick={() => setImIn((v) => !v)}
+              disabled={!imIn && myPoints < stake}
+              title={!imIn && myPoints < stake ? 'Not enough points: catch some gulls first' : undefined}
+            >
+              {imIn ? 'out' : "I'm in"}
+            </button>
+            {!imIn && myPoints < stake && <small className="warn-text">not enough points for this stake</small>}
+            <small className="muted">the game starts when everyone at the table is in</small>
+          </div>
+        )}
+
+        {/* my hand, at the bottom */}
+        <div className={`my-area ${phase === 'play' && turn === -1 ? 'turn' : ''}`}>
+          <div className="my-line">
+            <span>
+              {phase === 'play' && turn === -1 && <span className="turn-mark">&gt; </span>}
+              <b>{myName}</b>
+              <small className="muted">
+                {' '}
+                {phase === 'play' ? ` · ${hand.length} cards${turn === -1 ? ' · your turn' : ''}` : imIn ? ' · in' : ''}
+              </small>
+            </span>
+            {phase === 'play' && (
+              <button className="btn ghost" onClick={draw} disabled={turn !== -1}>
+                draw
+              </button>
             )}
           </div>
+          {phase === 'bet' && <div className="hand-empty muted">your cards are dealt when the game starts</div>}
+          <div className="hand">
+            {phase === 'play' && hand.map((c, i) => {
+              const ok = phase === 'play' && turn === -1 && canPlay(c, top, color)
+              return (
+                <CardView
+                  key={i + c.color + c.kind}
+                  face={c}
+                  scale={0.62}
+                  className={ok ? 'playable' : 'blocked'}
+                  title={ok ? 'Play this card' : undefined}
+                  onClick={() => play(i)}
+                />
+              )
+            })}
+          </div>
         </div>
-        {seats.map((n, i) => {
-          // evenly around an ellipse, seat 0 (me) at the bottom
-          const a = Math.PI / 2 + (i * 2 * Math.PI) / seats.length
-          const style = { left: `${50 + 44 * Math.cos(a)}%`, top: `${50 + 42 * Math.sin(a)}%` }
-          return (
-            <div key={n + i} className={`seat ${i === 0 ? 'me' : ''}`} style={style}>
-              {i === 0 ? <b>{n}</b> : n}
-            </div>
-          )
-        })}
       </div>
+      <div className="design-note">design preview · demo cards, no real game yet</div>
     </div>
   )
 }

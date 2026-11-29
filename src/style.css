@@ -1727,42 +1727,208 @@ button.shop-item:disabled {
   color: var(--muted);
 }
 
-/* Game rooms: a table in the middle; seats (names) around it */
-.game-stage {
-  flex: 1;
-  min-height: 0;
-  position: relative;
-}
-
-.game-table {
-  position: absolute;
-  inset: 18% 16%;
-  border: 1px solid var(--line-2);
-  border-radius: 50%;
+/* Game rooms: card table (design preview). Clean lines: thin grey frames, black. */
+.game-bar-right {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 10px;
 }
 
-.game-center {
-  text-align: center;
-  font-size: 13px;
-}
-
-.game-center p {
-  margin: 0 0 4px;
-}
-
-.seat {
-  position: absolute;
-  transform: translate(-50%, -50%);
+/* two-way switch (before start / in game) */
+.seg {
+  display: inline-flex;
   border: 1px solid var(--line-2);
-  background: var(--bg);
-  padding: 4px 10px;
-  font-size: 13px;
-  white-space: nowrap;
+}
+.seg button {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 3px 10px;
+}
+.seg button.on {
+  color: var(--strong);
+  background: var(--active);
 }
 
-.seat.me {
+.game-board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 4px 4px;
+}
+
+/* the other players, across the top */
+.opponents {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.opp {
+  min-width: 130px;
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.opp.turn {
   border-color: var(--strong);
+}
+.turn-mark {
+  color: var(--strong);
+}
+.mini-hand {
+  display: flex;
+}
+.mini-hand .ufo-card + .ufo-card {
+  margin-left: -20px;
+}
+
+/* the middle: draw pile, discard pile, colour, direction */
+.piles {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 32px;
+}
+.pile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.pile-stack {
+  background: none;
+  border: none;
+  padding: 0;
+  /* two thin lines under the pile = more cards below */
+  box-shadow: 3px 3px 0 -1px #000, 3px 3px 0 0 var(--line-2), 6px 6px 0 -1px #000, 6px 6px 0 0 var(--line);
+}
+.pile-stack:not(:disabled):hover {
+  transform: translateY(-3px);
+}
+.pile-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-bottom: 20px;
+}
+.dir {
+  font-size: 18px;
+  color: var(--strong);
+}
+.swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  vertical-align: 0;
+}
+.s-red { background: #a3231f; }
+.s-blue { background: #1a5a91; }
+.s-yellow { background: #8f7a14; }
+.s-green { background: #1b7f39; }
+
+/* before start: the bet box */
+.bet-box {
+  align-self: center;
+  border: 1px solid var(--line-2);
+  padding: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.bet-title {
+  color: var(--muted);
+}
+.bet-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bet-row .btn {
+  padding: 2px 12px;
+}
+.bet-amount {
+  font-size: 18px;
+  color: var(--strong);
+  min-width: 80px;
+  text-align: center;
+}
+
+/* my hand, at the bottom */
+.my-area {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.my-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+.my-line .btn {
+  padding: 3px 12px;
+}
+.hand {
+  display: flex;
+  justify-content: center;
+  padding-top: 14px; /* room for the lift */
+  overflow-x: auto;
+}
+.hand .ufo-card + .ufo-card {
+  margin-left: -34px; /* overlap like a hand of cards */
+}
+
+.ufo-card {
+  display: block;
+  flex: none;
+  background: none;
+  border: none;
+  padding: 0;
+  position: relative;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.ufo-card canvas {
+  display: block;
+}
+.hand .ufo-card.playable {
+  cursor: pointer;
+}
+.hand .ufo-card.playable:hover {
+  transform: translateY(-14px);
+  z-index: 1;
+}
+.hand .ufo-card.blocked {
+  /* darker, but still solid (cards behind must not show through) */
+  filter: brightness(0.4);
+  cursor: default;
+}
+
+.hand-empty {
+  text-align: center;
+  font-size: 12px;
+  padding: 24px 0;
+}
+.warn-text {
+  color: var(--danger);
+}
+
+.design-note {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: right;
 }
