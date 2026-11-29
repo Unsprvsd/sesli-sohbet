@@ -1,0 +1,59 @@
+// Starts the aquarium tank view in a Web Worker (its own thread, see tankWorker.ts).
+// Two fresh canvases are put over `place` (the tank's spot in the page): the background
+// layer and the plants on top. Both are handed to the worker (OffscreenCanvas); the page
+// only tells it the size. Browsers without OffscreenCanvas use the normal page version.
+
+import { startTankView } from '../ascii/scenes/tankview'
+
+export function startTankViewFast(place: HTMLCanvasElement): () => void {
+  const parent = place.parentElement
+  if (!parent || typeof OffscreenCanvas === 'undefined' || !('transferControlToOffscreen' in place)) return startTankView(place)
+
+  // fresh canvases each time (a canvas can be handed to a worker only once)
+  const bg = document.createElement('canvas')
+  const front = document.createElement('canvas')
+  for (const c of [bg, front]) {
+    c.setAttribute('aria-hidden', 'true')
+    c.style.position = 'absolute'
+    c.style.pointerEvents = 'none'
+    parent.insertBefore(c, place) // under `place` and everything after it (the fish)
+  }
+  const size = () => ({ W: place.clientWidth, H: place.clientHeight, dpr: window.devicePixelRatio || 1 })
+  const fit = () => {
+    for (const c of [bg, front]) {
+      c.style.left = `${place.offsetLeft}px`
+      c.style.top = `${place.offsetTop}px`
+      c.style.width = `${place.clientWidth}px`
+      c.style.height = `${place.clientHeight}px`
+    }
+  }
+  fit()
+
+  let worker: Worker
+  try {
+    worker = new Worker(new URL('./tankWorker.ts', import.meta.url), { type: 'module' })
+    const offBg = bg.transferControlToOffscreen()
+    const offFront = front.transferControlToOffscreen()
+    worker.postMessage(
+      { type: 'start', canvas: offFront, bg: offBg, size: size(), font: getComputedStyle(place).fontFamily || 'monospace' },
+      [offFront, offBg],
+    )
+  } catch {
+    bg.remove()
+    front.remove()
+    return startTankView(place)
+  }
+
+  const ro = new ResizeObserver(() => {
+    fit()
+    worker.postMessage({ type: 'size', size: size() })
+  })
+  ro.observe(place)
+  return () => {
+    ro.disconnect()
+    worker.postMessage({ type: 'stop' })
+    window.setTimeout(() => worker.terminate(), 200)
+    bg.remove()
+    front.remove()
+  }
+}

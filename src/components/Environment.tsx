@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { startAquarium } from '../ascii/scenes/aquarium'
-import { startTankView } from '../ascii/scenes/tankview'
+import { startTankViewFast } from '../aquarium/tankInWorker'
 import { sheetKind, type Tank } from '../aquarium/tank'
 import type { FedEvent } from '../aquarium/useTank'
 import { newId } from '../server'
@@ -102,7 +102,8 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
     if (!canvas.current || env !== 'aquarium') return
     const run = startAquarium(canvas.current)
     runRef.current = run
-    const stopBack = back.current ? startTankView(back.current) : () => {}
+    // the tank box runs in its own thread (Web Worker) so the page stays smooth
+    const stopBack = back.current ? startTankViewFast(back.current) : () => {}
     if (tankRef.current) run.setFish(tankRef.current.fish.map((f) => ({ id: f.id, kind: sheetKind(f.kind), lastFedAt: f.lastFedAt, bornAt: f.bornAt, feeds: f.feeds })))
     return () => {
       runRef.current = null

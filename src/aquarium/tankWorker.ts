@@ -1,0 +1,50 @@
+// AQUARIUM TANK IN A WEB WORKER — draws the tank view (water, light, floor, stones, plants)
+// on its own thread with OffscreenCanvas, so the page's main thread stays free for the
+// fish, the animals, clicks and the rest of the app. Started by tankInWorker.ts.
+// Messages in:  { type: 'start', canvas, bg, size, font }  (canvas + bg = OffscreenCanvas)
+//               { type: 'size', size }   { type: 'stop' }
+
+/// <reference lib="webworker" />
+import { runTankView } from '../ascii/scenes/tankview'
+import fontUrl from '../assets/fonts/JetBrainsMono-Regular.woff2?url'
+
+type Size = { W: number; H: number; dpr: number }
+
+let size: Size = { W: 0, H: 0, dpr: 1 }
+let fonts = 'loading'
+const onResize: (() => void)[] = []
+let stop: (() => void) | null = null
+
+self.onmessage = async (e: MessageEvent) => {
+  const m = e.data
+  if (m.type === 'start') {
+    size = m.size
+    // the app font in this thread too (workers do not see the page's @font-face)
+    try {
+      const face = new FontFace('JetBrains Mono', `url(${fontUrl})`, { weight: '400' })
+      await face.load()
+      ;(self as unknown as { fonts: FontFaceSet }).fonts.add(face)
+      fonts = 'loaded'
+    } catch {
+      fonts = 'failed' // falls back to the next font in the list
+    }
+    stop = runTankView({
+      canvas: m.canvas,
+      bg: m.bg,
+      size: () => size,
+      font: m.font,
+      fontsStatus: () => fonts,
+      mk: () => new OffscreenCanvas(1, 1),
+      onResize: (cb) => {
+        onResize.push(cb)
+        return () => {}
+      },
+    })
+  } else if (m.type === 'size') {
+    size = m.size
+    for (const cb of onResize) cb()
+  } else if (m.type === 'stop') {
+    stop?.()
+    self.close()
+  }
+}

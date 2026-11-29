@@ -106,12 +106,77 @@ const LEVELS = 10
 type Beam = { u: number; t: number; slant: number; phase: number; speed: number; width: number }
 type Band = { mul: number; shift: number; dir: number }
 
-/** Runs the tank view on a canvas (sized by CSS). Returns stop().
+type AnyCanvas = HTMLCanvasElement | OffscreenCanvas
+type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+
+/** What the tank view needs from the place it runs in: the page (studio) or a Web Worker
+ *  with OffscreenCanvas (the app: the work then runs on its own thread, see src/aquarium/tankWorker.ts). */
+export type TankHost = {
+  /** the plants canvas */
+  canvas: AnyCanvas
+  /** the background layer, shown right UNDER `canvas` */
+  bg: AnyCanvas
+  /** size of the canvas on the screen (css px) + device pixel ratio */
+  size: () => { W: number; H: number; dpr: number }
+  font: string
+  /** changes when the web fonts finish loading (the letter grid is measured again) */
+  fontsStatus: () => string
+  /** a hidden helper canvas */
+  mk: () => AnyCanvas
+  /** call `cb` when the size changes; returns "stop listening" */
+  onResize: (cb: () => void) => () => void
+  /** keep the background layer under the canvas (page only) */
+  placeBg?: (W: number, H: number) => void
+  /** run when the view stops */
+  cleanup?: () => void
+}
+
+/** Runs the tank view on a canvas in the page (sized by CSS). Returns stop().
  *  `items` = the decor objects to show (default: DECOR_ITEMS). */
 export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[] = () => DECOR_ITEMS) {
-  const ctx = canvas.getContext('2d')!
+  // Speed: the background canvas is its own layer in the page, right UNDER `canvas`
+  // (the browser stacks the two for free) — no copying it into `canvas` every frame.
+  const bgCv = document.createElement('canvas')
+  bgCv.setAttribute('aria-hidden', 'true')
+  return runTankView(
+    {
+      canvas,
+      bg: bgCv,
+      size: () => ({ W: canvas.clientWidth, H: canvas.clientHeight, dpr: window.devicePixelRatio || 1 }),
+      font: getComputedStyle(canvas).fontFamily || 'monospace',
+      fontsStatus: () => document.fonts?.status ?? '',
+      mk: () => document.createElement('canvas'),
+      onResize: (cb) => {
+        const ro = new ResizeObserver(cb)
+        ro.observe(canvas)
+        return () => ro.disconnect()
+      },
+      placeBg: (W, H) => {
+        const parent = canvas.parentElement
+        if (!parent) return
+        if (getComputedStyle(canvas).position === 'static') canvas.style.position = 'relative' // stays above the layer
+        if (bgCv.parentElement !== parent || bgCv.nextSibling !== canvas) parent.insertBefore(bgCv, canvas)
+        Object.assign(bgCv.style, {
+          position: 'absolute',
+          left: `${canvas.offsetLeft}px`,
+          top: `${canvas.offsetTop}px`,
+          width: `${W}px`,
+          height: `${H}px`,
+          pointerEvents: 'none',
+        })
+      },
+      cleanup: () => bgCv.remove(),
+    },
+    items,
+  )
+}
+
+/** The tank view itself, on any host (page or worker). Returns stop(). */
+export function runTankView(host: TankHost, items: () => DecorItem[] = () => DECOR_ITEMS) {
+  const canvas = host.canvas
+  const ctx = canvas.getContext('2d') as Ctx2D
   const S = TANKVIEW
-  const font = getComputedStyle(canvas).fontFamily || 'monospace'
+  const font = host.font
   let W = 0, H = 0, cols = 0, rows = 0, cellW = 6, lineH = 8
   let key = ''
   // per cell (static, rebuilt when the size or a shape setting changes)
@@ -123,15 +188,15 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
   let out = new Uint16Array(0)
   let solid = new Uint8Array(0) // covered by a stone (hides the pebbles behind)
   let solidT = new Float32Array(0) // depth of that stone (plants behind it stay hidden)
-  // background (water, light, floor, stones, moss) on its own canvas, redrawn at S.fps;
-  // the plants are drawn over it more often, at exact spots (smooth movement)
-  const bgCv = document.createElement('canvas')
-  const bx = bgCv.getContext('2d')!
-  const glowCv = document.createElement('canvas') // plants, small = blurred when scaled up
-  const gx = glowCv.getContext('2d')!
+  // background (water, light, floor, stones, moss) on its own layer under the plants, redrawn
+  // at S.fps; the plants are drawn more often, at exact spots (smooth movement)
+  const bgCv = host.bg
+  const bx = bgCv.getContext('2d') as Ctx2D
+  const glowCv = host.mk() // plants, small = blurred when scaled up
+  const gx = glowCv.getContext('2d') as Ctx2D
   const GLOW_SCALE = 0.25
-  const litCv = document.createElement('canvas') // glow of the lit moss line (part of the background)
-  const lx2 = litCv.getContext('2d')!
+  const litCv = host.mk() // glow of the lit moss line (part of the background)
+  const lx2 = litCv.getContext('2d') as Ctx2D
   let occ = new Int32Array(0) // main cell -> slot of the plant letter in it (-1 = none)
   let pX = new Float32Array(0), pY = new Float32Array(0), pK = new Int16Array(0), pC = new Uint16Array(0)
   let nP = 0
@@ -156,12 +221,13 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
   const shapeKey = () =>
     [S.fontSize, S.lineHeight, S.margin, S.topY, S.bottomY, S.backScale, S.horizon, S.pebbleLetters,
       S.pebbleFar, S.pebbleFont, S.pebbleGaps, S.floorTop, S.bedHeight, S.bedPeak, S.bedFade, S.seed, S.beams, S.beamWidth, S.beamSlant, S.surfaceBands,
-      document.fonts?.status, W, H].join('|')
+      host.fontsStatus(), host.size().W, host.size().H].join('|')
 
   const build = () => {
-    W = canvas.clientWidth
-    H = canvas.clientHeight
-    const dpr = window.devicePixelRatio || 1
+    const sz = host.size()
+    W = sz.W
+    H = sz.H
+    const dpr = sz.dpr
     canvas.width = W * dpr
     canvas.height = H * dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -185,6 +251,7 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     used.length = 0
     bgCv.width = W * dpr
     bgCv.height = H * dpr
+    host.placeBg?.(W, H)
     bx.setTransform(dpr, 0, 0, dpr, 0, 0)
     bx.textBaseline = 'top'
     glowCv.width = Math.max(1, Math.ceil(W * GLOW_SCALE))
@@ -492,30 +559,42 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     // draw: one text line per (row, colour, brightness); pebbles first, the rest over them
     ctx.clearRect(0, 0, W, H)
     const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
-    const drawGrid = (bk0: Int16Array, chars: Uint16Array, gc: number, gr: number, lh: number, size: number) => {
+    // Speed: each (row, colour, brightness) is drawn as short pieces that start at their first
+    // letter (monospace: x = column * cell width); a gap of more than MAX_GAP spaces starts a
+    // new piece. Before, every piece started at the left edge = long strings of spaces.
+    const MAX_GAP = 6
+    const drawGrid = (bk0: Int16Array, chars: Uint16Array, gc: number, gr: number, lh: number, size: number, cw: number) => {
       ctx.font = `${size}px ${font}`
       const seen = new Set<number>()
-      const line: number[] = new Array(gc)
+      const piece: number[] = []
       for (let r = 0; r < gr; r++) {
         seen.clear()
         const o = r * gc
         for (let c = 0; c < gc; c++) if (bk0[o + c] >= 0) seen.add(bk0[o + c])
         for (const bk of seen) {
-          let last = -1
-          for (let c = 0; c < gc; c++) {
-            if (bk0[o + c] === bk) {
-              line[c] = chars[o + c]
-              last = c
-            } else line[c] = 32
-          }
           ctx.fillStyle = colors[Math.floor(bk / (LEVELS + 1))]
           ctx.globalAlpha = (bk % (LEVELS + 1)) / LEVELS
-          ctx.fillText(String.fromCharCode(...line.slice(0, last + 1)), 0, r * lh)
+          let c = 0
+          while (c < gc) {
+            while (c < gc && bk0[o + c] !== bk) c++
+            if (c >= gc) break
+            const start = c
+            let end = c, gap = 0
+            for (; c < gc; c++) {
+              if (bk0[o + c] === bk) {
+                end = c
+                gap = 0
+              } else if (++gap > MAX_GAP) break
+            }
+            piece.length = 0
+            for (let j = start; j <= end; j++) piece.push(bk0[o + j] === bk ? chars[o + j] : 32)
+            ctx.fillText(String.fromCharCode(...piece), start * cw, r * lh)
+          }
         }
       }
     }
-    drawGrid(fBucket, fOut, fCols, fRows, fLineH, S.pebbleFont)
-    drawGrid(bucket, out, cols, rows, lineH, S.fontSize)
+    drawGrid(fBucket, fOut, fCols, fRows, fLineH, S.pebbleFont, fCellW)
+    drawGrid(bucket, out, cols, rows, lineH, S.fontSize, cellW)
 
     // glow of the lit moss line on stones / wood (like the leaves): small copy, stretched up, added as light
     const litGlow = decorGlow()[D_MOSS_LIT]
@@ -574,15 +653,14 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     used.length = 0
     nP = 0
     paintDecor(grid, items(), time, 'plants')
-    ctx.clearRect(0, 0, W, H)
-    ctx.drawImage(bgCv, 0, 0, W, H)
+    ctx.clearRect(0, 0, W, H) // the background is the layer under this canvas
     if (!nP) return
     // same style together: sort the letters by colour + brightness
     const order = Array.from({ length: nP }, (_, k) => k).sort((p, q) => pK[p] - pK[q])
     const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
     const glowPx = decorGlow()
     const ox = cellW / 2, oy = lineH / 2
-    const draw = (c2: CanvasRenderingContext2D, glowOnly: boolean) => {
+    const draw = (c2: Ctx2D, glowOnly: boolean) => {
       c2.font = `${S.fontSize}px ${font}`
       let last = -1
       for (const k of order) {
@@ -623,7 +701,8 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     raf = requestAnimationFrame(loop)
     if (now - lastDraw < 1000 / Math.max(1, S.plantFps) - 1) return
     lastDraw = now
-    if (canvas.clientWidth <= 0 || canvas.clientHeight <= 0) return
+    const sz = host.size()
+    if (sz.W <= 0 || sz.H <= 0) return
     if (shapeKey() !== key) build()
     const time = (now - t0) / 1000
     if (now - lastBg >= 1000 / Math.max(1, S.fps) - 1) {
@@ -632,13 +711,13 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     }
     plantFrame(time)
   }
-  const ro = new ResizeObserver(() => {
+  const offResize = host.onResize(() => {
     key = '' // rebuild on the next frame
   })
-  ro.observe(canvas)
   raf = requestAnimationFrame(loop)
   return () => {
     cancelAnimationFrame(raf)
-    ro.disconnect()
+    offResize()
+    host.cleanup?.()
   }
 }
