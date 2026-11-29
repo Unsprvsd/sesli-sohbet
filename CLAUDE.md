@@ -238,6 +238,12 @@ Discord/
   `src/games/fly.ts`. Next: real game logic + stake rules. vault/Decisions/037, 038.
 - Aquarium tank runs in a Web Worker (2026-11-29, LIVE): `src/aquarium/tankInWorker.ts` +
   `tankWorker.ts`; studio uses the page version. 19 → 60 FPS. vault/Decisions/039.
+- UFO is a REAL game (2026-11-29, LIVE b90db5d; replaces the design preview above): rules
+  `src/games/ufo.ts`, network `src/games/useUfo.ts` (table opener hosts, lobby action `ufo`,
+  presence gamePid / gameHost; stake set by the opener, taken at start, winner claims).
+  Tested with 2 tabs only, not yet with friends. App name is now "Unsprvsd-Chat".
+  Animals / glow lines pass normally over the game screen. vault/Decisions/040.
+  Localhost vs live looking different = browser zoom per site (Ctrl+0).
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
