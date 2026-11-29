@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { CardPainter, type CardFace } from '../ascii/scenes/cards'
+import { CardPainter, CARDS, paintLetterBox, type CardFace } from '../ascii/scenes/cards'
 
 /** One painter for the whole app: card pictures are cached in it. */
 let painter: CardPainter | null = null
@@ -45,5 +45,19 @@ export default function CardView({ face, scale = 1, className = '', title, onCli
     >
       <canvas ref={ref} style={{ width: w, height: h }} />
     </Tag>
+  )
+}
+
+/** A small box full of noisy letters in one card colour (the colour pick squares). */
+export function LetterSwatch({ suit, w = 40, h = 28, title, onClick }: { suit: 'red' | 'blue' | 'yellow' | 'green'; w?: number; h?: number; title?: string; onClick?: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const hex = CARDS.neon[suit]
+  useEffect(() => {
+    if (ref.current) paintLetterBox(ref.current, hex, w, h, getComputedStyle(document.body).fontFamily || 'monospace', suit.length * 7 + 3)
+  }, [hex, w, h, suit])
+  return (
+    <button className="color-btn" title={title} onClick={onClick} style={{ width: w, height: h }} data-suit={suit}>
+      <canvas ref={ref} style={{ width: w, height: h }} />
+    </button>
   )
 }

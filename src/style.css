@@ -1881,13 +1881,18 @@ button.shop-item:disabled {
   white-space: nowrap;
 }
 .color-btn {
-  width: 26px;
-  height: 22px;
   padding: 0;
-  border: 1px solid transparent;
+  border: none;
+  background: none;
+  display: block;
 }
+.color-btn canvas {
+  display: block;
+}
+/* hover: a thin white line just outside the square's own frame */
 .color-btn:hover {
-  border-color: var(--strong);
+  outline: 1px solid var(--strong);
+  outline-offset: 2px;
 }
 
 /* "final card" call: a tilted stamp (on a player's box, or over my hand) */

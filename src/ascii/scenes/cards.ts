@@ -91,6 +91,7 @@ export const CARDS = {
     fieldInside: 0, // field inside the porthole (x field brightness)
     patches: 0, // brighter / darker patches in the field (0 = even)
     wheel: 0.55, // card back: colour wheel radius (x symbol size)
+    fillBright: 1, // shapes filled with noisy letters (back wheel, colour squares): brightness
     backField: false, // card back: fill with letters too (false = only the colour wheel)
     dots: 0, // wild cards: coloured lights around the saucer
     scan: 0, // dark scan lines over the card (0 = off)
@@ -521,6 +522,52 @@ function neonGrad(hex: string) {
   }
 }
 
+/** a card colour faded toward the card body, exactly like on the cards */
+export const fadeHex = (hex: string) =>
+  rgbHex(mix(hexRgb(hex), hexRgb(CARDS.neon.body), Math.max(0, Math.min(1, CARDS.neon.fade))))
+
+/** one letter of a "filled with noisy letters" shape (card back wheel, colour squares): same look everywhere */
+function noiseLetter(hex: string, x: number, y: number, seed: number) {
+  const N = CARDS.neon
+  const set = N.field || '#'
+  const r = hash(x + seed * 131, y + seed * 71, 21)
+  return {
+    ch: set[Math.floor(hash(x + seed * 131, y + seed * 71, 22) * set.length)],
+    col: neonGrad(fadeHex(hex))(0.72 + 0.12 * r), // as bright as the corner signs
+    a: Math.min(1, N.fillBright * (0.85 + 0.15 * r)),
+  }
+}
+
+/** A box full of small noisy letters in one colour, with a thin sharp frame
+ *  (the colour pick squares). Same letters, colours and line as the cards. */
+export function paintLetterBox(canvas: HTMLCanvasElement, hex: string, w: number, h: number, font: string, seed = 1) {
+  const N = CARDS.neon
+  const dpr = window.devicePixelRatio || 1
+  canvas.width = Math.round(w * dpr)
+  canvas.height = Math.round(h * dpr)
+  const g = canvas.getContext('2d')!
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  g.fillStyle = N.body
+  g.fillRect(0, 0, w, h)
+  const { cw, ch } = cardCell(font)
+  g.font = `${N.thin ? '' : 'bold '}${CARDS.fontSize}px ${font}`
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  // letters inside, with one letter of dark gap to the frame
+  const pad = Math.max(N.lineWidth + 1, 2)
+  for (let y = 0; pad + (y + 1) * ch <= h - pad; y++)
+    for (let x = 0; pad + (x + 1) * cw <= w - pad; x++) {
+      const l = noiseLetter(hex, x, y, seed)
+      g.globalAlpha = l.a
+      g.fillStyle = l.col
+      g.fillText(l.ch, pad + (x + 0.5) * cw, pad + (y + 0.5) * ch)
+    }
+  g.globalAlpha = 1
+  g.lineWidth = N.lineWidth
+  g.strokeStyle = neonGrad(fadeHex(hex))(0.66)
+  g.strokeRect(N.lineWidth / 2, N.lineWidth / 2, w - N.lineWidth, h - N.lineWidth)
+}
+
 /** smooth value noise 0..1 (for the bright / dark patches of the field) */
 function patchNoise(x: number, y: number, seed: number) {
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi
@@ -565,7 +612,8 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
     boxes.findIndex((b) => px >= b.x - grow && px <= b.x + bw + grow && py >= b.y - grow && py <= b.y + bh + grow)
 
   // --- parts on the mask: the big symbol (+ wild lights), then the corner labels
-  type NPart = { draw: Draw; hex: string; rainbow?: boolean }
+  /** fill = the part is filled with noisy letters + a thin outline (back wheel) */
+  type NPart = { draw: Draw; hex: string; rainbow?: boolean; fill?: boolean }
   const big = MH * N.symbolSize
   /** css px -> drawing units (mask while measuring, 1 when drawn straight on the card) */
   let ux = kx, uy = ky
@@ -605,9 +653,9 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
         g.moveTo(ox, oy)
         g.arc(ox, oy, r, a0, a1)
         g.closePath()
-        g.fill()
+        paint(g) // letters inside come from the cells; here only the outline
       }
-      parts.push({ draw: wedge, hex: N[c] })
+      parts.push({ draw: wedge, hex: N[c], fill: true })
     })
   }
   const label = cornerLabel(k)
@@ -687,6 +735,14 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
       for (let i = 0; i < parts.length; i++) {
         const c = covers[i][y * C + x]
         if (c > bc) (bc = c), (best = i)
+      }
+      if (best >= 0 && parts[best].fill && bc >= ink) {
+        // filled with noisy letters; cells on the edge stay dark (thin gap to the outline)
+        if (bc >= 0.92) {
+          const l = noiseLetter(parts[best].hex, x, y, seed)
+          cells.push({ x, y, ch: l.ch, col: l.col, a: l.a, b: 0 })
+        }
+        continue
       }
       if (N.glyph && bc >= ink) continue // drawn as a clean glyph later
       if (best >= 0 && bc >= Math.max(ink, N.solidFrom)) {
@@ -780,7 +836,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
     lc.lineJoin = 'round'
     for (const p of parts) {
       lc.fillStyle = lc.strokeStyle = neonGrad(F(p.hex))(0.7) // same brightness as the corner signs
-      lc.lineWidth = Math.max(1, N.lineWidth)
+      lc.lineWidth = p.fill ? N.lineWidth : Math.max(1, N.lineWidth)
       p.draw(lc, w / 2, h / 2, h * N.symbolSize, font)
     }
     lc.restore()
