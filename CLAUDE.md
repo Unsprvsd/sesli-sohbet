@@ -231,6 +231,13 @@ Discord/
 - PUSHED + LIVE 2026-11-29 (df70b08): tank view, aquarium decor (+ navy plants, per-colour plant
   folders), fish v3 for all three fish in the app aquarium, animals at letter size 5, studio folders.
   Entries above that still say "local" are LIVE now.
+- Games + UFO card game (2026-11-29, LIVE 0f1c733): Games section empty, anyone + → UFO table
+  (presence game/gameKind/gameName). UFO cards = `src/ascii/scenes/cards.ts` (studio "UFO cards",
+  final.json "cards"; NOT the UNO name/tilted oval). Game screen is still a DESIGN PREVIEW
+  (`src/components/GameRoom.tsx`, demo players): seats `src/games/seats.ts`, flights
+  `src/games/fly.ts`. Next: real game logic + stake rules. vault/Decisions/037, 038.
+- Aquarium tank runs in a Web Worker (2026-11-29, LIVE): `src/aquarium/tankInWorker.ts` +
+  `tankWorker.ts`; studio uses the page version. 19 → 60 FPS. vault/Decisions/039.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
