@@ -228,6 +228,9 @@ Discord/
   APP AQUARIUM uses fish v3 (2026-11-29, local, not pushed): `aquarium.ts` → `Fish3Layer`, colours
   per kind via `FISH3_BY_VIDEO`, angelfish size × 0.65 on top of growing, sad fish darker.
   Tested on a private test server (v3test-…): all three colours show; new (baby) fish are tiny.
+- PUSHED + LIVE 2026-11-29 (df70b08): tank view, aquarium decor (+ navy plants, per-colour plant
+  folders), fish v3 for all three fish in the app aquarium, animals at letter size 5, studio folders.
+  Entries above that still say "local" are LIVE now.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
