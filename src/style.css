@@ -1987,6 +1987,10 @@ button.shop-item:disabled {
 .bet-box {
   position: relative;
 }
+/* the opener's box: its own row for the switch, so it never covers the title */
+.bet-box:has(> .fun-toggle) {
+  padding-top: 36px;
+}
 .fun-toggle {
   position: absolute;
   top: 6px;
