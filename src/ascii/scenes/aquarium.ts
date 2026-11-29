@@ -18,7 +18,7 @@ const AQUARIUM_FISH_LETTER = 3
 
 export function startAquarium(canvas: HTMLCanvasElement) {
   // smaller fish letters in the app aquarium (user, 2026-11-29): one size below the studio's 4
-  const layer = new Fish3Layer(canvas, { ...FISH3, fontSize: AQUARIUM_FISH_LETTER })
+  const layer = new Fish3Layer(canvas, { ...FISH3, fontSize: AQUARIUM_FISH_LETTER, glow: 0 }) // no soft glow: it blurred the small letters
   // bubbles pop at the water surface of the tank view behind the fish
   layer.surfaceAt = (z) => tankSurfaceY(layer.H, z)
   const fishById = new Map<string, Fish2>()
