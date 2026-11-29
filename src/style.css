@@ -1726,3 +1726,43 @@ button.shop-item:disabled {
   font-size: 11px;
   color: var(--muted);
 }
+
+/* Game rooms: a table in the middle; seats (names) around it */
+.game-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.game-table {
+  position: absolute;
+  inset: 18% 16%;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.game-center {
+  text-align: center;
+  font-size: 13px;
+}
+
+.game-center p {
+  margin: 0 0 4px;
+}
+
+.seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--line-2);
+  background: var(--bg);
+  padding: 4px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.seat.me {
+  border-color: var(--strong);
+}

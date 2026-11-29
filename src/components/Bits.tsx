@@ -26,6 +26,16 @@ export function Speaker() {
 }
 
 /** Small thin-line fish for the aquarium environment (same size as the speaker). */
+/** two cards, for the Games section */
+export function CardsIcon() {
+  return (
+    <svg className="speaker" viewBox="0 0 13 11" aria-hidden="true">
+      <rect x="1.2" y="2.2" width="5.4" height="7.6" rx="0.8" fill="none" strokeWidth="1.1" transform="rotate(-12 3.9 6)" />
+      <rect x="5.8" y="1.4" width="5.4" height="7.6" rx="0.8" fill="none" strokeWidth="1.1" transform="rotate(10 8.5 5.2)" />
+    </svg>
+  )
+}
+
 export function FishIcon() {
   return (
     <svg className="speaker" viewBox="0 0 13 11" aria-hidden="true">

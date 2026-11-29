@@ -29,7 +29,8 @@ import {
   startScreenShare,
   useVoice,
 } from '../voice'
-import { Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
+import { CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
+import GameRoom, { GAMES, isGameId, type GameId } from './GameRoom'
 import Environment, { ENVIRONMENTS, isEnvId, type EnvId } from './Environment'
 import Chat from './Chat'
 import ScreenView from './ScreenView'
@@ -128,6 +129,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     }
   })
   const setEnv = (v: EnvId | null) => {
+    if (v) setGame(null) // one place at a time: a game room OR an environment
     setEnvState(v)
     try {
       if (v) localStorage.setItem(envKey, v)
@@ -139,6 +141,32 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   useEffect(() => {
     updatePresence({ env })
   }, [env, updatePresence])
+
+  // --- game rooms (card table) --------------------------------------------
+  // Like environments: a table in the middle, you stay in your voice room.
+  const gameKey = `sesli-sohbet:game:${srv}`
+  const [game, setGameState] = useState<GameId | null>(() => {
+    try {
+      const v = localStorage.getItem(gameKey)
+      return isGameId(v) ? v : null
+    } catch {
+      return null
+    }
+  })
+  function setGame(v: GameId | null) {
+    if (v) setEnvState(null)
+    setGameState(v)
+    try {
+      if (v) localStorage.setItem(gameKey, v)
+      else localStorage.removeItem(gameKey)
+      if (v) localStorage.removeItem(envKey)
+    } catch {
+      // private mode: just not remembered
+    }
+  }
+  useEffect(() => {
+    updatePresence({ game })
+  }, [game, updatePresence])
 
   // --- seagull game -------------------------------------------------------
   // My score is kept in this browser (per server) and shared via presence.
@@ -853,6 +881,36 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           )
         })}
 
+        <h2 className="section">Games</h2>
+        {GAMES.map((g) => {
+          const inside = game === g.id
+          const members = users.filter((u) => u.game === g.id)
+          return (
+            <div key={g.id} className={`room env ${inside ? 'active' : ''}`}>
+              <div className="row">
+                <button
+                  className="room-name"
+                  onClick={() => setGame(inside ? null : g.id)}
+                  title={inside ? `Leave the ${g.name}` : `Sit at the ${g.name} (you stay in your voice room)`}
+                >
+                  <span className="label">
+                    <CardsIcon />
+                    {g.name}
+                  </span>
+                  {members.length > 0 && <span className="count">{members.length}</span>}
+                </button>
+              </div>
+              <ul>
+                {members.map((u) => (
+                  <li key={u.id}>
+                    <UserName user={u} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        })}
+
         <h2 className="section">
           Text
           {isAdmin && (
@@ -1019,7 +1077,16 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             />
           )}
 
-          {!myRoom && !watchUid && !env && (
+          {game && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+            <GameRoom
+              game={game}
+              myName={name}
+              others={users.filter((u) => u.game === game && u.id !== selfId).map((u) => u.name)}
+              onLeave={() => setGame(null)}
+            />
+          )}
+
+          {!myRoom && !watchUid && !env && !game && (
             <div className="idle">
               <pre>{IDLE_ART}</pre>
               <p>Join a voice room on the left, or open a text channel.</p>

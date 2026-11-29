@@ -25,6 +25,8 @@ export type Presence = {
   score?: number
   /** Environment I am in (e.g. 'aquarium'), null = none. Older app versions don't send it. */
   env?: string | null
+  /** Game room I am in (e.g. 'table'), null = none. Older app versions don't send it. */
+  game?: string | null
 }
 
 /**
@@ -135,6 +137,7 @@ const initialPresence = (name: string): Presence => ({
   adminSig: '',
   score: 0,
   env: null,
+  game: null,
 })
 
 function isValidMessage(m: unknown): m is ChatMessage {
