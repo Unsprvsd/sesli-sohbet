@@ -53,6 +53,7 @@ const base = () => ({
   eyeRing: '#fff3dc', // the eye ring + the light patch behind the pupil
   eyePupil: '#000000', // the black pupil
   eyeLetter: '@', // the pupil letter
+  sizeMul: 1, // fish size (1 = fish v2 size; smaller fish also swim a bit slower)
 })
 export type Fish3Settings = ReturnType<typeof base>
 export const FISH3: Fish3Settings = base()
@@ -66,6 +67,7 @@ export const FISH3_ANGEL: Fish3Settings = {
   orangeLight: '#f2f9ff', // main colour in the light
   white: '#ffffff',
   whiteShade: '#c9d8e6',
+  sizeMul: 0.65, // 35 % smaller than the clownfish (user, 2026-11-29)
   edge: '#5d6f86', // the dark stripes (slate blue: darker than the body, but no hole)
   whiteAt: 0.5,
   darkAt: 0.5,
@@ -416,7 +418,9 @@ export function startFish3(canvas: HTMLCanvasElement, which: keyof typeof FISH3_
   if (import.meta.env.DEV) (window as unknown as { __studioFish3: Fish3Layer }).__studioFish3 = layer
   let raf = 0, last = performance.now(), wait = 0.3
   const spawn = () => {
-    layer.fish = [new Fish2(layer.W, layer.H, layer.kinds.video)]
+    const f = new Fish2(layer.W, layer.H, layer.kinds.video)
+    f.sizeMul = layer.S.sizeMul
+    layer.fish = [f]
   }
   let food: { x: number; y: number; t: number } | null = null
   const feedStep = (dt: number) => {

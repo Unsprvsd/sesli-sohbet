@@ -98,6 +98,7 @@ const FISH3_KNOBS: Knob[] = [
       n('darkAt', 'dark from', 0.05, 0.95, 0.01, 'dark amount of a letter'),
       n('lightLo', 'light: full shadow at', 0, 1, 0.01),
       n('lightHi', 'light: full light at', 0, 1, 0.01),
+      n('sizeMul', 'fish size', 0.3, 1.5, 0.05, '1 = fish v2 size (press "new fish" after a change)'),
       n('fontSize', 'letter size', 3, 10, 1),
       n('contrast', 'picture contrast', 0.5, 3, 0.05, 'before the letters'),
       n('edgeSharp', 'sharper letter edges', 1, 4, 0.1),
