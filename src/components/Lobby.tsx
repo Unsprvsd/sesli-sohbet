@@ -1081,7 +1081,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             <GameRoom
               game={game}
               myName={name}
-              others={users.filter((u) => u.game === game && u.id !== selfId).map((u) => u.name)}
+              seats={users.filter((u) => u.game === game).map((u) => ({ id: u.id, name: u.name }))}
+              selfId={selfId}
               onLeave={() => setGame(null)}
               myPoints={gullScore}
             />

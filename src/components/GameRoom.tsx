@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import CardView from './CardView'
 import { SUITS, type CardFace, type CardKind } from '../ascii/scenes/cards'
+import { viewFrom, type Seat } from '../games/seats'
 
 /** Game rooms: a table in the middle of the screen. You stay in your voice room.
  *  Step 2 = DESIGN PREVIEW: the screen layout with demo cards (no real game yet). */
@@ -16,8 +17,10 @@ export const MAX_SEATS = 6
 type Props = {
   game: GameId
   myName: string
-  /** other people at this table (names, in join order) */
-  others: string[]
+  /** everyone at this table, me included (lobby id + name) */
+  seats: Seat[]
+  /** my lobby id */
+  selfId: string
   onLeave: () => void
   /** my gull points (for the bet box) */
   myPoints: number
@@ -37,16 +40,17 @@ const canPlay = (c: CardFace, top: CardFace, color: string) =>
 
 const DEMO_NAMES = ['demo-ayse', 'demo-mert', 'demo-can']
 
-export default function GameRoom({ game, myName, others, onLeave, myPoints }: Props) {
+export default function GameRoom({ game, myName, seats, selfId, onLeave, myPoints }: Props) {
   const info = GAMES.find((g) => g.id === game)
   const [phase, setPhase] = useState<'bet' | 'play'>('play')
 
-  // players around the table: the real ones, filled up with demo players for the preview
+  // the others in MY view of the shared seat order: the player after me first,
+  // the one before me last (src/games/seats.ts). Demo players fill the preview.
   const opponents = useMemo(() => {
-    const names = others.slice(0, MAX_SEATS - 1)
+    const names = viewFrom(seats, selfId).slice(0, MAX_SEATS - 1).map((s) => s.name)
     for (const d of DEMO_NAMES) if (names.length < 3) names.push(d)
     return names.map((name, i) => ({ name, cards: 3 + ((i * 5 + 4) % 6), bet: 10, inn: i !== 1 }))
-  }, [others])
+  }, [seats, selfId])
 
   // --- demo game state (only in this browser)
   const [hand, setHand] = useState<CardFace[]>(() => Array.from({ length: 7 }, randomFace))
@@ -66,8 +70,12 @@ export default function GameRoom({ game, myName, others, onLeave, myPoints }: Pr
     // wild: (demo) pick a random colour; the real game will ask
     setColor(c.color === 'wild' ? SUITS[Math.floor(Math.random() * 4)] : c.color)
     if (c.kind === 'reverse') setDir((d) => (d === 1 ? -1 : 1))
-    setTurn(0)
-    window.setTimeout(() => setTurn(-1), 1400) // demo: the others "play" and it's my turn again
+    // demo: the turn walks along the arrow over the others, then comes back to me
+    const newDir = c.kind === 'reverse' ? (dir === 1 ? -1 : 1) : dir
+    const order = opponents.map((_, k) => k)
+    if (newDir === -1) order.reverse()
+    order.forEach((k, step) => window.setTimeout(() => setTurn(k), 700 * step))
+    window.setTimeout(() => setTurn(-1), 700 * order.length)
   }
   const draw = () => {
     if (turn !== -1 || drawLeft <= 0) return
