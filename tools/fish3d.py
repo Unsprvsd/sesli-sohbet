@@ -73,6 +73,10 @@ def parse():
     p.add_argument('--quality', type=int, default=85, help='WebP quality of the sheet')
     p.add_argument('--preview', type=str, default='')
     p.add_argument('--no-sheet', action='store_true')
+    p.add_argument('--parts', type=str, default='',
+                   help='"white_from,white_to,dark_from,dark_to" (skin grey): also write <kind>3dp.webp '
+                        '(lossless): R = white amount, G = dark amount, B = light on the spot, A = alpha. '
+                        'Same angles / frames as the 3dv sheet (fish v3 colours the letters with it).')
     return p.parse_args()
 
 
@@ -420,9 +424,10 @@ def swim(P, N, U, phase, amp, K=None, xroot=0.0, flutter=0.0):
 
 
 # ------------------------------------------------------------------ 4. render
-def render(P, N, T, K, Aop, yaw, a, W, H):
+def render(P, N, T, K, Aop, yaw, a, W, H, flat=False):
     """yaw: 0 = side view, head right; +90° = head towards us. Returns grey + alpha.
-    Body = opaque (z-buffer). Fin = a see-through veil on top where it is in front."""
+    Body = opaque (z-buffer). Fin = a see-through veil on top where it is in front.
+    flat = no light at all: the picture is T itself (for the parts sheet)."""
     c, s = math.cos(yaw), math.sin(yaw)
     X = P[:, 0] * c - P[:, 2] * s
     Z = P[:, 0] * s + P[:, 2] * c
@@ -453,6 +458,8 @@ def render(P, N, T, K, Aop, yaw, a, W, H):
         lvl = np.floor(dif * a.tones) / max(1, a.tones - 1)
         val = T * (0.45 + 0.55 * np.clip(lvl, 0, 1))
         val[K == 2] = 0.04
+    if flat:
+        val = T.copy()
     val = np.clip(val, 0, 1)
     # draw 3x bigger, then shrink = smooth; far points first, near ones overwrite
     S2 = 3
@@ -534,9 +541,18 @@ def main():
     W = a.size
     H = max(int(round(W * 0.62)), int(round(W * 0.8 * m['height_units'] * 1.2)) + 6)
     angles = np.linspace(-90, 90, a.angles)
+    # parts sheet: white / dark amount from the flat skin grey (soft steps), light = the skin lit as white
+    if a.parts:
+        w0, w1, d0, d1 = [float(v) for v in a.parts.split(',')]
+        sstep = lambda e0, e1, x: np.clip((x - e0) / max(1e-6, e1 - e0), 0, 1) ** 2 * (3 - 2 * np.clip((x - e0) / max(1e-6, e1 - e0), 0, 1))
+        Twhite = sstep(w0, w1, T).astype(np.float32)
+        Tdark = (1 - sstep(d0, d1, T)).astype(np.float32)
+        Tone = np.full_like(T, 0.55)  # mid grey skin: the light value does not run past white
+        ptiles = []
     tiles = []
     for ang in angles:
         row = []
+        prow = []
         for f in range(a.frames):
             ph = 2 * math.pi * f / a.frames
             P1, N1 = pose_parts(P, N, part, info, ph, a)
@@ -544,7 +560,27 @@ def main():
             P2[:, 1] -= ymid
             g, al = render(P2, N2, T, K, Aop, math.radians(ang), a, W, H)
             row.append((g, al))
+            if a.parts:
+                wv, _ = render(P2, N2, Twhite, K, Aop, math.radians(ang), a, W, H, flat=True)
+                dv, _ = render(P2, N2, Tdark, K, Aop, math.radians(ang), a, W, H, flat=True)
+                lv, _ = render(P2, N2, Tone, K, Aop, math.radians(ang), a, W, H)
+                prow.append((wv, dv, lv, al))
         tiles.append(row)
+        if a.parts:
+            ptiles.append(prow)
+    if a.parts:
+        psheet = np.zeros((H * len(angles), W * a.frames, 4), np.uint8)
+        u8 = lambda x: np.clip(x * 255, 0, 255).astype(np.uint8)
+        for r, prow in enumerate(ptiles):
+            for c, (wv, dv, lv, al) in enumerate(prow):
+                # OpenCV order is B, G, R, A -> in the browser: R = white, G = dark, B = light
+                psheet[r * H:(r + 1) * H, c * W:(c + 1) * W] = np.dstack([u8(lv), u8(dv), u8(wv), u8(al)])
+        pname = a.kind + '3dp'
+        pout = os.path.join(OUT_DIR, pname + '.webp')
+        cv2.imwrite(pout, psheet, [cv2.IMWRITE_WEBP_QUALITY, 101])  # > 100 = lossless
+        json.dump({'angles': len(angles), 'from': -90, 'to': 90, 'frames': a.frames, 'w': W, 'h': H,
+                   'fishWidth': 0.8, 'cycle': 1.2}, open(os.path.join(OUT_DIR, pname + '.json'), 'w'), indent=2)
+        print(f'wrote {pout} ({os.path.getsize(pout) // 1024} KB)')
     if not a.no_sheet:
         sheet = np.zeros((H * len(angles), W * a.frames, 4), np.uint8)
         for r, row in enumerate(tiles):

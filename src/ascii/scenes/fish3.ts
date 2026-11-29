@@ -1,47 +1,46 @@
-// FISH v3 — the clownfish built like the aquarium decor (plants, stones, wood): from SHAPES,
-// letter by letter, each letter with its own colour from a gradient, soft glow, a few
-// letters flashing now and then. No video sheet.
-//   - swimming (path, turning, up / down, depth, bubbles): the same as fish v2 (Fish2 object)
-//   - the body: a flat 3D fish (oval body + thickness, tail fin, top / bottom fins, side fin,
-//     eye). Every frame its surface points are turned to the fish's heading + nose angle,
-//     the tail beats (the back half bends), the side fin flaps, and each point lands in a
-//     letter cell; the nearest point wins. The letter grid moves WITH the fish (smooth, like
-//     the plant letters).
-//   - colour: orange body = dark orange -> orange -> light orange by the light on it,
-//     white bands white -> blue-grey, thin dark edges, fins see-through orange.
+// FISH v3 — the fish v2 clownfish (shape + movement from the video sheet, letters picked by
+// shape), coloured like the aquarium decor: every letter its own colour from a gradient,
+// soft glow, a few letters flashing now and then.
+//   - swimming, tail, fins, mouth: the same Fish2 object + sheet as fish v2 (clown3dv.webp)
+//   - colour: a second sheet with the same pictures (clown3dp.webp, tools/fish3d.py --parts):
+//     R = how white, G = how dark, B = how much light falls there. Each letter cell reads it:
+//     white band -> white .. blue-grey, dark edge -> dark, the rest = orange: dark orange ->
+//     orange -> light orange by the light.
+//   - the letter grid moves WITH the fish (smooth, like the plant letters); a dark body behind
+//     the letters so the tank does not show through.
 // Settings: FISH3 below (final values: src/ascii/final.json, key "fish3").
 
 import { applyFinal } from '../tune'
+import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
 import { FISH2, Fish2 } from './fish2'
 
 export const FISH3 = {
-  fontSize: 5, // letter size (same as the decor)
+  fontSize: 4, // letter size (4 = as fine as fish v2)
   lineHeight: 1.15,
+  letters: LETTER_SETS.mixed, // letters (picked by shape, like fish v2)
+  edgeSharp: 1.8, // sharper letter edges (1 = off)
+  minInk: 0.05,
+  brightness: 1,
+  contrast: 1.4, // picture contrast before the letters
   // ---- colours: letter by letter gradient ----
   orangeDark: '#b8370b', // orange in the shadow
   orange: '#ff7517',
   orangeLight: '#ffc66e', // orange in the light
   white: '#ffffff',
   whiteShade: '#93abc4', // white band in the shadow
-  edge: '#4a1608', // thin dark edges of the bands and fins
-  bright: 1.1,
-  rim: 0.3, // extra light on the outline
+  edge: '#5a1c0b', // dark edges
+  whiteAt: 0.45, // a letter is "white" from this white amount
+  darkAt: 0.55, // a letter is "dark" from this dark amount
+  lightLo: 0.38, // light value that counts as full shadow
+  lightHi: 0.66, // light value that counts as full light
+  bright: 1,
+  rim: 0.2, // extra light on the outline
   glow: 6, // soft glow (px, 0 = off)
-  twinkle: 0.1, // part of the letters that flash now and then (like the moss lights)
+  twinkle: 0.08, // part of the letters that flash now and then (like the moss lights)
   twinkleSpeed: 0.9,
   lightColor: '#fff2d8',
   solid: 1, // dark body behind the letters (the tank does not show through)
   bodyColor: '#020403',
-  // ---- letters ----
-  letters: ":;=+*xo%#", // orange body, dark -> bright
-  rimLetters: 'oe', // outline (like the leaf edges)
-  whiteLetters: 'oO0@',
-  finLetters: '-~=', // fins (like the leaf insides)
-  // ---- shape + motion ----
-  thick: 1, // body thickness
-  tailBeat: 0.6, // how far the tail swings
-  beatSpeed: 1, // tail beats per second (at normal speed)
-  finFlap: 0.7, // side fin flapping
 }
 applyFinal(FISH3, 'fish3')
 
@@ -57,49 +56,6 @@ const hex = (h: string) => {
 const mix = (a: number[], b: number[], t: number) => a.map((v, i) => Math.round(v + (b[i] - v) * t))
 const rgb = (c: number[]) => `rgb(${c[0]},${c[1]},${c[2]})`
 
-// ---------------------------------------------------------------- the shape
-// fish coordinates: a = along (-1 tail end .. +1 nose), b = up (-1 .. 1), c = side (thickness);
-// all as parts of half the fish length.
-/** half height of the body at a (0 = no body) */
-const bodyH = (a: number) => {
-  if (a < -0.68 || a > 1) return 0
-  const e = 0.37 * Math.sqrt(Math.max(0, 1 - ((a - 0.18) / 0.84) ** 2))
-  return Math.max(a < -0.3 ? 0.12 : 0, e) // narrow tail root
-}
-/** half thickness at (a, b) */
-const thickAt = (a: number, b: number) => {
-  const h = bodyH(a)
-  if (!h) return 0
-  const T = 0.15 * FISH3.thick * Math.min(1, h / 0.26)
-  return T * Math.sqrt(Math.max(0, 1 - (b / h) ** 2))
-}
-// part codes
-const ORANGE = 1, WHITE = 2, EDGE = 3, FIN = 4, FIN_EDGE = 5, EYE = 6, GLINT = 7
-/** body part at (a, b): white bands with thin dark edges, the eye */
-const bodyPart = (a: number, b: number) => {
-  const h = bodyH(a) || 1
-  const q = (b / h) ** 2 // 0 middle .. 1 top / bottom
-  // eye
-  const ed = Math.hypot((a - 0.72) / 1, (b - 0.1) / 1)
-  if (ed < 0.022) return GLINT
-  if (ed < 0.075) return EYE
-  if (ed < 0.095) return EDGE
-  // bands: centre line + half width; the middle one bulges forward in the middle
-  const bands: [number, number][] = [
-    [0.5 + 0.07 * q, 0.06], // head band (curved)
-    [-0.04 + 0.1 * (1 - q), 0.065], // middle band
-    [-0.6, 0.045], // tail root band
-  ]
-  for (const [ac, w] of bands) {
-    const d = Math.abs(a - ac)
-    if (d < w) return WHITE
-    if (d < w + 0.022) return EDGE
-  }
-  return ORANGE
-}
-
-type Cell = { z: number; part: number; shade: number; a: number; b: number }
-
 // ---------------------------------------------------------------- the layer
 export class Fish3Layer {
   fish: Fish2[] = []
@@ -108,18 +64,28 @@ export class Fish3Layer {
   W = 0
   H = 0
   cellW = 3
-  lineH = 6
+  lineH = 5
   private ctx: CanvasRenderingContext2D
+  private hidden = document.createElement('canvas') // grey picture (letter shapes)
+  private hctx = this.hidden.getContext('2d', { willReadFrequently: true })!
+  private partCv = document.createElement('canvas') // parts picture (colours)
+  private pctx = this.partCv.getContext('2d', { willReadFrequently: true })!
   private glowCv = document.createElement('canvas')
   private gx = this.glowCv.getContext('2d')!
+  private matcher: ShapeAscii | null = null
+  private lut = new Uint8ClampedArray(256)
   private font: string
-  private beat = new WeakMap<Fish2, { ph: number; fl: number; x: number; y: number; z: number }>()
   private key = ''
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!
     this.font = getComputedStyle(canvas).fontFamily || 'monospace'
     this.resize()
+  }
+
+  private settingsKey() {
+    const S = FISH3
+    return [S.fontSize, S.lineHeight, S.letters, S.minInk, document.fonts?.status].join('|')
   }
 
   resize() {
@@ -135,11 +101,17 @@ export class Fish3Layer {
     ctx.textBaseline = 'top'
     this.cellW = ctx.measureText('M').width || 3
     this.lineH = Math.max(2, Math.round(S.fontSize * S.lineHeight))
+    const cols = Math.ceil(this.W / this.cellW) + 2, rows = Math.ceil(this.H / this.lineH) + 2
+    this.matcher = new ShapeAscii(this.font, S.fontSize, this.cellW, this.lineH, {
+      chars: S.letters, sub: [6, 9], contrast: S.edgeSharp, minInk: S.minInk,
+    })
+    this.hidden.width = this.partCv.width = cols * this.matcher.sx
+    this.hidden.height = this.partCv.height = rows * this.matcher.sy
     this.glowCv.width = Math.max(1, Math.ceil(this.W / 4))
     this.glowCv.height = Math.max(1, Math.ceil(this.H / 4))
     this.gx.setTransform(0.25, 0, 0, 0.25, 0, 0)
     this.gx.textBaseline = 'top'
-    this.key = [S.fontSize, S.lineHeight, document.fonts?.status].join('|')
+    this.key = this.settingsKey()
   }
 
   hitTest(x: number, y: number): Fish2 | null {
@@ -150,131 +122,26 @@ export class Fish3Layer {
     for (const f of this.fish) {
       f.surfaceAt = this.surfaceAt
       f.update(dt, this.W, this.H)
-      // tail beat: faster when it swims fast or turns
-      let st = this.beat.get(f)
-      if (!st) {
-        st = { ph: Math.random(), fl: Math.random(), x: f.x, y: f.y, z: f.zPos }
-        this.beat.set(f, st)
-      }
-      const v = Math.hypot(f.x - st.x, f.y - st.y, f.zPos - st.z) / Math.max(1e-3, dt) / Math.max(1, FISH2.speed * this.H)
-      st.x = f.x
-      st.y = f.y
-      st.z = f.zPos
-      const rate = FISH3.beatSpeed * (0.45 + 0.7 * Math.min(1.6, v) + Math.min(0.6, Math.abs(f.yawRate)))
-      st.ph = (st.ph + dt * rate) % 1
-      st.fl = (st.fl + dt * (0.9 + 0.5 * Math.min(1.5, v))) % 1
     }
   }
 
-  /** all letter cells of one fish, around its middle (cx, cy = cells from the middle) */
-  private cells(f: Fish2) {
+  private toneTable() {
     const S = FISH3
-    const { cellW, lineH } = this
-    const L2 = (FISH2.size * this.H * f.scale()) / 2 // half length in px
-    const st = this.beat.get(f) ?? { ph: 0, fl: 0 }
-    const map = new Map<number, Cell>()
-    const key = (cx: number, cy: number) => (cx + 512) * 1024 + (cy + 512)
-    // heading + nose angle -> directions (x right, y up, z away from us)
-    const cy0 = Math.cos(f.yaw), sy0 = Math.sin(f.yaw)
-    const cp = Math.cos(f.pitch), sp = Math.sin(f.pitch)
-    const d = [cy0 * cp, sp, -sy0 * cp] // nose
-    const up = [-cy0 * sp, cp, sy0 * sp]
-    const sd = [sy0, 0, cy0] // side
-    const Lw = [-0.35, 0.75, -0.55] // light: from above, in front, a bit left
-    const ll = Math.hypot(Lw[0], Lw[1], Lw[2])
-    const tailT = st.ph * Math.PI * 2
-    const A0 = 0.15 // the body bends behind this point
-    const put = (a: number, b: number, c: number, part: number, n: number[] | null) => {
-      // tail beat: the back half turns sideways, more towards the tail end
-      if (a < A0) {
-        const k = (A0 - a) / 1.15
-        const th = S.tailBeat * 0.55 * k ** 1.5 * Math.sin(tailT - (A0 - a) * 2.6)
-        const ra = a - A0
-        a = A0 + ra * Math.cos(th)
-        c = c + ra * Math.sin(th)
-      }
-      const X = (a * d[0] + b * up[0] + c * sd[0]) * L2
-      const Y = (a * d[1] + b * up[1] + c * sd[1]) * L2
-      const Z = (a * d[2] + b * up[2] + c * sd[2]) * L2
-      const cx = Math.round(X / cellW), cy = Math.round(-Y / lineH)
-      const kk = key(cx, cy)
-      const old = map.get(kk)
-      if (old && old.z <= Z) return
-      let shade: number
-      if (n) {
-        const nx = n[0] * d[0] + n[1] * up[0] + n[2] * sd[0]
-        const ny = n[0] * d[1] + n[1] * up[1] + n[2] * sd[1]
-        const nz = n[0] * d[2] + n[1] * up[2] + n[2] * sd[2]
-        shade = clamp01(0.18 + 0.82 * Math.max(0, (nx * Lw[0] + ny * Lw[1] + nz * Lw[2]) / ll))
-      } else shade = 0.55 + 0.25 * b // fins: lighter at the top
-      map.set(kk, { z: Z, part, shade, a, b })
+    for (let v = 0; v < 256; v++) {
+      const x = clamp01(((v / 255) * S.brightness - 0.5) * S.contrast + 0.5)
+      this.lut[v] = x * 255
     }
-    // sample spacing: about half a letter
-    const step = (0.45 * Math.min(cellW, lineH)) / Math.max(1, L2)
-    // body, both sides
-    for (let a = -0.68; a <= 1; a += step) {
-      const h = bodyH(a)
-      if (!h) continue
-      for (let b = -h; b <= h; b += step) {
-        const t = thickAt(a, b)
-        const part = bodyPart(a, b)
-        // normal from the thickness slope
-        const ta = (thickAt(a + 0.02, b) - thickAt(a - 0.02, b)) / 0.04
-        const tb = (thickAt(a, b + 0.02) - thickAt(a, b - 0.02)) / 0.04
-        for (const sg of [-1, 1]) {
-          const n = [-ta * sg, -tb * sg, sg]
-          const nl = Math.hypot(n[0], n[1], n[2])
-          put(a, b, sg * t, part, [n[0] / nl, n[1] / nl, n[2] / nl])
-        }
-      }
-    }
-    // tail fin (flat, rounded end, dark edge, white root band is on the body)
-    for (let a = -1; a < -0.66; a += step) {
-      const k = (-0.66 - a) / 0.34
-      const hh = 0.12 + 0.26 * k ** 0.8
-      for (let b = -hh; b <= hh; b += step) {
-        const end = -0.95 - 0.05 * (1 - (b / 0.38) ** 2)
-        if (a < end) continue
-        const edge = a < end + 0.05 || Math.abs(b) > hh - 0.03
-        put(a, b, 0, edge ? FIN_EDGE : FIN, null)
-      }
-    }
-    // top fin (two parts: a notch in the middle), bottom fins
-    const fin = (a0: number, a1: number, height: number, top: boolean, notch = false) => {
-      for (let a = a0; a <= a1; a += step) {
-        let fh = height * Math.sin((Math.PI * (a - a0)) / (a1 - a0)) ** 0.6
-        if (notch) fh *= 1 - 0.4 * Math.exp(-(((a - 0.02) / 0.08) ** 2))
-        fh *= 1 + 0.08 * Math.sin(st.fl * Math.PI * 2 + a * 6) * S.finFlap // soft ripple
-        const h = bodyH(a) * 0.92
-        for (let e = 0; e <= fh; e += step) {
-          const b = top ? h + e : -h - e
-          put(a, b, 0, e > fh - 0.03 ? FIN_EDGE : FIN, null)
-        }
-      }
-    }
-    fin(-0.52, 0.42, 0.17, true, true)
-    fin(-0.5, -0.08, 0.15, false)
-    fin(0.12, 0.34, 0.11, false)
-    // side fins (both sides): a fan from behind the head, flapping out and in
-    const flap = Math.sin(st.fl * Math.PI * 2) * S.finFlap
-    for (const sg of [-1, 1]) {
-      const pa = 0.4, pb = -0.06
-      const base = thickAt(pa, pb) + 0.02
-      for (let r = 0; r <= 0.22; r += step)
-        for (let ang = -0.9; ang <= 0.5; ang += step / Math.max(0.05, r + 0.05)) {
-          const a = pa - Math.cos(ang) * r
-          const b = pb + Math.sin(ang) * r * 0.9
-          const out = sg * (base + r * (0.35 + 0.35 * flap))
-          put(a, b, out, r > 0.19 ? FIN_EDGE : FIN, null)
-        }
-    }
-    return map
+    this.lut[0] = 0
+    return this.lut
   }
 
   draw(time: number) {
     const S = FISH3
-    const { ctx, cellW, lineH } = this
-    if (this.key !== [S.fontSize, S.lineHeight, document.fonts?.status].join('|')) this.resize()
+    if (this.key !== this.settingsKey()) this.resize()
+    const { ctx, hctx, pctx, cellW, lineH } = this
+    const m = this.matcher!
+    m.setContrast(S.edgeSharp)
+    const sx = m.sx, sy = m.sy
     ctx.clearRect(0, 0, this.W, this.H)
     const gx = this.gx
     gx.save()
@@ -290,64 +157,107 @@ export class Fish3Layer {
     const oTab = Array.from({ length: STEPS }, (_, i) => rgb(orangeAt(i / (STEPS - 1))))
     const wTab = Array.from({ length: STEPS }, (_, i) => rgb(mix(wS, wW, i / (STEPS - 1))))
     const step = (t: number) => Math.min(STEPS - 1, Math.max(0, Math.round(clamp01(t) * (STEPS - 1))))
-    const letter = (set: string, t: number) => set[Math.min(set.length - 1, Math.floor(clamp01(t) * set.length))]
+    const lut = this.toneTable()
 
     const order = [...this.fish].sort((p, q) => q.zPos - p.zPos) // far ones first
     for (const f of order) {
-      const map = this.cells(f)
+      const b = f.box(this.H)
+      // the letter grid moves with the fish: shift by its part-cell position
+      const ox = ((f.x % cellW) + cellW) % cellW
+      const oy = ((f.y % lineH) + lineH) % lineH
+      const c0 = Math.floor((b.x0 - ox) / cellW) - 1, c1 = Math.ceil((b.x1 - ox) / cellW) + 1
+      const r0 = Math.floor((b.y0 - oy) / lineH) - 1, r1 = Math.ceil((b.y1 - oy) / lineH) + 1
+      const bw = c1 - c0, bh = r1 - r0
+      if (bw <= 0 || bh <= 0) continue
+      // the box goes to the top-left of the hidden canvases (they are big enough for the screen)
+      const px0 = 0, py0 = 0
+      if (bw * sx > this.hidden.width || bh * sy > this.hidden.height) continue
+      const tf = (c: CanvasRenderingContext2D) =>
+        c.setTransform(sx / cellW, 0, 0, sy / lineH, (-(c0 * cellW + ox) * sx) / cellW, (-(r0 * lineH + oy) * sy) / lineH)
+      // 1) grey picture -> letter shapes (same as fish v2)
+      hctx.setTransform(1, 0, 0, 1, 0, 0)
+      hctx.globalCompositeOperation = 'source-over'
+      hctx.globalAlpha = 1
+      hctx.fillStyle = '#000'
+      hctx.fillRect(px0, py0, bw * sx, bh * sy)
+      tf(hctx)
+      f.draw(hctx, this.H)
+      const data = hctx.getImageData(px0, py0, bw * sx, bh * sy).data
+      for (let p = 0; p < data.length; p += 4) data[p] = data[p + 1] = data[p + 2] = lut[data[p]]
+      const lines = m.convert(data, bw, bh)
+      // 2) parts picture (same pose) -> colour of each letter
+      pctx.setTransform(1, 0, 0, 1, 0, 0)
+      pctx.globalCompositeOperation = 'source-over'
+      pctx.clearRect(px0, py0, bw * sx, bh * sy)
+      tf(pctx)
+      const kindBefore = f.kind
+      f.kind = 'clown-parts'
+      f.draw(pctx, this.H)
+      f.kind = kindBefore
+      const pd = pctx.getImageData(px0, py0, bw * sx, bh * sy).data
+      const rowW = bw * sx
       const fog = 1 - 0.6 * FISH2.depth * f.zn
-      // the letter grid moves with the fish
-      const ox = f.x, oy = f.y
-      const has = (cx: number, cy: number) => map.has((cx + 512) * 1024 + (cy + 512))
+      // fish cell = cell index relative to the fish (flashing letters stay on the body)
+      const fc = Math.round(f.x / cellW), fr = Math.round(f.y / lineH)
+      const cov = new Float32Array(bw * bh)
       type Out = { x: number; y: number; ch: string; col: string; a: number; glow: boolean }
       const outs: Out[] = []
-      for (const [kk, c] of map) {
-        const cx = Math.floor(kk / 1024) - 512, cy = (kk % 1024) - 512
-        const x = ox + cx * cellW - cellW / 2, y = oy + cy * lineH - lineH / 2
-        const rim = !has(cx - 1, cy) || !has(cx + 1, cy) || !has(cx, cy - 1) || !has(cx, cy + 1)
-        let t = clamp01(c.shade * S.bright + (rim ? S.rim : 0))
-        // a few letters flash now and then (fixed on the body, like the moss lights)
-        if (S.twinkle > 0 && (c.part === ORANGE || c.part === WHITE)) {
-          const h1 = hash(Math.round(c.a * 30), Math.round(c.b * 30), 1), h2 = hash(Math.round(c.a * 30), Math.round(c.b * 30), 2)
+      const cells: { i: number; x: number; y: number; ch: string; wh: number; dk: number; li: number }[] = []
+      for (let y = 0; y < bh; y++) {
+        const line = lines[y] ?? ''
+        for (let x = 0; x < bw; x++) {
+          let as = 0, ws = 0, ds = 0, ls = 0
+          for (let j = 0; j < sy; j++) {
+            const o = ((y * sy + j) * rowW + x * sx) * 4
+            for (let i = 0; i < sx; i++) {
+              const q = o + i * 4
+              const a = pd[q + 3] / 255
+              as += a
+              ws += pd[q] * a
+              ds += pd[q + 1] * a
+              ls += pd[q + 2] * a
+            }
+          }
+          cov[y * bw + x] = as / (sx * sy)
+          const ch = line[x] ?? ' '
+          if (ch === ' ' || as < 0.05) continue
+          cells.push({ i: y * bw + x, x: ox + (c0 + x) * cellW, y: oy + (r0 + y) * lineH, ch, wh: ws / as / 255, dk: ds / as / 255, li: ls / as / 255 })
+        }
+      }
+      const inside = (i: number) => i >= 0 && i < cov.length && cov[i] > 0.3
+      for (const c of cells) {
+        const rim = !inside(c.i - 1) || !inside(c.i + 1) || !inside(c.i - bw) || !inside(c.i + bw)
+        const t = clamp01(((c.li - S.lightLo) / Math.max(0.01, S.lightHi - S.lightLo)) * S.bright + (rim ? S.rim : 0))
+        // a few letters flash now and then (fixed on the body)
+        if (S.twinkle > 0) {
+          const cx = Math.round(c.x / cellW) - fc, cy = Math.round(c.y / lineH) - fr
+          const h1 = hash(cx, cy, 1), h2 = hash(cx, cy, 2)
           if (h2 < S.twinkle) {
             const w = Math.max(0, Math.sin(time * S.twinkleSpeed * (0.6 + 0.8 * h1) + h1 * 40 + h2 * 17))
             if (w * w * w > 0.35) {
-              outs.push({ x, y, ch: '*', col: S.lightColor, a: fog, glow: true })
+              outs.push({ x: c.x, y: c.y, ch: c.ch, col: S.lightColor, a: fog, glow: true })
               continue
             }
           }
         }
-        switch (c.part) {
-          case ORANGE:
-            outs.push({ x, y, ch: rim ? letter(S.rimLetters, hash(cx, cy)) : letter(S.letters, t), col: oTab[step(t)], a: fog, glow: t > 0.55 })
-            break
-          case WHITE:
-            outs.push({ x, y, ch: letter(S.whiteLetters, t), col: wTab[step(t)], a: fog, glow: true })
-            break
-          case EDGE:
-            outs.push({ x, y, ch: '.', col: S.edge, a: fog * 0.9, glow: false })
-            break
-          case FIN:
-            t = clamp01(c.shade * S.bright)
-            outs.push({ x, y, ch: rim ? letter(S.rimLetters, hash(cx, cy)) : letter(S.finLetters, hash(cx, cy, 3)), col: oTab[step(0.35 + 0.6 * t)], a: fog * 0.8, glow: rim })
-            break
-          case FIN_EDGE:
-            outs.push({ x, y, ch: ':', col: S.edge, a: fog, glow: false })
-            break
-          case EYE:
-            break // dark (the body behind it is dark)
-          case GLINT:
-            outs.push({ x, y, ch: 'o', col: S.white, a: fog, glow: true })
-            break
-        }
+        if (c.wh >= S.whiteAt) outs.push({ x: c.x, y: c.y, ch: c.ch, col: wTab[step(t)], a: fog, glow: true })
+        else if (c.dk >= S.darkAt) outs.push({ x: c.x, y: c.y, ch: c.ch, col: S.edge, a: fog * 0.9, glow: false })
+        else outs.push({ x: c.x, y: c.y, ch: c.ch, col: oTab[step(t)], a: fog, glow: t > 0.55 })
       }
       // solid body: the tank does not show through the fish
       if (S.solid > 0) {
         ctx.globalAlpha = Math.min(1, S.solid)
         ctx.fillStyle = S.bodyColor
-        for (const kk of map.keys()) {
-          const cx = Math.floor(kk / 1024) - 512, cy = (kk % 1024) - 512
-          ctx.fillRect(ox + cx * cellW - cellW / 2 - 0.5, oy + cy * lineH - lineH / 2, cellW + 1, lineH)
+        for (let y = 0; y < bh; y++) {
+          let start = -1
+          for (let x = 0; x <= bw; x++) {
+            const inn = x < bw && cov[y * bw + x] > 0.3
+            if (inn && start < 0) start = x
+            else if (!inn && start >= 0) {
+              ctx.fillRect(ox + (c0 + start) * cellW, oy + (r0 + y) * lineH, (x - start) * cellW, lineH)
+              start = -1
+            }
+          }
         }
       }
       // letters, same colour together

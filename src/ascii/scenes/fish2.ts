@@ -24,6 +24,8 @@ import angelVideoUrl from '../fish/angel3dv.webp'
 import angelVideoMeta from '../fish/angel3dv.json'
 import clownVideoUrl from '../fish/clown3dv.webp'
 import clownVideoMeta from '../fish/clown3dv.json'
+import clownPartsUrl from '../fish/clown3dp.webp'
+import clownPartsMeta from '../fish/clown3dp.json'
 
 type P2 = [number, number]
 
@@ -37,6 +39,8 @@ const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
   // clownfish (Pexels 5548246, 16.8-19.4 s), cut out by colour, levelled (--rotate -12),
   // video skin, --fins core --thick 0.45 --veil 0.9
   'clown-video': { url: clownVideoUrl, meta: clownVideoMeta },
+  // fish v3 only: the same clownfish, but R = white amount, G = dark amount, B = light (lossless)
+  'clown-parts': { url: clownPartsUrl, meta: clownPartsMeta },
 }
 
 export const BLOCKS = ' ░▒▓█'
