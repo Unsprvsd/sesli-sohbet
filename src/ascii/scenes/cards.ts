@@ -61,8 +61,8 @@ export const CARDS = {
   neon: {
     cols: 46, // card width in letters
     rows: 41, // card height in letters (46 x 41 = 2 : 3)
-    radius: 2.5, // round corners (letters)
-    body: '#050506',
+    radius: 0, // round corners (letters), 0 = sharp corners like the app
+    body: '#000000', // pitch black like the app background
     // sharp, saturated colours (like the reference picture)
     red: '#ff2b2b',
     blue: '#1e9bff',
