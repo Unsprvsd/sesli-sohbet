@@ -98,6 +98,9 @@ export const FISH3 = {
   twinkle: 0.3, // part of the orange letters that flash now and then
   twinkleSpeed: 0.8,
   lightColor: '#ffd2b4', // colour of a flash
+  solid: 1, // dark body behind the letters: the tank does not show through the fish (0 = see-through)
+  bodyColor: '#020403', // colour of that body (the dark water)
+  darkColor: '#a4a4a4', // colour of the dark (grey) letters
 }
 applyFinal(FISH3, 'fish3')
 const cellHash = (a: number, b: number, k = 0) => {
@@ -559,19 +562,21 @@ export class Fish2Layer {
     const lo = V.orangeFrom * 255, tip = V.tipFrom * 255, hi = S.shineFrom * 255
     // layers: 0 dark (grey), 1 orange, 2 orange tip, 3 flash
     const layers: string[][] = [[], [], [], []]
+    const body = new Uint8Array(bw * bh) // cells inside the fish (for the solid body)
     for (let y = 0; y < bh; y++) {
       const line = lines[y] ?? ''
       const row: string[][] = [[], [], [], []]
       for (let x = 0; x < bw; x++) {
         const ch = line[x] ?? ' '
         let q = -1
+        let sum = 0
+        for (let j = 0; j < sy; j++) {
+          const o = ((y * sy + j) * rowW + x * sx) * 4
+          for (let i = 0; i < sx; i++) sum += data[o + i * 4]
+        }
+        const avg = sum / (sx * sy)
+        if (avg > 4) body[y * bw + x] = 1
         if (ch !== ' ') {
-          let sum = 0
-          for (let j = 0; j < sy; j++) {
-            const o = ((y * sy + j) * rowW + x * sx) * 4
-            for (let i = 0; i < sx; i++) sum += data[o + i * 4]
-          }
-          const avg = sum / (sx * sy)
           if (avg < lo) q = 0
           else if (avg < hi) {
             q = avg >= tip ? 2 : 1
@@ -586,10 +591,30 @@ export class Fish2Layer {
       }
       for (let k = 0; k < 4; k++) layers[k].push(row[k].join(''))
     }
+    // solid body: fill the fish's outline (one cell wider) with dark water, so plants / stones
+    // behind it do not shine through the gaps between the letters
+    if (V.solid > 0) {
+      ctx.save()
+      ctx.globalAlpha = Math.min(1, V.solid)
+      ctx.fillStyle = V.bodyColor
+      for (let y = 0; y < bh; y++) {
+        let start = -1
+        for (let x = 0; x <= bw; x++) {
+          const inside = x < bw && (body[y * bw + x] || (x > 0 && body[y * bw + x - 1]) || (x + 1 < bw && body[y * bw + x + 1])
+            || (y > 0 && body[(y - 1) * bw + x]) || (y + 1 < bh && body[(y + 1) * bw + x]))
+          if (inside && start < 0) start = x
+          else if (!inside && start >= 0) {
+            ctx.fillRect((c0 + start) * cellW, (r0 + y) * lineH, (x - start) * cellW, lineH)
+            start = -1
+          }
+        }
+      }
+      ctx.restore()
+    }
     const red = DECOR.redColor, redTip = DECOR.redTip
     const style: [string, number, number][] = [
-      [S.color, 1, 0], // colour, alpha, glow (letter widths)
-      [red, 0.85 * V.orangeBright, V.glow],
+      [V.darkColor, 1, 0], // colour, alpha, glow (letter widths)
+      [red, V.orangeBright, V.glow],
       [redTip, V.orangeBright, V.glow],
       [V.lightColor, 1, V.glow * 2],
     ]
@@ -684,7 +709,13 @@ export class Fish2Layer {
         hctx.globalAlpha = 1
         hctx.fillStyle = '#000'
         hctx.fillRect(c0 * sx, r0 * sy, bw * sx, bh * sy)
-        hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
+        // v3: the letter grid moves WITH the fish (like the plant letters), so its letters do not
+        // jump from cell to cell: draw the fish shifted back by its part-cell position, then
+        // put the letters forward by the same amount
+        const smooth = this.look === 'v3' && g.fish.length === 1
+        const ox = smooth ? ((g.fish[0].x % cellW) + cellW) % cellW : 0
+        const oy = smooth ? ((g.fish[0].y % lineH) + lineH) % lineH : 0
+        hctx.setTransform(sx / cellW, 0, 0, sy / lineH, (-ox * sx) / cellW, (-oy * sy) / lineH)
         const order = [...g.fish].sort((p, q) => q.zPos - p.zPos)
         order.forEach((f, i) => f.draw(hctx, this.H, i > 0))
         const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
@@ -697,6 +728,8 @@ export class Fish2Layer {
           })
         ctx.globalCompositeOperation = 'source-over'
         ctx.globalAlpha = 1
+        ctx.save()
+        ctx.translate(ox, oy)
         const lines = m.convert(data, bw, bh)
         if (this.look === 'v3' && shine) this.drawV3(data, lines, c0, r0, bw, bh, sx, sy, time)
         else write(lines)
@@ -708,6 +741,7 @@ export class Fish2Layer {
           ctx.globalCompositeOperation = 'source-over'
           ctx.globalAlpha = 1
         }
+        ctx.restore()
       }
     }
     this.drawSparks(dt)
