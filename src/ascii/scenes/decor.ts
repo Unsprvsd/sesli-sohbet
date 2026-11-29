@@ -19,13 +19,14 @@ export const DECOR = {
   // ---- stones ----
   stoneColor: '#7b7f7a',
   stoneEdge: '#dfe4dc', // colour of the bright rim
-  stoneLetters: '.,:;-=+*%#@', // dark -> bright
+  stoneLetters: ':;=+*o%#&@', // dark -> bright (full letters, so the inside looks solid)
   stoneBright: 0.9,
   stoneRim: 0.8, // rim brightness
   stoneLight: 1, // how strong the light from the top left is
   stoneLumps: 0.12, // how bumpy the outline is
   stoneGrain: 0.3, // rough surface
   stoneCaustic: 0.4, // moving light pattern on the top
+  stoneMoss: 0.6, // moss patches on top of the stones (0 = none)
   // ---- plants (green + red) ----
   plantColor: '#5fb047',
   plantTip: '#b9f27a', // bright leaf edges + young leaves at the top
@@ -138,6 +139,14 @@ function rng(seed: number) {
   }
 }
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
+/** smooth noise 0..1 (soft blobs, for moss patches) */
+const noise2 = (x: number, y: number, k: number) => {
+  const xi = Math.floor(x), yi = Math.floor(y)
+  const fx = x - xi, fy = y - yi
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy)
+  const a = hash(xi, yi, k), b = hash(xi + 1, yi, k), c = hash(xi, yi + 1, k), d = hash(xi + 1, yi + 1, k)
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
+}
 const letterAt = (set: string, b: number) => set.charCodeAt(Math.min(set.length - 1, Math.floor(clamp01(b) * set.length)))
 
 const shown = (it: DecorItem) => {
@@ -198,6 +207,19 @@ function stone(g: DecorGrid, it: DecorItem, time: number) {
       const nx = ((c + 0.5) * g.cellW - p.x) / rx - skew * yy
       const nz = Math.sqrt(Math.max(0, 1 - d * d))
       const lam = Math.max(0, (nx * lx + yy * ly + nz * lz) / ll) * S.stoneLight
+      // moss on the top: soft uneven patches, more where the stone faces up and the light comes from
+      const facesUp = yy - 0.15 * nx
+      if (S.stoneMoss > 0 && facesUp > 0.35) {
+        const patch = noise2(((c + 0.5) * g.cellW) / (g.cellW * 6), ((r + 0.5) * g.lineH) / (g.lineH * 3), sd)
+        const need = 1 - S.stoneMoss * clamp01((facesUp - 0.35) * 2.2)
+        if (patch > need && hash(c, r, sd + 9) > S.mossGaps) {
+          const set = S.mossLetters || 'o'
+          const top = shape(c, r - 1) > 1
+          const mb = S.mossBright * df * (0.5 + 0.5 * clamp01(lam)) * (top ? 1 : 0.8)
+          g.put(i, top || patch > need + 0.12 ? D_MOSS_TIP : D_MOSS, mb, set.charCodeAt(Math.floor(hash(c, r, sd + 4) * set.length)), true)
+          continue
+        }
+      }
       // outline = one letter thick: a cell with the outside right above / left / right of it
       if (ny > 0.03 && (shape(c, r - 1) > 1 || shape(c - 1, r) > 1 || shape(c + 1, r) > 1)) {
         // bright rim (brighter where the light hits)
@@ -206,7 +228,7 @@ function stone(g: DecorGrid, it: DecorItem, time: number) {
         continue
       }
       const grain = (hash(c, r, sd) - 0.5) * S.stoneGrain
-      let b = S.stoneBright * (0.28 + 0.7 * lam + grain) * (0.5 + 0.5 * nz)
+      let b = S.stoneBright * (0.42 + 0.6 * lam + grain) * (0.6 + 0.4 * nz)
       const up = clamp01(yy * 1.6 - 0.4) * nz
       if (up > 0) b += g.caustic(it.u + nx * it.size * 0.5, it.t, time) * S.stoneCaustic * up
       b = clamp01(b) * df

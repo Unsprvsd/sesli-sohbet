@@ -137,6 +137,7 @@ export const SCENES: Scene[] = [
       n('stoneLumps', 'stone bumps', 0, 0.5, 0.01),
       n('stoneGrain', 'stone roughness', 0, 1, 0.05),
       n('stoneCaustic', 'light pattern on stones', 0, 1.5, 0.05),
+      n('stoneMoss', 'moss on the stones', 0, 1, 0.05, '0 = none'),
       { key: 'stoneLetters', label: 'stone letters', kind: 'text', hint: 'dark -> bright' },
       color('plantColor', 'plant colour'),
       color('plantTip', 'plant top colour'),
