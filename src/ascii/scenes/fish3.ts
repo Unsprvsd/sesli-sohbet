@@ -54,6 +54,13 @@ const base = () => ({
   eyePupil: '#000000', // the black pupil
   eyeLetter: '@', // the pupil letter
   sizeMul: 1, // fish size (1 = fish v2 size; smaller fish also swim a bit slower)
+  // second main colour towards the tail (0 = off; rainbowfish: blue head -> orange tail)
+  tailBlend: 0,
+  tailDark: '#a8380c',
+  tailColor: '#ff8a1f',
+  tailLight: '#ffd682',
+  tailFrom: 0.15, // the tail colour starts behind this point (-1 tail .. +1 head)
+  tailSoft: 0.6, // how long the colour change is
 })
 export type Fish3Settings = ReturnType<typeof base>
 export const FISH3: Fish3Settings = base()
@@ -79,11 +86,33 @@ export const FISH3_ANGEL: Fish3Settings = {
   eyeRing: '#e9eef3',
 }
 applyFinal(FISH3_ANGEL, 'fish3angel')
+// rainbowfish: vivid blue head (deep blue -> blue -> pale blue) blending into a warm orange
+// tail (like the Boeseman's rainbowfish), shiny scales white, pink-gold flashes
+export const FISH3_RAINBOW: Fish3Settings = {
+  ...base(),
+  orangeDark: '#17368f', // main (head) colour in the shadow
+  orange: '#3d86ff',
+  orangeLight: '#bfe4ff',
+  white: '#ffffff',
+  whiteShade: '#a9c8e8',
+  edge: '#22305e', // dark parts (navy)
+  whiteAt: 0.5,
+  darkAt: 0.55,
+  tailBlend: 1,
+  tailDark: '#a8380c',
+  tailColor: '#ff8a1f',
+  tailLight: '#ffd682',
+  lightColor: '#ffd9ef', // pink-gold flashes
+  finLine: '#0f1530',
+  eyeRing: '#eef4ff',
+}
+applyFinal(FISH3_RAINBOW, 'fish3rainbow')
 
 /** sheets of each fish: video (shape + motion) and the two parts sheets */
 export const FISH3_KINDS = {
   clown: { video: 'clown-video', parts: 'clown-parts', parts2: 'clown-parts2' },
   angel: { video: 'angel-video', parts: 'angel-parts', parts2: 'angel-parts2' },
+  rainbow: { video: 'rainbow-video', parts: 'rainbow-parts', parts2: 'rainbow-parts2' },
 }
 type Kinds3 = (typeof FISH3_KINDS)['clown']
 
@@ -199,7 +228,17 @@ export class Fish3Layer {
     const wS = hex(S.whiteShade), wW = hex(S.white)
     const STEPS = 16
     const orangeAt = (t: number) => (t < 0.5 ? mix(oD, oM, t * 2) : mix(oM, oL, (t - 0.5) * 2))
-    const oTab = Array.from({ length: STEPS }, (_, i) => rgb(orangeAt(i / (STEPS - 1))))
+    // second main colour towards the tail (rainbowfish: blue head -> orange tail), 8 mix steps
+    const tD = hex(S.tailDark), tM = hex(S.tailColor), tL = hex(S.tailLight)
+    const tailAt = (t: number) => (t < 0.5 ? mix(tD, tM, t * 2) : mix(tM, tL, (t - 0.5) * 2))
+    const BL = S.tailBlend > 0 ? 8 : 1
+    const mTab = Array.from({ length: BL }, (_, b) =>
+      Array.from({ length: STEPS }, (_, i) => {
+        const t = i / (STEPS - 1)
+        return rgb(BL > 1 ? mix(orangeAt(t), tailAt(t), b / (BL - 1)) : orangeAt(t))
+      }))
+    /** main colour at light t, blend w (0 = head colour .. 1 = tail colour) */
+    const mainCol = (t: number, w: number) => mTab[Math.round(clamp01(w) * (BL - 1))][step(t)]
     const wTab = Array.from({ length: STEPS }, (_, i) => rgb(mix(wS, wW, i / (STEPS - 1))))
     const step = (t: number) => Math.min(STEPS - 1, Math.max(0, Math.round(clamp01(t) * (STEPS - 1))))
     const lut = this.toneTable()
@@ -253,6 +292,11 @@ export class Fish3Layer {
       const fog = 1 - 0.6 * FISH2.depth * f.zn
       // fish cell = cell index relative to the fish (flashing letters stay on the body)
       const fc = Math.round(f.x / cellW), fr = Math.round(f.y / lineH)
+      // where along the body a letter is (-1 tail .. +1 head) -> how much tail colour
+      const half = Math.max(1, (FISH2.size * this.H * f.scale()) / 2)
+      const dir = Math.cos(f.yaw) >= 0 ? 1 : -1
+      const tailW = (x: number) =>
+        BL > 1 ? clamp01((S.tailFrom - ((x + cellW / 2 - f.x) * dir) / half) / Math.max(0.05, S.tailSoft)) * S.tailBlend : 0
       const cov = new Float32Array(bw * bh)
       type Out = { x: number; y: number; ch: string; col: string; a: number; glow: boolean }
       const outs: Out[] = []
@@ -326,7 +370,7 @@ export class Fish3Layer {
           const nb = (k: number) => k >= 0 && k < finA.length && cov[k] > 0.3 && finA[k] <= 0.45
           const edge = nb(c.i - 1) || nb(c.i + 1) || nb(c.i - bw) || nb(c.i + bw)
           if (edge && dd > S.finLineFrom) outs.push({ x: c.x, y: c.y, ch: c.ch === ' ' ? ':' : c.ch, col: S.finLine, a: fog, glow: false })
-          else outs.push({ x: c.x, y: c.y, ch: c.ch, col: oTab[step(t * (1 - (1 - S.finDark) * fade))], a: fog, glow: false })
+          else outs.push({ x: c.x, y: c.y, ch: c.ch, col: mainCol(t * (1 - (1 - S.finDark) * fade), tailW(c.x)), a: fog, glow: false })
           continue
         }
         // a few letters flash now and then (fixed on the body)
@@ -343,7 +387,7 @@ export class Fish3Layer {
         }
         if (c.wh >= S.whiteAt) outs.push({ x: c.x, y: c.y, ch: c.ch, col: wTab[step(t)], a: fog, glow: true })
         else if (c.dk >= S.darkAt) outs.push({ x: c.x, y: c.y, ch: c.ch, col: S.edge, a: fog * 0.9, glow: false })
-        else outs.push({ x: c.x, y: c.y, ch: c.ch, col: oTab[step(t)], a: fog, glow: t > 0.55 })
+        else outs.push({ x: c.x, y: c.y, ch: c.ch, col: mainCol(t, tailW(c.x)), a: fog, glow: t > 0.55 })
       }
       // solid body: the tank does not show through the fish
       if (S.solid > 0) {
@@ -414,7 +458,8 @@ export class Fish3Layer {
 // ============================ studio runner ==============================
 
 export function startFish3(canvas: HTMLCanvasElement, which: keyof typeof FISH3_KINDS = 'clown') {
-  const layer = new Fish3Layer(canvas, which === 'angel' ? FISH3_ANGEL : FISH3, FISH3_KINDS[which])
+  const settings = { clown: FISH3, angel: FISH3_ANGEL, rainbow: FISH3_RAINBOW }[which]
+  const layer = new Fish3Layer(canvas, settings, FISH3_KINDS[which])
   if (import.meta.env.DEV) (window as unknown as { __studioFish3: Fish3Layer }).__studioFish3 = layer
   let raf = 0, last = performance.now(), wait = 0.3
   const spawn = () => {

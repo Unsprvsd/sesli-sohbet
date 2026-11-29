@@ -10,7 +10,7 @@ import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
-import { FISH3, FISH3_ANGEL, startFish3 } from '../ascii/scenes/fish3'
+import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, startFish3 } from '../ascii/scenes/fish3'
 import { TANKVIEW, startTankView, tankSurfaceY } from '../ascii/scenes/tankview'
 import { DECOR } from '../ascii/scenes/decor'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
@@ -35,7 +35,7 @@ const pair = (key: string, label: string, min: number, max: number, step: number
 const color = (key: string, label: string, hint?: string): Knob => ({ key, label, kind: 'color', hint })
 
 /** tank view + fish v3 (the new clownfish) in front of it */
-function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clown' | 'angel'): Mounted {
+function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clown' | 'angel' | 'rainbow'): Mounted {
   const stopTank = startTankView(canvas)
   const fishCv = document.createElement('canvas')
   stage.appendChild(fishCv)
@@ -98,6 +98,12 @@ const FISH3_KNOBS: Knob[] = [
       n('darkAt', 'dark from', 0.05, 0.95, 0.01, 'dark amount of a letter'),
       n('lightLo', 'light: full shadow at', 0, 1, 0.01),
       n('lightHi', 'light: full light at', 0, 1, 0.01),
+      n('tailBlend', 'tail colour', 0, 1, 0.05, '0 = off: second main colour towards the tail'),
+      color('tailDark', 'tail colour in the shadow'),
+      color('tailColor', 'tail colour'),
+      color('tailLight', 'tail colour in the light'),
+      n('tailFrom', 'tail colour starts at', -1, 1, 0.05, '-1 tail .. +1 head'),
+      n('tailSoft', 'colour change length', 0.05, 2, 0.05),
       n('sizeMul', 'fish size', 0.3, 1.5, 0.05, '1 = fish v2 size (press "new fish" after a change)'),
       n('fontSize', 'letter size', 3, 10, 1),
       n('contrast', 'picture contrast', 0.5, 3, 0.05, 'before the letters'),
@@ -249,6 +255,15 @@ export const SCENES: Scene[] = [
     settings: FISH3_ANGEL,
     knobs: FISH3_KNOBS,
     mount: (canvas, stage) => mountTankV3(canvas, stage, 'angel'),
+  },
+  {
+    id: 'fish3rainbow',
+    name: 'fish v3 (rainbowfish, video shape + decor colours)',
+    where: 'studio only (fish v2 rainbowfish, coloured like the decor)',
+    note: 'Same as fish v3 clownfish, for the rainbowfish: shape, letters and movement = the fish v2 rainbowfish (video sheet), colour = its parts sheets (rainbow3dp / rainbow3dq.webp). Vivid blue head blending into a warm orange tail (tail colour knobs), shiny scales white, pink-gold flashes, glow, side fin with a frame, eye. Click the water = food.',
+    settings: FISH3_RAINBOW,
+    knobs: FISH3_KNOBS,
+    mount: (canvas, stage) => mountTankV3(canvas, stage, 'rainbow'),
   },
   {
     id: 'fish2',

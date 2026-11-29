@@ -32,6 +32,10 @@ import angelPartsUrl from '../fish/angel3dp.webp'
 import angelPartsMeta from '../fish/angel3dp.json'
 import angelParts2Url from '../fish/angel3dq.webp'
 import angelParts2Meta from '../fish/angel3dq.json'
+import rainbowPartsUrl from '../fish/rainbow3dp.webp'
+import rainbowPartsMeta from '../fish/rainbow3dp.json'
+import rainbowParts2Url from '../fish/rainbow3dq.webp'
+import rainbowParts2Meta from '../fish/rainbow3dq.json'
 
 type P2 = [number, number]
 
@@ -52,6 +56,8 @@ const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
   // fish v3 angelfish: same two parts sheets
   'angel-parts': { url: angelPartsUrl, meta: angelPartsMeta },
   'angel-parts2': { url: angelParts2Url, meta: angelParts2Meta },
+  'rainbow-parts': { url: rainbowPartsUrl, meta: rainbowPartsMeta },
+  'rainbow-parts2': { url: rainbowParts2Url, meta: rainbowParts2Meta },
 }
 
 export const BLOCKS = ' ░▒▓█'
