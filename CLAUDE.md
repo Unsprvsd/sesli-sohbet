@@ -225,6 +225,9 @@ Discord/
   `python tools/shrink_parts.py <kind>` ONCE. Rainbowfish v3 too (studio "fish v3 (rainbowfish…)",
   `FISH3_RAINBOW`, final.json "fish3rainbow", eye 0.37,0.0,0.022, parts 0.82,0.92,0.2,0.3): blue
   head → orange tail via the new `tailBlend` colour (off for clown / angel). All 3 fish have v3 now.
+  APP AQUARIUM uses fish v3 (2026-11-29, local, not pushed): `aquarium.ts` → `Fish3Layer`, colours
+  per kind via `FISH3_BY_VIDEO`, angelfish size × 0.65 on top of growing, sad fish darker.
+  Tested on a private test server (v3test-…): all three colours show; new (baby) fish are tiny.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
