@@ -70,7 +70,9 @@ export const CARDS = {
     green: '#22e05a',
     white: '#f2f2ff',
     lines: true, // border + porthole as thin clean lines (like the app), false = made of letters
-    lineWidth: 1.5, // thin line width (px)
+    lineWidth: 1, // thin line width (px)
+    fade: 0.45, // mix every colour toward the card body (0 = full colour, higher = paler, like the app lines)
+    thin: true, // thin (normal weight) letters instead of bold
     border: 1.6, // letter border thickness (letter heights), when lines is off
     borderLetters: '#@',
     ring: 0.35, // round porthole in the middle: radius, part of the card width (0 = off)
@@ -494,7 +496,8 @@ export function faceLabel(f: CardFace) {
 /** main colour of a card in the current style */
 export function faceColor(f: CardFace) {
   const pal = CARDS.style === 'soft' ? CARDS : CARDS.neon
-  return f.color === 'wild' ? pal.white : pal[f.color]
+  const hex = f.color === 'wild' ? pal.white : pal[f.color]
+  return CARDS.style === 'soft' ? hex : rgbHex(mix(hexRgb(hex), hexRgb(CARDS.neon.body), Math.max(0, Math.min(1, CARDS.neon.fade))))
 }
 
 function neonGrad(hex: string) {
@@ -525,9 +528,11 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
   const kx = MW / w, ky = MH / h // css px -> mask px
   const wild = face.color === 'wild'
   const back = face.kind === 'back'
-  const main = wild ? N.white : N[face.color as (typeof SUITS)[number]]
+  /** a colour faded toward the card body (thin + pale, like the app's lines) */
+  const F = (hex: string) => rgbHex(mix(hexRgb(hex), hexRgb(N.body), Math.max(0, Math.min(1, N.fade))))
+  const main = F(wild ? N.white : N[face.color as (typeof SUITS)[number]])
   const grad = neonGrad(main)
-  const suitG = SUITS.map((c) => neonGrad(N[c]))
+  const suitG = SUITS.map((c) => neonGrad(F(N[c])))
   const seed = 1 + Math.floor(hash(face.color.charCodeAt(0) * 31 + face.color.length, face.kind.charCodeAt(0) * 17 + face.kind.length, 7) * 997)
   /** random 0..1 per cell, different on every card */
   const rnd = (x: number, y: number, k: number) => hash(x + seed * 101, y + seed * 59, k)
@@ -662,7 +667,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
       }
       if (best >= 0 && bc >= Math.max(ink, N.solidFrom)) {
         const t = 0.62 + 0.16 * r
-        const col = neonGrad(parts[best].hex)(t)
+        const col = neonGrad(F(parts[best].hex))(t)
         const c2 = pick(bc > 0.55 ? N.heavy : N.soft, rnd(x, y, 4))
         cells.push({ x, y, ch: c2, col, a: 1, b: t })
         lit(x, y, c2, col)
@@ -705,7 +710,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
   lc.beginPath()
   lc.roundRect(0, 0, w, h, rad)
   lc.fill()
-  lc.font = `bold ${CARDS.fontSize}px ${font}`
+  lc.font = `${N.thin ? '' : 'bold '}${CARDS.fontSize}px ${font}`
   lc.textAlign = 'center'
   lc.textBaseline = 'middle'
   for (const c of cells) {
@@ -720,7 +725,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
     for (const b of boxes) {
       const size = bh * 0.62
       c.save()
-      c.font = `800 ${size}px ${font}`
+      c.font = `${N.thin ? 400 : 800} ${size}px ${font}`
       c.textAlign = 'center'
       c.textBaseline = 'middle'
       const cx = ox + b.x + bw / 2, cy = oy + b.y + bh / 2 + size * 0.04
@@ -730,8 +735,8 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
       if (wild) {
         const gr = c.createLinearGradient(0, -size / 2, 0, size / 2)
         SUITS.forEach((s2, i) => {
-          gr.addColorStop(i / 4, N[s2])
-          gr.addColorStop((i + 1) / 4 - 0.001, N[s2])
+          gr.addColorStop(i / 4, F(N[s2]))
+          gr.addColorStop((i + 1) / 4 - 0.001, F(N[s2]))
         })
         c.fillStyle = gr
       } else c.fillStyle = grad(0.7)
@@ -751,7 +756,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
       if (wild) {
         // a quarter per suit, same order as the corner "W"
         SUITS.forEach((c, i) => {
-          lc.strokeStyle = N[c]
+          lc.strokeStyle = F(N[c])
           lc.beginPath()
           lc.arc(w / 2, h / 2, ringR, -Math.PI * 0.75 + (i * Math.PI) / 2, -Math.PI * 0.25 + (i * Math.PI) / 2)
           lc.stroke()
