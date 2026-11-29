@@ -23,6 +23,7 @@ export type CardFace = { color: CardColor; kind: CardKind }
 export const SUITS = ['red', 'blue', 'green', 'pink'] as const
 
 export const CARDS = {
+  style: 'neon', // 'neon' = glowing CRT cards full of letters, 'soft' = the first pastel cards
   fontSize: 5, // letter size (px), same as the aquarium
   cols: 40, // card width in letters
   rows: 36, // card height in letters (40 x 36 letters = 2 : 3 card)
@@ -56,7 +57,38 @@ export const CARDS = {
   glowSize: 3, // glow blur (px)
   glowFrom: 0.62, // letters brighter than this glow
   flashRate: 1.2, // flashing letters per card per second
+  // ---- 'neon' style (own size + colours; fontSize, weight, minInk and flashRate are shared)
+  neon: {
+    cols: 46, // card width in letters
+    rows: 41, // card height in letters (46 x 41 = 2 : 3)
+    radius: 2.5, // round corners (letters)
+    body: '#050506',
+    red: '#ff3d3d',
+    blue: '#2fa6ff',
+    green: '#35f07a',
+    pink: '#ff4fd0',
+    white: '#f2f2ff',
+    border: 1.6, // bright border thickness (letter heights)
+    borderLetters: '#@',
+    ring: 0.35, // round porthole in the middle: radius, part of the card width (0 = off)
+    ringWidth: 1.7, // porthole line thickness (letter heights)
+    symbolSize: 0.3, // big symbol, part of the card height
+    heavy: '@#', // solid inside of the symbol
+    soft: '%&', // its edge
+    box: 0.19, // corner boxes: height, part of the card height (0 = off)
+    field: '@%#&*+=$0123456789ABCDEFGHKLMNPRSTUVXYZ', // letters that fill the card
+    fieldDensity: 0.82, // part of the field cells with a letter
+    fieldBright: 0.58, // field brightness
+    fieldInside: 0.55, // field inside the porthole (x field brightness)
+    patches: 0.65, // brighter / darker patches in the field (0 = even)
+    dots: 8, // wild cards: coloured lights around the saucer
+    scan: 0.28, // dark scan lines over the card (0 = off)
+    glow: 0.9,
+    glowSize: 3.5,
+    glowFrom: 0.72,
+  },
   // studio only
+  labels: true, // names under the cards ("RED 5")
   show: 'some', // 'some' = a few cards at real size, 'all' = every card (made smaller)
 }
 applyFinal(CARDS, 'cards')
@@ -235,6 +267,8 @@ export type CardPicture = {
   /** blurred bright letters, drawn with 'lighter' on top; pad px bigger on each side */
   glow: HTMLCanvasElement
   pad: number
+  /** glow strength for this style */
+  glowA: number
   w: number
   h: number
   /** letters that may flash (bright symbol letters + stars), positions in css px */
@@ -254,7 +288,7 @@ export function cardCell(font: string) {
   return { cw: c.measureText('M').width || CARDS.fontSize * 0.6, ch: CARDS.fontSize }
 }
 
-export function paintCard(face: CardFace, font: string, dpr: number): CardPicture {
+function paintSoft(face: CardFace, font: string, dpr: number): CardPicture {
   const S = CARDS
   const { cw, ch } = cardCell(font)
   const C = Math.max(8, Math.round(S.cols)), R = Math.max(8, Math.round(S.rows))
@@ -430,7 +464,306 @@ export function paintCard(face: CardFace, font: string, dpr: number): CardPictur
   gc.filter = `blur(${S.glowSize * dpr}px)`
   gc.drawImage(src, 0, 0)
 
-  return { letters, glow, pad, w, h, flashable }
+  return { letters, glow, pad, glowA: S.glow, w, h, flashable }
+}
+
+// ---------------------------------------------------------------- neon style
+// Like an old CRT screen: the card is full of random letters in its colour (patchy),
+// a bright glowing border, a round porthole in the middle with a solid symbol,
+// small framed boxes in two corners, and thin dark scan lines.
+
+export function paintCard(face: CardFace, font: string, dpr: number): CardPicture {
+  return CARDS.style === 'soft' ? paintSoft(face, font, dpr) : paintNeon(face, font, dpr)
+}
+
+/** label for the corner boxes */
+const cornerLabel = (k: CardKind) =>
+  /^[0-9]$/.test(k) ? k : k === 'skip' ? 'S' : k === 'reverse' ? 'R' : k === 'draw2' ? '+2' : k === 'wild' ? 'W' : k === 'draw4' ? '+4' : ''
+
+/** card name for the studio labels: "RED 5", "BLUE SKIP" */
+export function faceLabel(f: CardFace) {
+  const k = f.kind === 'draw2' ? '+2' : f.kind === 'draw4' ? 'WILD +4' : f.kind === 'wild' ? 'WILD' : f.kind === 'back' ? 'BACK' : f.kind.toUpperCase()
+  return f.color === 'wild' ? k : `${f.color.toUpperCase()} ${k}`
+}
+
+/** main colour of a card in the current style */
+export function faceColor(f: CardFace) {
+  const pal = CARDS.style === 'soft' ? CARDS : CARDS.neon
+  return f.color === 'wild' ? pal.white : pal[f.color]
+}
+
+function neonGrad(hex: string) {
+  const mid = hexRgb(hex)
+  const dark = mix(mid, [0, 0, 0], 0.6)
+  const light = mix(mid, [255, 255, 255], 0.55)
+  return (t: number) => {
+    t = Math.max(0, Math.min(1, t))
+    return rgbHex(t < 0.6 ? mix(dark, mid, t / 0.6) : mix(mid, light, (t - 0.6) / 0.4))
+  }
+}
+
+/** smooth value noise 0..1 (for the bright / dark patches of the field) */
+function patchNoise(x: number, y: number, seed: number) {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy)
+  const a = hash(xi, yi, seed), b = hash(xi + 1, yi, seed), c = hash(xi, yi + 1, seed), d = hash(xi + 1, yi + 1, seed)
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
+}
+
+function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
+  const N = CARDS.neon
+  const { cw, ch } = cardCell(font)
+  const C = Math.max(10, Math.round(N.cols)), R = Math.max(10, Math.round(N.rows))
+  const w = C * cw, h = R * ch
+  const SY = 10, SX = Math.max(2, Math.round((SY * cw) / ch))
+  const MW = C * SX, MH = R * SY
+  const kx = MW / w, ky = MH / h // css px -> mask px
+  const wild = face.color === 'wild'
+  const back = face.kind === 'back'
+  const main = wild ? N.white : N[face.color as (typeof SUITS)[number]]
+  const grad = neonGrad(main)
+  const suitG = SUITS.map((c) => neonGrad(N[c]))
+  const seed = 1 + Math.floor(hash(face.color.charCodeAt(0) * 31 + face.color.length, face.kind.charCodeAt(0) * 17 + face.kind.length, 7) * 997)
+  /** random 0..1 per cell, different on every card */
+  const rnd = (x: number, y: number, k: number) => hash(x + seed * 101, y + seed * 59, k)
+
+  // --- shapes in css px
+  const rad = N.radius * ch
+  /** signed distance to the card edge (negative = inside) */
+  const sdCard = (px: number, py: number) => {
+    const qx = Math.abs(px - w / 2) - (w / 2 - rad), qy = Math.abs(py - h / 2) - (h / 2 - rad)
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rad
+  }
+  const bT = N.border * ch
+  const ringR = back ? 0 : N.ring * w, ringT = (N.ringWidth * ch) / 2
+  // corner boxes (top-left + bottom-right, both upright)
+  const bh = N.box * h, bw = bh * 0.8
+  const m0 = bT + ch * 1.3
+  const boxes = back || N.box <= 0 ? [] : [{ x: m0, y: m0 }, { x: w - m0 - bw, y: h - m0 - bh }]
+  const inBox = (px: number, py: number, grow = 0) =>
+    boxes.findIndex((b) => px >= b.x - grow && px <= b.x + bw + grow && py >= b.y - grow && py <= b.y + bh + grow)
+
+  // --- parts on the mask: the big symbol (+ wild lights), then the corner labels
+  type NPart = { draw: Draw; hex: string; rainbow?: boolean }
+  const big = MH * N.symbolSize
+  const parts: NPart[] = []
+  const k = face.kind
+  /** coloured lights in a circle (radius r in css px) around the middle */
+  const dotsAround = (r: number) => {
+    const n = Math.max(0, Math.round(N.dots))
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / n
+      const dot: Draw = (g, cx, cy, s) => {
+        g.beginPath()
+        g.arc(cx + Math.cos(a) * r * kx, cy + Math.sin(a) * r * ky, s * 0.065, 0, Math.PI * 2)
+        g.fill()
+      }
+      parts.push({ draw: dot, hex: N[SUITS[i % 4]] })
+    }
+  }
+  if (/^[0-9]$/.test(k)) parts.push({ draw: digit(k), hex: main })
+  else if (k === 'skip') parts.push({ draw: skip, hex: main })
+  else if (k === 'reverse') parts.push({ draw: reverse, hex: main })
+  else if (k === 'draw2') parts.push({ draw: text('+2', 0.9), hex: main })
+  else if (k === 'wild') {
+    parts.push({ draw: at(saucerBody, 0, 0.02, 0.85), hex: N.white })
+    dotsAround(ringR * 0.66)
+  } else if (k === 'draw4') {
+    parts.push({ draw: text('+4', 0.72), hex: N.white })
+    dotsAround(ringR * 0.68)
+  } else {
+    // back: saucer with its lights over "UFO"
+    parts.push({ draw: at(saucerBody, 0, -0.6, 1.5), hex: N.white })
+    SUITS.forEach((c, i) => parts.push({ draw: at(saucerLight(i), 0, -0.6, 1.5), hex: N[c] }))
+    parts.push({ draw: at(text('UFO', 0.95), 0, 0.75, 0.75), hex: N.white })
+  }
+  const label = cornerLabel(k)
+  const labelParts: NPart[] = []
+
+  const mask = document.createElement('canvas')
+  mask.width = MW
+  mask.height = MH
+  const g = mask.getContext('2d', { willReadFrequently: true })!
+  const cover = (p: NPart) => {
+    g.clearRect(0, 0, MW, MH)
+    g.fillStyle = g.strokeStyle = '#fff'
+    g.lineCap = 'round'
+    p.draw(g, MW / 2, MH / 2, big, font)
+    const data = g.getImageData(0, 0, MW, MH).data
+    const cov = new Float32Array(C * R)
+    for (let y = 0; y < R; y++)
+      for (let x = 0; x < C; x++) {
+        let sum = 0
+        for (let j = 0; j < SY; j++) {
+          const row = ((y * SY + j) * MW + x * SX) * 4 + 3
+          for (let i = 0; i < SX; i++) sum += data[row + i * 4]
+        }
+        cov[y * C + x] = sum / (SX * SY * 255)
+      }
+    return cov
+  }
+  const all = [...parts, ...labelParts]
+  const covers = all.map(cover)
+  const ink = CARDS.minInk
+  /** cover of the big symbol only (not the corner labels) */
+  const symbolAt = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= C || y >= R) return 0
+    let m = 0
+    for (let i = 0; i < parts.length; i++) m = Math.max(m, covers[i][y * C + x])
+    return m
+  }
+
+  // --- letters
+  type Cell = { x: number; y: number; ch: string; col: string; a: number; b: number }
+  const cells: Cell[] = []
+  const flashable: Lit[] = []
+  const pick = (set: string, r: number) => (set || '#')[Math.floor(r * (set || '#').length)]
+  const lit = (x: number, y: number, c2: string, col: string) => flashable.push({ x: (x + 0.5) * cw, y: (y + 0.5) * ch, ch: c2, col })
+  for (let y = 0; y < R; y++)
+    for (let x = 0; x < C; x++) {
+      const px = (x + 0.5) * cw, py = (y + 0.5) * ch
+      const sd = sdCard(px, py)
+      if (sd > 0) continue
+      const r = rnd(x, y, seed)
+      /** frame colour: the suit colour, or the four suits around the card (wild / back) */
+      const ringCol = (t: number) =>
+        wild || back ? suitG[Math.floor(((Math.atan2(py - h / 2, px - w / 2) / (Math.PI * 2) + 1.125) % 1) * 4) % 4](t) : grad(t)
+      // 1. bright border
+      if (-sd < bT) {
+        const t = 0.88 + 0.12 * r
+        cells.push({ x, y, ch: pick(N.borderLetters, rnd(x, y, 1)), col: wild ? grad(t) : ringCol(t), a: 1, b: t })
+        continue
+      }
+      if (-sd < bT + ch * 0.9) continue // dark gap inside the border
+      // 2. corner boxes: frame + label
+      const bi = inBox(px, py)
+      if (bi >= 0) {
+        const b = boxes[bi]
+        const edge = px - b.x < cw * 1.2 || b.x + bw - px < cw * 1.2 || py - b.y < ch || b.y + bh - py < ch
+        if (edge) {
+          const t = 0.85 + 0.1 * r
+          cells.push({ x, y, ch: pick(N.borderLetters, rnd(x, y, 2)), col: grad(t), a: 1, b: t })
+          continue
+        }
+        continue // inside: the label glyph is drawn after the letters
+      }
+      if (inBox(px, py, ch * 0.9) >= 0) continue // dark gap around the boxes
+      // 3. the big symbol
+      let best = -1, bc = 0
+      for (let i = 0; i < parts.length; i++) {
+        const c = covers[i][y * C + x]
+        if (c > bc) (bc = c), (best = i)
+      }
+      if (best >= 0 && bc >= ink) {
+        const t = Math.min(1, 0.82 + 0.18 * r - (y / R) * 0.12)
+        const col = neonGrad(parts[best].hex)(t)
+        const c2 = pick(bc > 0.55 ? N.heavy : N.soft, rnd(x, y, 4))
+        cells.push({ x, y, ch: c2, col, a: 1, b: t })
+        lit(x, y, c2, col)
+        continue
+      }
+      let near = false
+      for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) if (symbolAt(x + dx, y + dy) >= ink) near = true
+      if (near) continue // dark gap around the symbol
+      // 4. the porthole ring
+      const dist = Math.hypot(px - w / 2, py - h / 2)
+      if (ringR > 0) {
+        const dr = Math.abs(dist - ringR)
+        if (dr < ringT) {
+          const t = 0.85 + 0.15 * r
+          cells.push({ x, y, ch: pick(N.borderLetters, rnd(x, y, 5)), col: ringCol(t), a: 1, b: t })
+          continue
+        }
+        if (dr < ringT + ch * 0.8) continue // dark gap on both sides of the ring
+      }
+      // 5. the letter field (patchy), dimmer inside the porthole
+      if (rnd(x, y, 6) > N.fieldDensity) continue
+      const patch = 1 - N.patches + N.patches * patchNoise(x / 6, y / 3.5, seed) * 1.4
+      let t = N.fieldBright * patch * (0.7 + 0.3 * rnd(x, y, 8))
+      if (ringR > 0 && dist < ringR) t *= N.fieldInside
+      if (t < 0.03) continue
+      const c2 = pick(N.field, rnd(x, y, 9))
+      const col = wild || back ? suitG[Math.floor(rnd(x, y, 10) * 4)](0.75) : grad(0.75)
+      cells.push({ x, y, ch: c2, col, a: Math.min(1, t), b: 0 })
+      if (rnd(x, y, 11) < 0.12) lit(x, y, c2, col)
+    }
+
+  // --- paint: body, letters, scan lines, glow
+  const letters = document.createElement('canvas')
+  letters.width = Math.ceil(w * dpr)
+  letters.height = Math.ceil(h * dpr)
+  const lc = letters.getContext('2d')!
+  lc.scale(dpr, dpr)
+  lc.fillStyle = N.body
+  lc.beginPath()
+  lc.roundRect(0, 0, w, h, rad)
+  lc.fill()
+  lc.font = `bold ${CARDS.fontSize}px ${font}`
+  lc.textAlign = 'center'
+  lc.textBaseline = 'middle'
+  for (const c of cells) {
+    lc.globalAlpha = c.a
+    lc.fillStyle = c.col
+    lc.fillText(c.ch, (c.x + 0.5) * cw, (c.y + 0.5) * ch)
+  }
+  lc.globalAlpha = 1
+  /** corner labels as real bold glyphs; wild = four colour bands top to bottom */
+  const drawLabels = (c: CanvasRenderingContext2D, ox: number, oy: number) => {
+    if (!label) return
+    for (const b of boxes) {
+      const size = bh * 0.62
+      c.save()
+      c.font = `800 ${size}px ${font}`
+      c.textAlign = 'center'
+      c.textBaseline = 'middle'
+      const cx = ox + b.x + bw / 2, cy = oy + b.y + bh / 2 + size * 0.04
+      const fit = Math.min(1, (bw - cw * 3.2) / Math.max(1, c.measureText(label).width))
+      c.translate(cx, cy)
+      c.scale(fit, 1)
+      if (wild) {
+        const gr = c.createLinearGradient(0, -size / 2, 0, size / 2)
+        SUITS.forEach((s2, i) => {
+          gr.addColorStop(i / 4, N[s2])
+          gr.addColorStop((i + 1) / 4 - 0.001, N[s2])
+        })
+        c.fillStyle = gr
+      } else c.fillStyle = grad(0.95)
+      c.fillText(label, 0, 0)
+      c.restore()
+    }
+  }
+  drawLabels(lc, 0, 0)
+  // CRT scan lines: a thin dark line every 2 px (only over what is already drawn)
+  if (N.scan > 0) {
+    lc.globalCompositeOperation = 'source-atop'
+    lc.fillStyle = `rgba(0,0,0,${Math.min(1, N.scan)})`
+    for (let y = 0; y < h; y += 2) lc.fillRect(0, y, w, 0.7)
+    lc.globalCompositeOperation = 'source-over'
+  }
+
+  const pad = Math.ceil(N.glowSize * 3)
+  const src = document.createElement('canvas')
+  src.width = Math.ceil((w + pad * 2) * dpr)
+  src.height = Math.ceil((h + pad * 2) * dpr)
+  const sc = src.getContext('2d')!
+  sc.scale(dpr, dpr)
+  sc.font = lc.font
+  sc.textAlign = 'center'
+  sc.textBaseline = 'middle'
+  for (const c of cells) {
+    if (c.b < N.glowFrom) continue
+    sc.fillStyle = c.col
+    sc.fillText(c.ch, pad + (c.x + 0.5) * cw, pad + (c.y + 0.5) * ch)
+  }
+  drawLabels(sc, pad, pad)
+  const glow = document.createElement('canvas')
+  glow.width = src.width
+  glow.height = src.height
+  const gc = glow.getContext('2d')!
+  gc.filter = `blur(${N.glowSize * dpr}px)`
+  gc.drawImage(src, 0, 0)
+
+  return { letters, glow, pad, glowA: N.glow, w, h, flashable }
 }
 
 // ---------------------------------------------------------------- drawing cards
@@ -450,7 +783,7 @@ export class CardPainter {
   constructor(private font: string, private dpr = window.devicePixelRatio || 1) {}
 
   picture(face: CardFace): CardPicture {
-    const { show: _show, flashRate: _f, glow: _g, ...look } = CARDS
+    const { show: _show, flashRate: _f, labels: _l, ...look } = CARDS
     const key = JSON.stringify(look) + this.dpr
     if (key !== this.key) {
       this.cache.clear()
@@ -468,10 +801,10 @@ export class CardPainter {
     const k = s.scale
     const x = s.x, y = s.y - s.lift
     ctx.drawImage(p.letters, x, y, p.w * k, p.h * k)
-    if (CARDS.glow > 0) {
+    if (p.glowA > 0) {
       ctx.save()
       ctx.globalCompositeOperation = 'lighter'
-      ctx.globalAlpha = Math.min(1, CARDS.glow)
+      ctx.globalAlpha = Math.min(1, p.glowA)
       ctx.drawImage(p.glow, x - p.pad * k, y - p.pad * k, (p.w + p.pad * 2) * k, (p.h + p.pad * 2) * k)
       ctx.restore()
     }
@@ -539,21 +872,21 @@ export function startCards(canvas: HTMLCanvasElement) {
   const layout = () => {
     const faces = CARDS.show === 'all' ? allFaces() : SOME
     const p = painter.picture(faces[0])
-    const gap = 14
+    const gap = CARDS.labels ? 22 : 14
     // 'some' = real size; 'all' = shrink until every card fits
     let k = 1
     let perRow = Math.max(1, Math.floor((W - gap) / (p.w + gap)))
     if (CARDS.show === 'all') {
       perRow = 13
-      k = Math.min(1, (W - gap * (perRow + 1)) / (perRow * p.w), (H - gap * 6) / (5 * (p.h + 4)))
+      k = Math.min(1, (W - gap * (perRow + 1)) / (perRow * p.w), (H - gap * 6) / (5 * (p.h + (CARDS.labels ? 18 : 4))))
     }
     const rows = Math.ceil(faces.length / perRow)
-    const top = Math.max(gap + 12, (H - rows * (p.h * k + gap)) / 2)
+    const top = Math.max(gap + 12, (H - rows * (p.h * k + gap + (CARDS.labels ? 16 : 0))) / 2)
     sprites = faces.map((f, i) => {
       const col = i % perRow, row = Math.floor(i / perRow)
       const inRow = Math.min(perRow, faces.length - row * perRow)
       const left = (W - inRow * (p.w * k + gap) + gap) / 2
-      return newSprite(f, left + col * (p.w * k + gap), top + row * (p.h * k + gap), k)
+      return newSprite(f, left + col * (p.w * k + gap), top + row * (p.h * k + gap + (CARDS.labels ? 16 * k : 0)), k)
     })
   }
 
@@ -584,7 +917,7 @@ export function startCards(canvas: HTMLCanvasElement) {
     raf = requestAnimationFrame(frame)
     const dt = Math.min(0.1, (now - last) / 1000)
     last = now
-    const key = `${W}x${H}|${CARDS.show}|${CARDS.cols}|${CARDS.rows}|${CARDS.fontSize}`
+    const key = `${W}x${H}|${CARDS.show}|${CARDS.style}|${CARDS.cols}|${CARDS.rows}|${CARDS.neon.cols}|${CARDS.neon.rows}|${CARDS.fontSize}|${CARDS.labels}`
     if (key !== layoutKey) {
       layoutKey = key
       layout()
@@ -596,6 +929,13 @@ export function startCards(canvas: HTMLCanvasElement) {
       // smooth lift towards the goal
       s.lift += ((over ? 10 : 0) - s.lift) * Math.min(1, dt * 14)
       painter.draw(ctx, s, dt)
+      if (CARDS.labels) {
+        ctx.font = `${Math.max(9, 12 * s.scale)}px ${font}`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'top'
+        ctx.fillStyle = faceColor(s.face)
+        ctx.fillText(faceLabel(s.face), s.x + (p.w * s.scale) / 2, s.y + p.h * s.scale + 8 * s.scale)
+      }
     }
   }
   raf = requestAnimationFrame(frame)
