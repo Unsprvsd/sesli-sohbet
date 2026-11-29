@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import CardView from './CardView'
 import { SUITS, type CardFace, type CardKind } from '../ascii/scenes/cards'
 import { viewFrom, type Seat } from '../games/seats'
@@ -76,13 +76,34 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
   const [noPot, setNoPot] = useState(false)
   const short = !noPot && myPoints < stake
 
+  /** a wild / +4 card waiting for its colour (index in my hand), null = none */
+  const [picking, setPicking] = useState<number | null>(null)
+  useEffect(() => {
+    if (picking === null) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPicking(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [picking])
+
+  /** click on a card in my hand: wild cards first ask for the colour */
   const play = (i: number) => {
     const c = hand[i]
     if (turn !== -1 || !canPlay(c, top, color)) return
+    if (c.color === 'wild') {
+      setPicking(i)
+      return
+    }
+    playCard(i, c.color)
+  }
+  /** put card i on the pile; `next` = the colour that counts from now on */
+  const playCard = (i: number, next: string) => {
+    const c = hand[i]
+    setPicking(null)
     setHand((h) => h.filter((_, j) => j !== i))
     setTop(c)
-    // wild: (demo) pick a random colour; the real game will ask
-    setColor(c.color === 'wild' ? SUITS[Math.floor(Math.random() * 4)] : c.color)
+    setColor(next)
     if (c.kind === 'reverse') setDir((d) => (d === 1 ? -1 : 1))
     // demo: the turn walks along the arrow over the others, then comes back to me
     const newDir = c.kind === 'reverse' ? (dir === 1 ? -1 : 1) : dir
@@ -177,6 +198,22 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
                 colour <span className={`swatch s-${color}`} /> {color}
               </small>
             </div>
+            {/* wild / +4: the player who plays it picks the next colour */}
+            {picking !== null && (
+              <div className="color-pick" role="dialog" aria-label="Pick a colour">
+                <div className="muted">pick a colour</div>
+                <div className="color-row">
+                  {SUITS.map((c) => (
+                    <button key={c} className={`color-btn s-${c}`} onClick={() => playCard(picking, c)} title={c}>
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                <button className="link" onClick={() => setPicking(null)}>
+                  cancel
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="bet-box">

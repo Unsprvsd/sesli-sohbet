@@ -36,7 +36,13 @@ export default function CardView({ face, scale = 1, className = '', title, onCli
 
   const Tag = onClick ? 'button' : 'div'
   return (
-    <Tag className={`ufo-card ${className}`} title={title} onClick={onClick} style={{ width: w, height: h }}>
+    <Tag
+      className={`ufo-card ${className}`}
+      data-card={`${face.color}:${face.kind}`}
+      title={title}
+      onClick={onClick}
+      style={{ width: w, height: h }}
+    >
       <canvas ref={ref} style={{ width: w, height: h }} />
     </Tag>
   )
