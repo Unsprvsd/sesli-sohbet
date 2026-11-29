@@ -56,7 +56,7 @@ export const CARDS = {
   glow: 0.55, // strength of the soft glow on bright letters
   glowSize: 3, // glow blur (px)
   glowFrom: 0.62, // letters brighter than this glow
-  flashRate: 1.2, // flashing letters per card per second
+  flashRate: 0, // flashing letters per card per second (0 = off)
   // ---- 'neon' style (own size + colours; fontSize, weight, minInk and flashRate are shared)
   neon: {
     cols: 46, // card width in letters
@@ -69,7 +69,9 @@ export const CARDS = {
     yellow: '#ffd21a',
     green: '#22e05a',
     white: '#f2f2ff',
-    border: 1.6, // bright border thickness (letter heights)
+    lines: true, // border + porthole as thin clean lines (like the app), false = made of letters
+    lineWidth: 1.5, // thin line width (px)
+    border: 1.6, // letter border thickness (letter heights), when lines is off
     borderLetters: '#@',
     ring: 0.35, // round porthole in the middle: radius, part of the card width (0 = off)
     ringWidth: 1.7, // porthole line thickness (letter heights)
@@ -84,8 +86,8 @@ export const CARDS = {
     fieldInside: 0, // field inside the porthole (x field brightness)
     patches: 0, // brighter / darker patches in the field (0 = even)
     dots: 0, // wild cards: coloured lights around the saucer
-    scan: 0.12, // dark scan lines over the card (0 = off)
-    glow: 0.45,
+    scan: 0, // dark scan lines over the card (0 = off)
+    glow: 0, // neon glow (0 = off, clean)
     glowSize: 1.5,
     glowFrom: 0.6,
   },
@@ -536,8 +538,8 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
     const qx = Math.abs(px - w / 2) - (w / 2 - rad), qy = Math.abs(py - h / 2) - (h / 2 - rad)
     return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rad
   }
-  const bT = N.border * ch
-  const ringR = back ? 0 : N.ring * w, ringT = (N.ringWidth * ch) / 2
+  const bT = N.lines ? N.lineWidth : N.border * ch
+  const ringR = back ? 0 : N.ring * w, ringT = N.lines ? N.lineWidth / 2 : (N.ringWidth * ch) / 2
   // corner boxes (top-left + bottom-right, both upright)
   const bh = N.box * h, bw = bh * 0.8
   const m0 = bT + ch * 1.3
@@ -632,6 +634,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
         wild || back ? suitG[Math.floor(((Math.atan2(py - h / 2, px - w / 2) / (Math.PI * 2) + 1.125) % 1) * 4) % 4](t) : grad(t)
       // 1. bright border
       if (-sd < bT) {
+        if (N.lines) continue // drawn as a clean line later
         const t = 0.64 + 0.1 * r
         cells.push({ x, y, ch: pick(N.borderLetters, rnd(x, y, 1)), col: wild ? grad(t) : ringCol(t), a: 1, b: t })
         continue
@@ -672,6 +675,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
       if (ringR > 0) {
         const dr = Math.abs(dist - ringR)
         if (dr < ringT) {
+          if (N.lines) continue // drawn as a clean line later
           const t = 0.64 + 0.1 * r
           cells.push({ x, y, ch: pick(N.borderLetters, rnd(x, y, 5)), col: ringCol(t), a: 1, b: t })
           continue
@@ -735,6 +739,29 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
     }
   }
   drawLabels(lc, 0, 0)
+  // clean thin lines: the card border + the porthole (four colours on wild cards)
+  if (N.lines) {
+    lc.lineWidth = N.lineWidth
+    lc.strokeStyle = grad(0.66)
+    lc.beginPath()
+    lc.roundRect(N.lineWidth / 2, N.lineWidth / 2, w - N.lineWidth, h - N.lineWidth, Math.max(0, rad - N.lineWidth / 2))
+    lc.stroke()
+    if (ringR > 0) {
+      if (wild) {
+        // a quarter per suit, same order as the corner "W"
+        SUITS.forEach((c, i) => {
+          lc.strokeStyle = N[c]
+          lc.beginPath()
+          lc.arc(w / 2, h / 2, ringR, -Math.PI * 0.75 + (i * Math.PI) / 2, -Math.PI * 0.25 + (i * Math.PI) / 2)
+          lc.stroke()
+        })
+      } else {
+        lc.beginPath()
+        lc.arc(w / 2, h / 2, ringR, 0, Math.PI * 2)
+        lc.stroke()
+      }
+    }
+  }
   // CRT scan lines: a thin dark line every 2 px (only over what is already drawn)
   if (N.scan > 0) {
     lc.globalCompositeOperation = 'source-atop'
