@@ -81,7 +81,7 @@ export const CARDS = {
     box: 0.19, // corner signs: height, part of the card height (0 = off)
     boxFrame: false, // a frame around the corner signs
     field: '@%#&*+=$0123456789ABCDEFGHKLMNPRSTUVXYZ', // letters that fill the card
-    fieldDensity: 0.5, // part of the field cells with a letter
+    fieldDensity: 0, // part of the empty cells with a background letter (0 = clean, empty card)
     fieldBright: 0.42, // field brightness
     fieldInside: 0, // field inside the porthole (x field brightness)
     patches: 0, // brighter / darker patches in the field (0 = even)
