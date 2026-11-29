@@ -29,6 +29,9 @@ export const DECOR = {
   stoneCaustic: 0.4, // moving light pattern on the top
   stoneMoss: 0.6, // moss patches on top of the stones (0 = none)
   stoneMossDark: 0.6, // moss on stones / wood: brightness compared to the floor moss
+  mossLit: '#d2ff88', // the lit top line of the moss on stones / wood
+  mossLitBright: 1.1,
+  mossGlow: 5, // soft glow of that line (px, like the leaves; 0 = off)
   // ---- plants (green + red) ----
   plantColor: '#5fb047',
   plantTip: '#b9f27a', // bright leaf edges + young leaves at the top
@@ -106,15 +109,15 @@ export const DECOR_ITEMS: DecorItem[] = [
 ]
 
 // colour layers (the tank view adds its own offset)
-export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_WOOD = 8, D_WOOD_EDGE = 9
+export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_WOOD = 8, D_WOOD_EDGE = 9, D_MOSS_LIT = 10
 export const decorColors = () => {
   const S = DECOR
-  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge]
+  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit]
 }
-/** glow (px) per decor layer: plants glow softly */
+/** glow (px) per decor layer: plants and the lit moss line glow softly */
 export const decorGlow = () => {
   const g = DECOR.plantGlow
-  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5, 0, 0]
+  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5, 0, 0, DECOR.mossGlow]
 }
 
 /** What the tank view gives us to draw into. */
@@ -229,9 +232,11 @@ function stone(g: DecorGrid, it: DecorItem, time: number) {
         const need = 1 - S.stoneMoss * clamp01((facesUp - 0.35) * 2.2)
         if (patch > need) {
           const set = S.mossLetters || 'o'
-          const top = shape(c, r - 1) > 1
-          const mb = S.mossBright * S.stoneMossDark * df * (0.55 + 0.45 * clamp01(lam)) * (top ? 1 : 0.85)
-          g.put(i, top ? D_MOSS_TIP : D_MOSS, mb, set.charCodeAt(Math.floor(hash(c, r, sd + 4) * set.length)), true)
+          const top = shape(c, r - 1) > 1 // the lit top line: bright + glows
+          const mb = top
+            ? S.mossLitBright * df * (0.6 + 0.4 * clamp01(lam))
+            : S.mossBright * S.stoneMossDark * df * (0.55 + 0.45 * clamp01(lam)) * 0.85
+          g.put(i, top ? D_MOSS_LIT : D_MOSS, mb, set.charCodeAt(Math.floor(hash(c, r, sd + 4) * set.length)), true)
           continue
         }
       }
@@ -382,7 +387,7 @@ const woodCache = new WeakMap<DecorItem, { key: string; cells: Cell[] }>()
 function wood(g: DecorGrid, it: DecorItem) {
   const S = DECOR
   const key = [g.cols, g.rows, g.cellW, g.lineH, g.L, g.R, g.FLOOR_Y, g.TOP, it.u, it.t, it.size, it.seed, it.flip,
-    S.woodBright, S.woodLetters, S.woodThick, S.woodMoss, S.mossLetters, S.mossBright, S.stoneMossDark, S.backDim].join('|')
+    S.woodBright, S.woodLetters, S.woodThick, S.woodMoss, S.mossLetters, S.mossBright, S.stoneMossDark, S.mossLitBright, S.backDim].join('|')
   let c = woodCache.get(it)
   if (!c || c.key !== key) {
     c = { key, cells: woodCells(g, it) }
@@ -481,8 +486,10 @@ function woodCells(g: DecorGrid, it: DecorItem): Cell[] {
       if (S.woodMoss > 0 && up > 0.25) {
         const patch = noise2(x / (g.cellW * 16), y / (g.lineH * 6), it.seed)
         if (patch > 1 - S.woodMoss * clamp01((up - 0.25) * 2)) {
-          const mb = S.mossBright * S.stoneMossDark * df * (0.55 + 0.45 * lam) * (outline ? 1 : 0.85)
-          cells.push({ i, layer: outline ? D_MOSS_TIP : D_MOSS, b: mb, code: mossSet.charCodeAt(Math.floor(hash(c, r, it.seed + 5) * mossSet.length)) })
+          const mb = outline
+            ? S.mossLitBright * df * (0.6 + 0.4 * lam) // the lit top line: bright + glows
+            : S.mossBright * S.stoneMossDark * df * (0.55 + 0.45 * lam) * 0.85
+          cells.push({ i, layer: outline ? D_MOSS_LIT : D_MOSS, b: mb, code: mossSet.charCodeAt(Math.floor(hash(c, r, it.seed + 5) * mossSet.length)) })
           continue
         }
       }

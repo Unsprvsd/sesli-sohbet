@@ -12,7 +12,7 @@
 // a smaller copy of it around the eye point (horizon).
 
 import { applyFinal } from '../tune'
-import { DECOR, DECOR_ITEMS, decorColors, decorGlow, paintDecor, type DecorGrid, type DecorItem } from './decor'
+import { DECOR, DECOR_ITEMS, D_MOSS_LIT, decorColors, decorGlow, paintDecor, type DecorGrid, type DecorItem } from './decor'
 
 export const TANKVIEW = {
   fontSize: 5, // letter size (small = quiet background, the fish stand out)
@@ -130,6 +130,8 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
   const glowCv = document.createElement('canvas') // plants, small = blurred when scaled up
   const gx = glowCv.getContext('2d')!
   const GLOW_SCALE = 0.25
+  const litCv = document.createElement('canvas') // glow of the lit moss line (part of the background)
+  const lx2 = litCv.getContext('2d')!
   let occ = new Int32Array(0) // main cell -> slot of the plant letter in it (-1 = none)
   let pX = new Float32Array(0), pY = new Float32Array(0), pK = new Int16Array(0), pC = new Uint16Array(0)
   let nP = 0
@@ -189,6 +191,10 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     glowCv.height = Math.max(1, Math.ceil(H * GLOW_SCALE))
     gx.setTransform(GLOW_SCALE, 0, 0, GLOW_SCALE, 0, 0)
     gx.textBaseline = 'top'
+    litCv.width = glowCv.width
+    litCv.height = glowCv.height
+    lx2.setTransform(GLOW_SCALE, 0, 0, GLOW_SCALE, 0, 0)
+    lx2.textBaseline = 'top'
     lastBg = -1e9 // draw the background again now
     bucket = new Int16Array(n)
     out = new Uint16Array(n)
@@ -510,6 +516,34 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
     }
     drawGrid(fBucket, fOut, fCols, fRows, fLineH, S.pebbleFont)
     drawGrid(bucket, out, cols, rows, lineH, S.fontSize)
+
+    // glow of the lit moss line on stones / wood (like the leaves): small copy, stretched up, added as light
+    const litGlow = decorGlow()[D_MOSS_LIT]
+    if (litGlow > 0) {
+      const litLayer = L_DECOR + D_MOSS_LIT
+      lx2.save()
+      lx2.setTransform(1, 0, 0, 1, 0, 0)
+      lx2.clearRect(0, 0, litCv.width, litCv.height)
+      lx2.restore()
+      lx2.font = `${S.fontSize}px ${font}`
+      lx2.fillStyle = DECOR.mossLit
+      let any = false
+      for (let i = 0; i < bucket.length; i++) {
+        const bk = bucket[i]
+        if (bk < 0 || Math.floor(bk / (LEVELS + 1)) !== litLayer) continue
+        any = true
+        lx2.globalAlpha = (bk % (LEVELS + 1)) / LEVELS
+        lx2.fillText(String.fromCharCode(out[i]), (i % cols) * cellW, Math.floor(i / cols) * lineH)
+      }
+      lx2.globalAlpha = 1
+      if (any) {
+        ctx.save()
+        ctx.globalCompositeOperation = 'lighter'
+        ctx.globalAlpha = Math.min(1, litGlow / 6)
+        ctx.drawImage(litCv, -2, -2, W + 4, H + 4)
+        ctx.restore()
+      }
+    }
 
     // thin glass edges
     ctx.globalAlpha = S.glassAlpha
