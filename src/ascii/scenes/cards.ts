@@ -14,13 +14,13 @@
 
 import { applyFinal } from '../tune'
 
-export type CardColor = 'red' | 'blue' | 'green' | 'pink' | 'wild'
+export type CardColor = 'red' | 'blue' | 'yellow' | 'green' | 'wild'
 export type CardKind =
   | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
   | 'skip' | 'reverse' | 'draw2' | 'wild' | 'draw4' | 'back'
 export type CardFace = { color: CardColor; kind: CardKind }
 
-export const SUITS = ['red', 'blue', 'green', 'pink'] as const
+export const SUITS = ['red', 'blue', 'yellow', 'green'] as const
 
 export const CARDS = {
   style: 'neon', // 'neon' = glowing CRT cards full of letters, 'soft' = the first pastel cards
@@ -32,8 +32,8 @@ export const CARDS = {
   // colours (soft pastels, like the app's tint colours)
   red: '#f0caca',
   blue: '#c9d7f0',
+  yellow: '#f0e6c0',
   green: '#c9e6cd',
-  pink: '#f0c9e3',
   white: '#e8e8f2', // card back + saucer body
   shadow: 0.5, // how dark + vivid the shadow end of each gradient is
   light: 0.35, // how close to white the light end is
@@ -63,10 +63,11 @@ export const CARDS = {
     rows: 41, // card height in letters (46 x 41 = 2 : 3)
     radius: 2.5, // round corners (letters)
     body: '#050506',
-    red: '#ff3d3d',
-    blue: '#2fa6ff',
-    green: '#35f07a',
-    pink: '#ff4fd0',
+    // sharp, saturated colours (like the reference picture)
+    red: '#ff2b2b',
+    blue: '#1e9bff',
+    yellow: '#ffd21a',
+    green: '#22e05a',
     white: '#f2f2ff',
     border: 1.6, // bright border thickness (letter heights)
     borderLetters: '#@',
@@ -75,17 +76,18 @@ export const CARDS = {
     symbolSize: 0.3, // big symbol, part of the card height
     heavy: '@#', // solid inside of the symbol
     soft: '%&', // its edge
-    box: 0.19, // corner boxes: height, part of the card height (0 = off)
+    box: 0.19, // corner signs: height, part of the card height (0 = off)
+    boxFrame: false, // a frame around the corner signs
     field: '@%#&*+=$0123456789ABCDEFGHKLMNPRSTUVXYZ', // letters that fill the card
-    fieldDensity: 0.82, // part of the field cells with a letter
-    fieldBright: 0.58, // field brightness
-    fieldInside: 0.55, // field inside the porthole (x field brightness)
-    patches: 0.65, // brighter / darker patches in the field (0 = even)
-    dots: 8, // wild cards: coloured lights around the saucer
-    scan: 0.28, // dark scan lines over the card (0 = off)
-    glow: 0.9,
-    glowSize: 3.5,
-    glowFrom: 0.72,
+    fieldDensity: 0.5, // part of the field cells with a letter
+    fieldBright: 0.42, // field brightness
+    fieldInside: 0, // field inside the porthole (x field brightness)
+    patches: 0, // brighter / darker patches in the field (0 = even)
+    dots: 0, // wild cards: coloured lights around the saucer
+    scan: 0.12, // dark scan lines over the card (0 = off)
+    glow: 0.45,
+    glowSize: 1.5,
+    glowFrom: 0.6,
   },
   // studio only
   labels: true, // names under the cards ("RED 5")
@@ -495,7 +497,7 @@ export function faceColor(f: CardFace) {
 function neonGrad(hex: string) {
   const mid = hexRgb(hex)
   const dark = mix(mid, [0, 0, 0], 0.6)
-  const light = mix(mid, [255, 255, 255], 0.55)
+  const light = mix(mid, [255, 255, 255], 0.35)
   return (t: number) => {
     t = Math.max(0, Math.min(1, t))
     return rgbHex(t < 0.6 ? mix(dark, mid, t / 0.6) : mix(mid, light, (t - 0.6) / 0.4))
@@ -630,7 +632,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
         wild || back ? suitG[Math.floor(((Math.atan2(py - h / 2, px - w / 2) / (Math.PI * 2) + 1.125) % 1) * 4) % 4](t) : grad(t)
       // 1. bright border
       if (-sd < bT) {
-        const t = 0.88 + 0.12 * r
+        const t = 0.64 + 0.1 * r
         cells.push({ x, y, ch: pick(N.borderLetters, rnd(x, y, 1)), col: wild ? grad(t) : ringCol(t), a: 1, b: t })
         continue
       }
@@ -640,8 +642,8 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
       if (bi >= 0) {
         const b = boxes[bi]
         const edge = px - b.x < cw * 1.2 || b.x + bw - px < cw * 1.2 || py - b.y < ch || b.y + bh - py < ch
-        if (edge) {
-          const t = 0.85 + 0.1 * r
+        if (edge && N.boxFrame) {
+          const t = 0.64 + 0.1 * r
           cells.push({ x, y, ch: pick(N.borderLetters, rnd(x, y, 2)), col: grad(t), a: 1, b: t })
           continue
         }
@@ -655,7 +657,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
         if (c > bc) (bc = c), (best = i)
       }
       if (best >= 0 && bc >= ink) {
-        const t = Math.min(1, 0.82 + 0.18 * r - (y / R) * 0.12)
+        const t = 0.62 + 0.16 * r
         const col = neonGrad(parts[best].hex)(t)
         const c2 = pick(bc > 0.55 ? N.heavy : N.soft, rnd(x, y, 4))
         cells.push({ x, y, ch: c2, col, a: 1, b: t })
@@ -670,7 +672,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
       if (ringR > 0) {
         const dr = Math.abs(dist - ringR)
         if (dr < ringT) {
-          const t = 0.85 + 0.15 * r
+          const t = 0.64 + 0.1 * r
           cells.push({ x, y, ch: pick(N.borderLetters, rnd(x, y, 5)), col: ringCol(t), a: 1, b: t })
           continue
         }
@@ -683,7 +685,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
       if (ringR > 0 && dist < ringR) t *= N.fieldInside
       if (t < 0.03) continue
       const c2 = pick(N.field, rnd(x, y, 9))
-      const col = wild || back ? suitG[Math.floor(rnd(x, y, 10) * 4)](0.75) : grad(0.75)
+      const col = wild || back ? suitG[Math.floor(rnd(x, y, 10) * 4)](0.6) : grad(0.6)
       cells.push({ x, y, ch: c2, col, a: Math.min(1, t), b: 0 })
       if (rnd(x, y, 11) < 0.12) lit(x, y, c2, col)
     }
@@ -727,7 +729,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
           gr.addColorStop((i + 1) / 4 - 0.001, N[s2])
         })
         c.fillStyle = gr
-      } else c.fillStyle = grad(0.95)
+      } else c.fillStyle = grad(0.7)
       c.fillText(label, 0, 0)
       c.restore()
     }
@@ -850,12 +852,12 @@ const SOME: CardFace[] = [
   { color: 'red', kind: '7' },
   { color: 'blue', kind: 'skip' },
   { color: 'green', kind: 'reverse' },
-  { color: 'pink', kind: 'draw2' },
+  { color: 'yellow', kind: 'draw2' },
   { color: 'wild', kind: 'wild' },
   { color: 'wild', kind: 'draw4' },
   { color: 'wild', kind: 'back' },
   { color: 'blue', kind: '0' },
-  { color: 'pink', kind: '6' },
+  { color: 'yellow', kind: '6' },
   { color: 'green', kind: '9' },
 ]
 
