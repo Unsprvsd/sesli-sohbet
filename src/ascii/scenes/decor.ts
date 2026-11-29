@@ -14,6 +14,7 @@ export const DECOR = {
   showStones: true,
   showPlants: true,
   showRed: true,
+  showNavy: true,
   showMoss: true,
   showWood: true,
   backDim: 0.45, // objects far back are darker (0 = no change)
@@ -39,6 +40,8 @@ export const DECOR = {
   plantTip: '#b9f27a', // bright leaf edges + young leaves at the top
   redColor: '#d0644f',
   redTip: '#ffa07e',
+  navyColor: '#24407f', // dark navy plants (back of the middle)
+  navyTip: '#5577c8',
   plantBright: 1.1,
   plantGlow: 6, // soft glow around the plant letters (px, 0 = off)
   stems: 4, // stems per plant
@@ -71,7 +74,7 @@ export const DECOR = {
 }
 applyFinal(DECOR, 'decor')
 
-export type DecorKind = 'stone' | 'plant' | 'red' | 'moss' | 'wood'
+export type DecorKind = 'stone' | 'plant' | 'red' | 'navy' | 'moss' | 'wood'
 /** One object. u = across the tank (0 left .. 1 right), t = depth (0 front glass ..
  *  1 back wall), size = width (stone / moss), height (plants) or length (wood) as part
  *  of the tank. Wood: u, t = the low end on the floor; flip = rises to the right. */
@@ -83,6 +86,10 @@ export const DECOR_ITEMS: DecorItem[] = [
   // back row
   { kind: 'plant', u: 0.36, t: 0.92, size: 0.3, seed: 21 },
   { kind: 'plant', u: 0.63, t: 0.88, size: 0.34, seed: 22 },
+  // dark navy plants at the back of the middle (user, 2026-11-29)
+  { kind: 'navy', u: 0.46, t: 0.96, size: 0.42, seed: 71 },
+  { kind: 'navy', u: 0.54, t: 0.93, size: 0.36, seed: 72 },
+  { kind: 'navy', u: 0.5, t: 0.98, size: 0.3, seed: 73 },
   { kind: 'red', u: 0.24, t: 0.78, size: 0.42, seed: 31 },
   { kind: 'red', u: 0.76, t: 0.72, size: 0.36, seed: 32 },
   // sides (tall)
@@ -111,15 +118,15 @@ export const DECOR_ITEMS: DecorItem[] = [
 ]
 
 // colour layers (the tank view adds its own offset)
-export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_WOOD = 8, D_WOOD_EDGE = 9, D_MOSS_LIT = 10
+export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_WOOD = 8, D_WOOD_EDGE = 9, D_MOSS_LIT = 10, D_NAVY = 11, D_NAVY_TIP = 12
 export const decorColors = () => {
   const S = DECOR
-  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit]
+  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit, S.navyColor, S.navyTip]
 }
 /** glow (px) per decor layer: plants and the lit moss line glow softly */
 export const decorGlow = () => {
   const g = DECOR.plantGlow
-  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5, 0, 0, DECOR.mossGlow]
+  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5, 0, 0, DECOR.mossGlow, g * 0.6, g]
 }
 
 /** What the tank view gives us to draw into. */
@@ -182,6 +189,7 @@ const shown = (it: DecorItem) => {
   if (it.kind === 'stone') return S.showStones
   if (it.kind === 'plant') return S.showPlants
   if (it.kind === 'red') return S.showRed
+  if (it.kind === 'navy') return S.showNavy
   if (it.kind === 'wood') return S.showWood
   return S.showMoss
 }
@@ -189,14 +197,14 @@ const shown = (it: DecorItem) => {
 /** Draw the objects, far ones first (near ones cover them).
  *  'still' = stones + moss (drawn with the water), 'plants' = the moving plants (own, faster pass). */
 export function paintDecor(g: DecorGrid, items: DecorItem[], time: number, which: 'still' | 'plants') {
-  const isPlant = (it: DecorItem) => it.kind === 'plant' || it.kind === 'red'
+  const isPlant = (it: DecorItem) => it.kind === 'plant' || it.kind === 'red' || it.kind === 'navy'
   const list = items.filter((it) => shown(it) && isPlant(it) === (which === 'plants')).sort((p, q) => q.t - p.t)
   for (const it of list) {
     g.depth = it.t
     if (it.kind === 'stone') stone(g, it, time)
     else if (it.kind === 'moss') moss(g, it, time)
     else if (it.kind === 'wood') wood(g, it, time)
-    else plant(g, it, time, it.kind === 'red')
+    else plant(g, it, time, it.kind)
   }
 }
 
@@ -272,7 +280,8 @@ function stone(g: DecorGrid, it: DecorItem, time: number) {
 }
 
 // ---------------------------------------------------------------- plants
-function plant(g: DecorGrid, it: DecorItem, time: number, red: boolean) {
+function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
+  const red = kind === 'red'
   const S = DECOR
   const tw = g.R - g.L
   const X = g.L + it.u * tw
@@ -284,8 +293,8 @@ function plant(g: DecorGrid, it: DecorItem, time: number, red: boolean) {
   const rnd = rng(it.seed * 104729 + 11)
   const nStems = Math.max(1, Math.round(S.stems * (red ? 1.2 : 1) * (0.7 + rnd() * 0.6)))
   const df = 1 - S.backDim * it.t
-  const body = red ? D_RED : D_PLANT
-  const tipL = red ? D_RED_TIP : D_TIP
+  const body = red ? D_RED : kind === 'navy' ? D_NAVY : D_PLANT
+  const tipL = red ? D_RED_TIP : kind === 'navy' ? D_NAVY_TIP : D_TIP
   const leafLen = (red ? S.redLeaf : S.leafSize) * H0
   const leafSet = S.leafLetters || '-'
   const tipSet = S.leafTips || 'o'
