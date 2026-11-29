@@ -58,8 +58,16 @@ const newCard = (): HandCard => ({ ...randomFace(), uid: nextUid++ })
 
 const DEMO_NAMES = ['demo-ayse', 'demo-mert', 'demo-can']
 
+/** cards you must draw when you are caught with 1 card without calling "final card" */
+export const FINAL_PENALTY = 2
+
 export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoints }: Props) {
-  const [phase, setPhase] = useState<'bet' | 'play'>('play')
+  const [phase, setPhase] = useState<'bet' | 'play' | 'end'>('play')
+  /** who won (game over), and did I (the winner) take the pot already */
+  const [winner, setWinner] = useState<string | null>(null)
+  const [claimed, setClaimed] = useState(false)
+  /** short red note after a penalty */
+  const [caught, setCaught] = useState('')
 
   // the others in MY view of the shared seat order: the player after me first,
   // the one before me last (src/games/seats.ts). Demo players fill the preview.
@@ -89,6 +97,41 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
   useEffect(() => {
     if (hand.length !== 1) setFinalCalled(false) // more cards again (drew one) = the call is gone
   }, [hand.length])
+  // the latest values, for the timers below
+  const live = useRef({ hand: hand.length, called: finalCalled })
+  live.current = { hand: hand.length, called: finalCalled }
+
+  /** caught with 1 card and no "final card" call: draw FINAL_PENALTY cards (one after another) */
+  const penalty = () => {
+    setCaught(`caught! no "final card" call · +${FINAL_PENALTY} cards`)
+    window.setTimeout(() => setCaught(''), 3000)
+    for (let k = 0; k < FINAL_PENALTY; k++)
+      window.setTimeout(() => {
+        flyIn.current = true
+        setHand((h) => [...h, newCard()])
+        setDrawLeft((n) => n - 1)
+      }, 350 * k)
+  }
+  /** game over: `name` won */
+  const endGame = (name: string) => {
+    setWinner(name)
+    setClaimed(false)
+    setPicking(null)
+    setPhase('end')
+  }
+  /** a new round (demo): fresh cards, back to the bet box */
+  const newRound = () => {
+    setHand(Array.from({ length: 7 }, newCard))
+    setTop({ color: 'red', kind: '7' })
+    setColor('red')
+    setDrawLeft(64)
+    setTurn(-1)
+    setDir(1)
+    setWinner(null)
+    setClaimed(false)
+    setImIn(false)
+    setPhase('bet')
+  }
   const short = !noPot && myPoints < stake
 
   /** a wild / +4 card waiting for its colour (index in my hand), null = none */
@@ -122,8 +165,17 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
     const flight =
       el && target ? flyCard(el.querySelector('canvas'), el.getBoundingClientRect(), target.getBoundingClientRect()) : Promise.resolve()
     setHand((h) => h.filter((_, j) => j !== i))
-    flight.then(() => setTop(c))
     setColor(next)
+    if (hand.length === 1) {
+      // that was my last card: I won
+      setTurn(0)
+      flight.then(() => {
+        setTop(c)
+        endGame(myName)
+      })
+      return
+    }
+    flight.then(() => setTop(c))
     if (c.kind === 'reverse') setDir((d) => (d === 1 ? -1 : 1))
     // demo: the turn walks along the arrow over the others, then comes back to me
     const newDir = c.kind === 'reverse' ? (dir === 1 ? -1 : 1) : dir
@@ -132,7 +184,11 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
     // the turn leaves me AT ONCE (same update as the click): otherwise the card that slides under
     // the mouse is still "playable" for a moment and lifts up (hover) while the played card flies
     order.forEach((k, step) => (step === 0 ? setTurn(k) : window.setTimeout(() => setTurn(k), 700 * step)))
-    window.setTimeout(() => setTurn(-1), 700 * order.length)
+    window.setTimeout(() => {
+      setTurn(-1)
+      // back to me with 1 card and no call: the others caught me
+      if (live.current.hand === 1 && !live.current.called) penalty()
+    }, 700 * order.length)
   }
   /** I may draw only when it's my turn and NO card in my hand can be played */
   const hasPlayable = hand.some((c) => canPlay(c, top, color))
@@ -180,12 +236,15 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
           </small>
         </span>
         <span className="game-bar-right">
-          <span className="seg" title="Design preview: switch between the two screens">
+          <span className="seg" title="Design preview: switch between the screens">
             <button className={phase === 'bet' ? 'on' : ''} onClick={() => setPhase('bet')}>
               before start
             </button>
             <button className={phase === 'play' ? 'on' : ''} onClick={() => setPhase('play')}>
               in game
+            </button>
+            <button className={phase === 'end' ? 'on' : ''} onClick={() => endGame(opponents[opponents.length - 1]?.name ?? 'someone')}>
+              game over
             </button>
           </span>
           <button className="btn ghost" onClick={onLeave}>
@@ -205,7 +264,7 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
           )}
           <div className="opponents">
           {opponents.map((o, i) => (
-            <div key={o.name + i} className={`opp ${phase === 'play' && turn === i ? 'turn' : ''}`}>
+            <div key={o.name + i} className={`opp ${phase === 'play' && turn === i ? 'turn' : ''} ${phase === 'end' && o.name === winner ? 'winner' : ''}`}>
               {phase === 'play' && o.final && <div className="stamp">final card</div>}
               <div className="opp-name">
                 {phase === 'play' && turn === i && <span className="turn-mark">&gt; </span>}
@@ -222,6 +281,12 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
                     {o.cards} {o.cards === 1 ? 'card' : 'cards'}{noPot ? '' : ` · bet ${o.bet}`}
                   </small>
                 </>
+              ) : phase === 'end' ? (
+                o.name === winner ? (
+                  <small>won</small>
+                ) : (
+                  <small className={noPot ? 'muted' : 'lose-text'}>{noPot ? 'lost' : `-${stake} ~v~`}</small>
+                )
               ) : (
                 <small className={o.inn ? '' : 'muted'}>{o.inn ? (noPot ? 'in' : `in · ${stake} ~v~`) : 'deciding…'}</small>
               )}
@@ -259,6 +324,28 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
                 colour <span className={`swatch s-${color}`} /> {color}
               </small>
             </div>
+          </div>
+        ) : phase === 'end' ? (
+          <div className="result-box">
+            <div className="result-title">
+              <b>{winner}</b> won
+            </div>
+            {!noPot &&
+              (winner === myName ? (
+                claimed ? (
+                  <div className="win-amount">+{pot} ~v~</div>
+                ) : (
+                  <button className="btn" onClick={() => setClaimed(true)} title="Take the pot">
+                    claim +{pot} ~v~
+                  </button>
+                )
+              ) : (
+                <div className="lose-amount">-{stake} ~v~</div>
+              ))}
+            {winner === myName && claimed && <small className="muted">(design preview: no real points yet)</small>}
+            <button className="btn ghost" onClick={newRound}>
+              new round
+            </button>
           </div>
         ) : (
           <div className="bet-box">
@@ -313,8 +400,10 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
               <b>{myName}</b>
               <small className="muted">
                 {' '}
-                {phase === 'play' ? ` · ${hand.length} ${hand.length === 1 ? 'card' : 'cards'}${turn === -1 ? ' · your turn' : ''}` : imIn ? ' · in' : ''}
+                {phase === 'play' ? ` · ${hand.length} ${hand.length === 1 ? 'card' : 'cards'}${turn === -1 ? ' · your turn' : ''}` : phase === 'bet' && imIn ? ' · in' : ''}
               </small>
+              {phase === 'end' && (winner === myName ? <small> · won</small> : !noPot && <small className="lose-text"> · -{stake} ~v~</small>)}
+              {phase === 'play' && caught && <small className="lose-text"> · {caught}</small>}
             </span>
             {phase === 'play' && (
               <span className="my-buttons">

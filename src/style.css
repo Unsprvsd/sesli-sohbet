@@ -1951,6 +1951,39 @@ button.shop-item:disabled {
   padding: 3px 12px;
 }
 
+/* game over: who won, -stake in red for the others, claim for the winner */
+.result-box {
+  align-self: center;
+  border: 1px solid var(--line-2);
+  padding: 18px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.result-title {
+  font-size: 18px;
+  color: var(--text);
+}
+.result-title b {
+  color: var(--strong);
+}
+.lose-amount {
+  font-size: 18px;
+  color: var(--danger);
+}
+.win-amount {
+  font-size: 18px;
+  color: var(--strong);
+}
+.lose-text {
+  color: var(--danger);
+}
+.opp.winner {
+  border-color: var(--strong);
+}
+
 /* before start: the bet box */
 .bet-box {
   align-self: center;
