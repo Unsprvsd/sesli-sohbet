@@ -6,13 +6,97 @@
   "fish3rainbow": {},
   "fish2": {},
   "fish": {},
-  "butterfly": {},
+  "butterfly": {
+    "size": 0.055,
+    "flySpeed": 0.16,
+    "flapHz": 2.56,
+    "minOpen": 0.15,
+    "bob": 0.25,
+    "wobble": 0.9,
+    "turn": 4,
+    "tilt": 25,
+    "freePoints": [
+      0,
+      0
+    ],
+    "landings": [
+      2,
+      4
+    ],
+    "rest": [
+      5,
+      12
+    ],
+    "restPeriod": 2.6,
+    "restMin": 0.1,
+    "firstSpawn": [
+      60,
+      240
+    ],
+    "spawnEvery": [
+      120,
+      480
+    ],
+    "hitRadius": 0.9,
+    "wingInk": 0.75,
+    "hindInk": 0.6,
+    "spots": true,
+    "antennae": 1.2,
+    "color": "#585858",
+    "fontSize": 5,
+    "letters": " .,:;'\"`^-_~=+*<>/\\|()[]{}!?#%@&$",
+    "contrast": 1.8,
+    "minInk": 0.06
+  },
   "plasma": {},
   "glow": {},
   "seagull": {
-    "render.letters": "ramp"
+    "render.size": 0.059,
+    "render.color": "#5c5c5c",
+    "render.fontSize": 5,
+    "render.letters": "ramp",
+    "render.shape.chars": " .,:;'\"`^-_~=+*<>/\\|()[]{}!?#%@&$",
+    "render.shape.contrast": 1.8,
+    "render.shape.minInk": 0.08,
+    "flight.move.level.0": 0.07,
+    "flight.flapHz": 1.2,
+    "flight.spawnEvery": [
+      60,
+      360
+    ],
+    "flight.firstSpawn": [
+      10,
+      120
+    ],
+    "catch.hitRadius": 0.45,
+    "catch.wave.color": "#8a8a8a",
+    "catch.wave.duration": 1.8
   },
   "spider": {
+    "mode": "lines",
+    "lineSpeed": 0.05,
+    "grip": 0.18,
+    "stops": [
+      1,
+      3
+    ],
+    "floorPoints": [
+      1,
+      2
+    ],
+    "climbLength": [
+      0.2,
+      0.5
+    ],
+    "firstSpawn": [
+      30,
+      180
+    ],
+    "spawnEvery": [
+      90,
+      420
+    ],
+    "hitRadius": 1.1,
     "legLength": 0.0325,
     "thigh": 0.45,
     "reach": 0.7,
@@ -25,10 +109,9 @@
     "bodySize": 0.0045,
     "headSize": 0.55,
     "legWidth": 1.5,
-    "hitRadius": 1.1,
     "legInk": 0.75,
     "color": "#7a7a7a",
-    "fontSize": 7,
+    "fontSize": 5,
     "letters": " .,:;'\"`^-_~=+*<>/\\|()[]{}!?#%@&$",
     "contrast": 1.8,
     "minInk": 0.06,
