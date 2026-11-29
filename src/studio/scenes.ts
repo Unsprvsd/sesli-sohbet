@@ -9,7 +9,7 @@ import { GLOW, startGlow } from '../ascii/scenes/glow'
 import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
-import { FISH2, startFish2 } from '../ascii/scenes/fish2'
+import { FISH2, FISH3, startFish2 } from '../ascii/scenes/fish2'
 import { TANKVIEW, startTankView, tankSurfaceY } from '../ascii/scenes/tankview'
 import { DECOR } from '../ascii/scenes/decor'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
@@ -34,7 +34,7 @@ const pair = (key: string, label: string, min: number, max: number, step: number
 const color = (key: string, label: string, hint?: string): Knob => ({ key, label, kind: 'color', hint })
 
 /** tank view + one fish v2 in front of it (used by the tank and decor scenes) */
-function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
+function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement, v3 = false): Mounted {
   const stopTank = startTankView(canvas)
   // a fish v2 swims in front of the tank (its own canvas on top; click = food)
   const fishCv = document.createElement('canvas')
@@ -42,6 +42,12 @@ function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
   const fish = startFish2(fishCv)
   fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
   const kindBefore = FISH2.kind
+  if (v3) {
+    // fish v3 look, clownfish first
+    fish.layer.look = 'v3'
+    FISH2.kind = 'clown-video'
+    fish.newFish()
+  }
   const pick = (kind: string) => () => {
     FISH2.kind = kind
     fish.newFish()
@@ -179,6 +185,23 @@ export const SCENES: Scene[] = [
       { key: 'mossLetters', label: 'moss letters', kind: 'text' },
     ],
     mount: mountTank,
+  },
+  {
+    id: 'fish3',
+    name: 'fish v3 (clownfish, plant light)',
+    where: 'studio only (fish v2 + the light of the red plants)',
+    note: 'The clownfish of fish v2, in the tank: dark parts stay grey, white stripes keep the white shine, the ORANGE body gets the colours of the red plants (DECOR redColor / redTip, change them in "aquarium decor") with a soft glow, brighter letters in the light tip colour, and some letters flash now and then like the moss lights. Fish v2 is not changed. Click the water = food.',
+    settings: FISH3,
+    knobs: [
+      n('orangeFrom', 'orange starts at brightness', 0, 0.8, 0.01, 'darker letters stay grey'),
+      n('tipFrom', 'light tip colour from brightness', 0, 1, 0.01),
+      n('orangeBright', 'orange brightness', 0, 1.5, 0.05),
+      n('glow', 'glow', 0, 3, 0.05, 'letter widths'),
+      n('twinkle', 'flashing letters', 0, 1, 0.05, 'part of the orange letters'),
+      n('twinkleSpeed', 'flash speed', 0.1, 4, 0.05),
+      color('lightColor', 'flash colour'),
+    ],
+    mount: (canvas, stage) => mountTank(canvas, stage, true),
   },
   {
     id: 'fish2',
