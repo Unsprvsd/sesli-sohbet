@@ -3,10 +3,10 @@
 /** App name. */
 export const APP_NAME = 'Unsprvsd-Chat'
 
-/** App logo, figlet font "Calvin S": UNSPRVSD-CHAT. */
-export const LOGO_SMALL = String.raw`╦ ╦╔╗╔╔═╗╔═╗╦═╗╦  ╦╔═╗╔╦╗  ╔═╗╦ ╦╔═╗╔╦╗
-║ ║║║║╚═╗╠═╝╠╦╝╚╗╔╝╚═╗ ║║──║  ╠═╣╠═╣ ║
-╚═╝╝╚╝╚═╝╩  ╩╚═ ╚╝ ╚═╝═╩╝  ╚═╝╩ ╩╩ ╩ ╩`
+/** App logo in the style of figlet "Calvin S": UNSPRVSD-CHAT (own N, R, D: clean lines, no extra branches). */
+export const LOGO_SMALL = String.raw`╦ ╦╦╗ ╦╔═╗╔═╗╦═╗ ╦  ╦╔═╗╦═╗  ╔═╗╦ ╦╔═╗╔╦╗
+║ ║║╚╗║╚═╗╠═╝╠═╣ ╚╗╔╝╚═╗║ ║──║  ╠═╣╠═╣ ║
+╚═╝╩ ╚╝╚═╝╩  ╩ ╚═ ╚╝ ╚═╝╩═╝  ╚═╝╩ ╩╩ ╩ ╩`
 
 /** Small white crown for the server admin. */
 export function Crown() {
