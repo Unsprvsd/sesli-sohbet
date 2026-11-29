@@ -13,7 +13,13 @@ export const AQUARIUM = {}
 
 export type TankFishInfo = { id: string; kind: string; lastFedAt: number; bornAt: number; feeds: number }
 
-export function startAquarium(canvas: HTMLCanvasElement) {
+/** a fish this full does not go for food while others are hungry */
+const FULL_ENOUGH = 0.9
+/** how close the mouth must be to the food (part of the fish length) */
+const BITE_REACH = 0.25
+
+/** `onAte` = a fish reached MY food first */
+export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: string, fishId: string) => void) {
   const layer = new Fish3Layer(canvas)
   // bubbles pop at the water surface of the tank view behind the fish
   layer.surfaceAt = (z) => tankSurfaceY(layer.H, z)
@@ -42,13 +48,18 @@ export function startAquarium(canvas: HTMLCanvasElement) {
   const sizeGoal = new Map<string, number>()
 
   // hungry fish swim slower, empty ones are sad (checked about once a second)
+  // per fish: how full it is + its everyday speed (a fish going for food hurries)
+  const fullOf = new Map<string, number>()
+  const calmSpeed = new Map<string, number>()
   const mood = () => {
     const now = Date.now()
     for (const f of wanted) {
       const fish = fishById.get(f.id)
       if (!fish) continue
       const full = fullness(f, now)
-      fish.speedMul = full >= 0.25 ? 1 : 0.35 + 0.65 * (full / 0.25)
+      fullOf.set(f.id, full)
+      calmSpeed.set(f.id, full >= 0.25 ? 1 : 0.35 + 0.65 * (full / 0.25))
+      fish.speedMul = calmSpeed.get(f.id)!
       fish.sad = full <= 0
       sizeGoal.set(f.id, sizeOfGrowth(growth(f, now)) * fish3Size(f.kind))
     }
@@ -56,7 +67,8 @@ export function startAquarium(canvas: HTMLCanvasElement) {
   let moodAt = 0
 
   // food pellets: sink slowly, the eater fish swims to its pellet and eats it
-  type Pellet = { id: string; x: number; y: number; eater: string; age: number; wob: number }
+  // eater '' = nobody got it yet; mine = I dropped it, so the first fish to reach it here wins
+  type Pellet = { id: string; x: number; y: number; eater: string; mine: boolean; age: number; wob: number }
   const pellets = new Map<string, Pellet>()
   const PELLET_LIFE = 25
   // the pellet on my pointer (set while I hold food), in canvas px
@@ -85,19 +97,24 @@ export function startAquarium(canvas: HTMLCanvasElement) {
       p.x += Math.sin(p.age * 2 + p.wob) * dt * 3
       if (p.age > PELLET_LIFE) pellets.delete(p.id)
     }
+    // full fish leave the food to the others (unless every fish is full)
+    const someHungry = [...fishById.keys()].some((id) => (fullOf.get(id) ?? 0) < FULL_ENOUGH)
     for (const [id, fish] of fishById) {
-      const own = [...pellets.values()].find((p) => p.eater === id)
-      if (own) {
-        const m = fish.mouth(layer.H)
-        if (Math.hypot(own.x - m.x, own.y - m.y) < len * 0.15) {
-          pellets.delete(own.id)
-          fish.puff(layer.H)
-        }
+      const wants = !someHungry || (fullOf.get(id) ?? 0) < FULL_ENOUGH
+      const m = fish.mouth(layer.H)
+      // a bite: food meant for this fish, or my own food that no fish has reached yet
+      const bite = [...pellets.values()].find((p) => (p.eater === id || (!p.eater && p.mine && wants)) && Math.hypot(p.x - m.x, p.y - m.y) < len * BITE_REACH)
+      if (bite) {
+        pellets.delete(bite.id)
+        fish.puff(layer.H)
+        if (!bite.eater) onAte?.(bite.id, id)
       }
+      const own = [...pellets.values()].find((p) => p.eater === id)
       // the pointer wins on my screen; else food; else swim around
-      const target = lure ?? (own ?? nearestPellet(fish))
+      const target = lure ?? (own ?? (wants ? nearestPellet(fish) : null))
+      fish.speedMul = own || (wants && target && !lure) ? 1 : (calmSpeed.get(id) ?? 1)
       fish.goal = target ? { x: target.x, y: target.y } : null
-      fish.boost = lure ? 1.8 : own ? 2.2 : 1.5
+      fish.boost = lure ? 1.8 : own ? 2.2 : 1.8
     }
     layer.marks = [...pellets.values()].map((p) => ({ x: p.x, y: p.y, ch: 'o' }))
     if (lure) layer.marks.push({ x: lure.x, y: lure.y, ch: 'o' })
@@ -133,10 +150,15 @@ export function startAquarium(canvas: HTMLCanvasElement) {
       ro.disconnect()
     },
     /** Put a food pellet in the tank (x, y = 0..1 of the canvas). Same id again = update it. */
-    addPellet: (p: { id: string; x: number; y: number; eater: string }) => {
+    addPellet: (p: { id: string; x: number; y: number; mine: boolean }) => {
       const old = pellets.get(p.id)
-      if (old) old.eater = p.eater
-      else pellets.set(p.id, { id: p.id, x: p.x * layer.W, y: p.y * layer.H, eater: p.eater, age: 0, wob: Math.random() * 6 })
+      if (old) old.mine = old.mine || p.mine
+      else pellets.set(p.id, { id: p.id, x: p.x * layer.W, y: p.y * layer.H, eater: '', mine: p.mine, age: 0, wob: Math.random() * 6 })
+    },
+    /** The dropper's screen decided: this fish eats that pellet (if I still see it). */
+    assignPellet: (id: string, fishId: string) => {
+      const p = pellets.get(id)
+      if (p) p.eater = fishId
     },
     removePellet: (id: string) => {
       pellets.delete(id)

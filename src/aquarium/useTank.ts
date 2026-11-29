@@ -31,8 +31,12 @@ type Args = {
 
 export type BuyResult = { ok: true } | { ok: false; reason: string }
 
-/** A food pellet to show: at x, y (0..1) and this fish eats it. */
-export type FedEvent = { reqId: string; x: number; y: number; fishId: string }
+/** Food news. fishId '' = a pellet dropped at x, y (0..1); `mine` = I dropped it, so my
+ *  screen decides which fish gets it first. With a fishId = that fish ate it. */
+export type FedEvent = { reqId: string; x: number; y: number; fishId: string; mine: boolean }
+
+/** nobody reported a first bite after this long: the hungriest fish gets the meal */
+const BITE_TIMEOUT_MS = 30000
 
 const KINDS: FishKind[] = ['rainbow', 'angel', 'clown']
 
@@ -188,44 +192,71 @@ export function useTank({ srv, adminKey, adminPublicKey, isAdmin, selfId, users,
     for (const fn of fedListenersRef.current) fn(e)
   }, [])
 
-  // Admin: the hungriest fish eats; count the meal and tell everyone.
+  // Admin: food in the water, waiting for the first fish to reach it.
+  const waitingRef = useRef(new Map<string, { dropper: string; timer: number }>())
+  /** Admin: this fish ate the food (no / unknown fish: the hungriest one). Count the meal. */
+  const finishFeed = useCallback(
+    (reqId: string, fishId: string) => {
+      const w = waitingRef.current.get(reqId)
+      if (!w) return
+      window.clearTimeout(w.timer)
+      waitingRef.current.delete(reqId)
+      const cur = tankRef.current
+      if (!cur || !cur.fish.length) return
+      const now = Date.now()
+      const eater = cur.fish.find((f) => f.id === fishId) ?? [...cur.fish].sort((a, b) => fullness(a, now) - fullness(b, now))[0]
+      const fish = cur.fish.map((f) => (f.id === eater.id ? { ...f, feeds: f.feeds + 1, lastFedAt: now } : f))
+      setTank({ fish, ts: now })
+      sendAqua({ type: 'eaten', reqId, fishId: eater.id })
+      emitFed({ reqId, x: 0, y: 0, fishId: eater.id, mine: false })
+    },
+    [setTank, sendAqua, emitFed],
+  )
+
+  // Admin: accept the food and tell everyone; the meal counts when a fish gets it.
   const doFeed = useCallback(
     (reqId: string, x: number, y: number, dropper: string): BuyResult => {
       const cur = tankRef.current
       if (!cur) return { ok: false, reason: 'the tank is not ready' }
       if (cur.fish.length === 0) return { ok: false, reason: 'the tank is empty' }
-      const now = Date.now()
-      const low = Math.min(...cur.fish.map((f) => fullness(f, now)))
-      const hungriest = cur.fish.filter((f) => fullness(f, now) === low)
-      const eater = hungriest[Math.floor(Math.random() * hungriest.length)]
-      const fish = cur.fish.map((f) => (f.id === eater.id ? { ...f, feeds: f.feeds + 1, lastFedAt: now } : f))
-      setTank({ fish, ts: now })
-      sendAqua({ type: 'fed', reqId, x, y, fishId: eater.id, to: dropper })
-      emitFed({ reqId, x, y, fishId: eater.id })
+      const me = usersRef.current.find((u) => u.self)?.id ?? selfId
+      const timer = window.setTimeout(() => finishFeed(reqId, ''), BITE_TIMEOUT_MS)
+      waitingRef.current.set(reqId, { dropper, timer })
+      sendAqua({ type: 'fed', reqId, x, y, fishId: '', to: dropper })
+      emitFed({ reqId, x, y, fishId: '', mine: dropper === me })
       return { ok: true }
     },
-    [setTank, sendAqua, emitFed],
+    [finishFeed, sendAqua, emitFed, selfId],
   )
 
   // Admin: answer feed requests from others.
   useEffect(() => {
     if (!isAdmin) return
     return onAqua((msg, from) => {
+      if (msg.type === 'ate') {
+        // only the one who dropped this food may say which fish got it
+        if (waitingRef.current.get(msg.reqId)?.dropper === from) finishFeed(msg.reqId, msg.fishId)
+        return
+      }
       if (msg.type !== 'feed') return
       const r = doFeed(msg.reqId, msg.x, msg.y, from)
       if (!r.ok) sendAqua({ type: 'feed-no', reqId: msg.reqId, to: from, reason: r.reason })
     })
-  }, [isAdmin, onAqua, sendAqua, doFeed])
+  }, [isAdmin, onAqua, sendAqua, doFeed, finishFeed])
 
   // Others: show the pellet when the admin says so; answer my own drop.
   const pendingFeedRef = useRef(new Map<string, (r: BuyResult) => void>())
   useEffect(() => {
     if (isAdmin) return
     return onAqua((msg, from) => {
-      if (msg.type !== 'fed' && msg.type !== 'feed-no') return
+      if (msg.type !== 'fed' && msg.type !== 'feed-no' && msg.type !== 'eaten') return
       // only the admin may answer
       if (!usersRef.current.find((u) => u.id === from)?.admin) return
-      if (msg.type === 'fed') emitFed({ reqId: msg.reqId, x: msg.x, y: msg.y, fishId: msg.fishId })
+      if (msg.type === 'eaten') {
+        emitFed({ reqId: msg.reqId, x: 0, y: 0, fishId: msg.fishId, mine: false })
+        return
+      }
+      if (msg.type === 'fed') emitFed({ reqId: msg.reqId, x: msg.x, y: msg.y, fishId: '', mine: msg.to === selfId })
       if (msg.to !== selfId) return
       const done = pendingFeedRef.current.get(msg.reqId)
       if (!done) return
@@ -252,6 +283,15 @@ export function useTank({ srv, adminKey, adminPublicKey, isAdmin, selfId, users,
       })
     },
     [isAdmin, doFeed, sendAqua, selfId],
+  )
+
+  /** my food: this fish got to it first */
+  const ate = useCallback(
+    (reqId: string, fishId: string) => {
+      if (isAdmin) finishFeed(reqId, fishId)
+      else sendAqua({ type: 'ate', reqId, fishId })
+    },
+    [isAdmin, finishFeed, sendAqua],
   )
 
   // Admin: send the tank again when people come or go (so newcomers get it).
@@ -290,5 +330,5 @@ export function useTank({ srv, adminKey, adminPublicKey, isAdmin, selfId, users,
   }, [isAdmin, setTank])
 
   const adminOnline = isAdmin || users.some((u) => u.admin === true)
-  return { tank, adminOnline, buyFish, feedAt, onFed, setTank: isAdmin ? setTank : undefined }
+  return { tank, adminOnline, buyFish, feedAt, onFed, ate, setTank: isAdmin ? setTank : undefined }
 }

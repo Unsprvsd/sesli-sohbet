@@ -77,8 +77,12 @@ export type AquaMsg =
   | { type: 'buy-no'; reqId: string; to: string; reason: string }
   // dropper -> everyone: I drop food here (x, y = 0..1 of the tank)
   | { type: 'feed'; reqId: string; x: number; y: number }
-  // admin -> everyone: this fish eats that food; `to` = the dropper (pays 1 point)
+  // admin -> everyone: food is in the water; `to` = the dropper (pays 1 point)
   | { type: 'fed'; reqId: string; x: number; y: number; fishId: string; to: string }
+  // dropper -> admin: this fish got to my food first
+  | { type: 'ate'; reqId: string; fishId: string }
+  // admin -> everyone: that fish ate the food (it is full now)
+  | { type: 'eaten'; reqId: string; fishId: string }
   | { type: 'feed-no'; reqId: string; to: string; reason: string }
 
 export type AquaListener = (msg: AquaMsg, fromUserId: string) => void
@@ -86,6 +90,8 @@ export type AquaListener = (msg: AquaMsg, fromUserId: string) => void
 function isAquaMsg(m: unknown): m is AquaMsg {
   if (!m || typeof m !== 'object') return false
   const x = m as Record<string, unknown>
+  if (x.type === 'ate' || x.type === 'eaten')
+    return typeof x.reqId === 'string' && x.reqId.length <= 64 && typeof x.fishId === 'string' && x.fishId.length <= 64
   if (x.type === 'tank') {
     const s = x.signed as Record<string, unknown> | null
     return (

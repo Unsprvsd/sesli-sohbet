@@ -28,9 +28,13 @@ type Props = {
   onDrop: (reqId: string, x: number, y: number) => Promise<{ ok: true } | { ok: false; reason: string }>
   /** subscribe to food dropped by anyone ("stop listening" is returned) */
   onFed: (fn: (e: FedEvent) => void) => () => void
+  /** a fish got to my food first */
+  onAte: (reqId: string, fishId: string) => void
 }
 
-export default function Environment({ env, tank, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed }: Props) {
+export default function Environment({ env, tank, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed, onAte }: Props) {
+  const ateRef = useRef(onAte)
+  ateRef.current = onAte
   const canvas = useRef<HTMLCanvasElement>(null)
   /** the tank box (surface, beams, floor) behind the fish */
   const back = useRef<HTMLCanvasElement>(null)
@@ -46,7 +50,10 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
   // Food dropped by anyone: show the pellet (the same reqId only makes one pellet).
   useEffect(() => {
     if (env !== 'aquarium') return
-    return onFed((e) => runRef.current?.addPellet({ id: e.reqId, x: e.x, y: e.y, eater: e.fishId }))
+    return onFed((e) => {
+      if (e.fishId) runRef.current?.assignPellet(e.reqId, e.fishId)
+      else runRef.current?.addPellet({ id: e.reqId, x: e.x, y: e.y, mine: e.mine })
+    })
   }, [env, onFed])
 
   // Holding food: Esc puts it away; no pointer pellet when not holding.
@@ -90,7 +97,7 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
     const reqId = newId() + newId()
     dropping.current = true
     // show the pellet at once; take it away if the admin says no
-    runRef.current?.addPellet({ id: reqId, x, y, eater: '' })
+    runRef.current?.addPellet({ id: reqId, x, y, mine: false }) // mine once the admin says yes
     onStopHolding()
     onDrop(reqId, x, y).then((r) => {
       dropping.current = false
@@ -100,7 +107,7 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
 
   useEffect(() => {
     if (!canvas.current || env !== 'aquarium') return
-    const run = startAquarium(canvas.current)
+    const run = startAquarium(canvas.current, (id, fishId) => ateRef.current(id, fishId))
     runRef.current = run
     // the tank box runs in its own thread (Web Worker) so the page stays smooth
     const stopBack = back.current ? startTankViewFast(back.current) : () => {}

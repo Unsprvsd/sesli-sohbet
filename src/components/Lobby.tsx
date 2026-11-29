@@ -386,7 +386,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   )
 
   // The shared aquarium tank (the admin's browser is the source of truth).
-  const { tank, adminOnline, buyFish, feedAt, onFed } = useTank({
+  const { tank, adminOnline, buyFish, feedAt, onFed, ate } = useTank({
     srv,
     adminKey,
     adminPublicKey: config?.adminKey ?? null,
@@ -1141,6 +1141,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               onStopHolding={stopHolding}
               onDrop={dropFood}
               onFed={onFed}
+              onAte={ate}
             />
           )}
 
