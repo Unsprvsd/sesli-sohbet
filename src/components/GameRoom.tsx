@@ -51,6 +51,11 @@ const randomFace = (): CardFace =>
 const canPlay = (c: CardFace, top: CardFace, color: string) =>
   c.color === 'wild' || c.color === color || c.kind === top.kind
 
+/** a card in my hand: its face + an id of its own */
+type HandCard = CardFace & { uid: number }
+let nextUid = 1
+const newCard = (): HandCard => ({ ...randomFace(), uid: nextUid++ })
+
 const DEMO_NAMES = ['demo-ayse', 'demo-mert', 'demo-can']
 
 export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoints }: Props) {
@@ -68,7 +73,8 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
   }, [seats, selfId])
 
   // --- demo game state (only in this browser)
-  const [hand, setHand] = useState<CardFace[]>(() => Array.from({ length: 7 }, randomFace))
+  // every card in my hand has its own id, so its canvas stays with it when others leave the hand
+  const [hand, setHand] = useState<HandCard[]>(() => Array.from({ length: 7 }, newCard))
   const [top, setTop] = useState<CardFace>({ color: 'red', kind: '7' })
   const [color, setColor] = useState<string>('red')
   const [drawLeft, setDrawLeft] = useState(64)
@@ -123,7 +129,9 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
     const newDir = c.kind === 'reverse' ? (dir === 1 ? -1 : 1) : dir
     const order = opponents.map((_, k) => k)
     if (newDir === -1) order.reverse()
-    order.forEach((k, step) => window.setTimeout(() => setTurn(k), 700 * step))
+    // the turn leaves me AT ONCE (same update as the click): otherwise the card that slides under
+    // the mouse is still "playable" for a moment and lifts up (hover) while the played card flies
+    order.forEach((k, step) => (step === 0 ? setTurn(k) : window.setTimeout(() => setTurn(k), 700 * step)))
     window.setTimeout(() => setTurn(-1), 700 * order.length)
   }
   /** I may draw only when it's my turn and NO card in my hand can be played */
@@ -133,7 +141,7 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
   const draw = () => {
     if (!canDraw) return
     flyIn.current = true
-    setHand((h) => [...h, randomFace()])
+    setHand((h) => [...h, newCard()])
     setDrawLeft((n) => n - 1)
   }
 
@@ -328,7 +336,7 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
               const ok = phase === 'play' && turn === -1 && canPlay(c, top, color)
               return (
                 <CardView
-                  key={i + c.color + c.kind}
+                  key={c.uid}
                   face={c}
                   scale={0.62}
                   className={ok ? 'playable' : 'blocked'}

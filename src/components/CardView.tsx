@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { CardPainter, CARDS, paintLetterBox, type CardFace } from '../ascii/scenes/cards'
 
 /** One painter for the whole app: card pictures are cached in it. */
@@ -23,7 +23,9 @@ export default function CardView({ face, scale = 1, className = '', title, onCli
   const p = getPainter().picture(face)
   const w = Math.round(p.w * scale), h = Math.round(p.h * scale)
 
-  useEffect(() => {
+  // draw BEFORE the screen updates (layout effect): with a normal effect the canvas
+  // showed the old card's picture for a moment when the face changed
+  useLayoutEffect(() => {
     const c = ref.current
     if (!c) return
     const dpr = window.devicePixelRatio || 1
