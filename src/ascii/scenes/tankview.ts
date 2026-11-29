@@ -541,6 +541,11 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
         ctx.globalCompositeOperation = 'lighter'
         ctx.globalAlpha = Math.min(1, litGlow / 6)
         ctx.drawImage(litCv, -2, -2, W + 4, H + 4)
+        // strong glow: a second, wider pass
+        if (litGlow > 6) {
+          ctx.globalAlpha = Math.min(1, (litGlow - 6) / 6)
+          ctx.drawImage(litCv, -6, -6, W + 12, H + 12)
+        }
         ctx.restore()
       }
     }

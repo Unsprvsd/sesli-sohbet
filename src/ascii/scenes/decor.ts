@@ -29,9 +29,9 @@ export const DECOR = {
   stoneCaustic: 0.4, // moving light pattern on the top
   stoneMoss: 0.6, // moss patches on top of the stones (0 = none)
   stoneMossDark: 0.6, // moss on stones / wood: brightness compared to the floor moss
-  mossLit: '#d2ff88', // the lit top line of the moss on stones / wood
-  mossLitBright: 1.1,
-  mossGlow: 5, // soft glow of the lights (px, like the leaves; 0 = off)
+  mossLit: '#e4ffa6', // the lights on top of the moss on stones / wood
+  mossLitBright: 1.3,
+  mossGlow: 9, // soft glow of the lights (px, like the leaves; 0 = off)
   mossTwinkle: 0.45, // part of the top moss spots that light up now and then
   twinkleSpeed: 0.8, // how fast they light up / go out
   // ---- plants (green + red) ----
@@ -170,8 +170,8 @@ const mossSpot = (h1: number, h2: number, time: number, base: number): [number, 
   const S = DECOR
   if (h2 < S.mossTwinkle) {
     const w = Math.max(0, Math.sin(time * S.twinkleSpeed * (0.6 + 0.8 * h1) + h1 * 40 + h2 * 17))
-    const tw = w * w * w * w // short flashes, long dark time
-    if (tw > 0.12) return [D_MOSS_LIT, Math.min(1, S.mossLitBright * tw)]
+    const tw = w * w * w // flashes, longer dark time
+    if (tw > 0.1) return [D_MOSS_LIT, Math.min(1, S.mossLitBright * (0.45 + 0.55 * tw))]
   }
   return [D_MOSS_TIP, base]
 }
