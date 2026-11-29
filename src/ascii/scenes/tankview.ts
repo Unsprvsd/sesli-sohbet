@@ -70,6 +70,10 @@ export const TANKVIEW = {
   backLight: 0.3, // strength (0 = off)
   lightDepth: 0.75, // how far down it reaches (part of the water height)
   lightRipples: 0.6, // slow ripples in it (0 = even)
+  // navy light from the BACK BOTTOM: faint navy letters rising from the back floor, fading up
+  underLight: 0.6, // strength (0 = off)
+  underColor: '#3f62c8', // navy (a bit bright: dark navy disappears on black)
+  underHeight: 0.65, // how high it rises (part of the water height)
   causticSize: 1,
   seed: 7, // another number = other surface / beam places
 }
@@ -105,7 +109,7 @@ const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
 // cell kinds
 const OUT = 0, WATER = 1, SURFACE = 2, FLOOR = 3
 // layers (colour) for drawing; decor layers come after L_DECOR
-const L_SURF = 0, L_BEAM = 1, L_FLOOR = 2, L_GLINT = 3, L_DECOR = 4
+const L_SURF = 0, L_BEAM = 1, L_FLOOR = 2, L_GLINT = 3, L_UNDER = 4, L_DECOR = 5
 const LEVELS = 10
 
 type Beam = { u: number; t: number; slant: number; phase: number; speed: number; width: number }
@@ -420,6 +424,20 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     return S.backLight * 0.5 * fall * (1 - S.lightRipples + S.lightRipples * ripple)
   }
 
+  /** navy light from the back bottom at a cell: strongest at the back floor line, in the middle,
+   *  fading upwards and to the sides, slowly rippling */
+  const underLightAt = (x: number, y: number, c: number, time: number) => {
+    if (S.underLight <= 0) return 0
+    const k = scaleAt(1)
+    const bL = vx + (L - vx) * k, bR = vx + (R - vx) * k
+    const d = Math.max(0, (floorBack - y) / Math.max(1, (floorBack - surfBack) * Math.max(0.05, S.underHeight)))
+    if (d >= 1) return 0
+    const wx = (x - (bL + bR) / 2) / Math.max(1, (bR - bL) / 2)
+    const side = Math.max(0, 1 - 0.55 * wx * wx)
+    const ripple = 0.4 + 0.6 * caustic(c / Math.max(1, cols) + 0.37, 0.8 - d * 0.5, time * 0.35)
+    return S.underLight * Math.pow(1 - d, 1.8) * side * (1 - S.lightRipples + S.lightRipples * ripple)
+  }
+
   const level = (b: number) => Math.min(LEVELS, Math.round(b * LEVELS))
   const put = (i: number, layer: number, b: number, code: number) => {
     const lv = level(b)
@@ -543,8 +561,11 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
               uch = surfLetters.charCodeAt(Math.min(surfLetters.length - 1, Math.floor(f * surfLetters.length)))
             }
           }
-          if (ub > bb) put(i, L_SURF, ub, uch)
-          else put(i, L_BEAM, bb, beamLetters.charCodeAt(Math.min(beamLetters.length - 1, Math.floor(clamp01(bb * 1.6) * beamLetters.length))))
+          const nb = underLightAt((c + 0.5) * cellW, y, c, time) // navy light from the back bottom
+          const letter = (v: number) => beamLetters.charCodeAt(Math.min(beamLetters.length - 1, Math.floor(clamp01(v * 1.6) * beamLetters.length)))
+          if (nb > ub && nb > bb) put(i, L_UNDER, nb, letter(nb))
+          else if (ub > bb) put(i, L_SURF, ub, uch)
+          else put(i, L_BEAM, bb, letter(bb))
         } // FLOOR: drawn by the pebble grid
       }
     }
@@ -575,7 +596,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
 
     // draw: one text line per (row, colour, brightness); pebbles first, the rest over them
     ctx.clearRect(0, 0, W, H)
-    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
+    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, S.underColor, ...decorColors()]
     // Speed: each (row, colour, brightness) is drawn as short pieces that start at their first
     // letter (monospace: x = column * cell width); a gap of more than MAX_GAP spaces starts a
     // new piece. Before, every piece started at the left edge = long strings of spaces.
@@ -674,7 +695,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     if (!nP) return
     // same style together: sort the letters by colour + brightness
     const order = Array.from({ length: nP }, (_, k) => k).sort((p, q) => pK[p] - pK[q])
-    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
+    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, S.underColor, ...decorColors()]
     const glowPx = decorGlow()
     const ox = cellW / 2, oy = lineH / 2
     const draw = (c2: Ctx2D, glowOnly: boolean) => {

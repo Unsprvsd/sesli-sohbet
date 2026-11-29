@@ -174,7 +174,9 @@ export const SCENES: Scene[] = [
     knobs: [
       ...grp('back light', n('backLight', 'back light (0 = off)', 0, 1.5, 0.02, 'faint light letters in the water (beam colour)'),
         n('lightDepth', 'how far down', 0.05, 1, 0.01, 'part of the water height'),
-        n('lightRipples', 'ripples', 0, 1, 0.02, '0 = even')),
+        n('lightRipples', 'ripples', 0, 1, 0.02, '0 = even'),
+        n('underLight', 'navy light from below (0 = off)', 0, 1.5, 0.02, 'rises from the back floor'),
+        color('underColor', 'navy light colour'), n('underHeight', 'navy: how high', 0.05, 1, 0.01, 'part of the water height')),
       n('fontSize', 'letter size', 4, 14, 1),
       n('fps', 'frames per second (water, floor)', 10, 60, 1),
       n('plantFps', 'frames per second (plants)', 10, 120, 1),
