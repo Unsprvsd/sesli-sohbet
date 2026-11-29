@@ -5,7 +5,7 @@
 // Each person's fish swim on their own (not the same positions for everyone).
 
 import { FISH2, Fish2 } from './fish2'
-import { Fish3Layer, fish3Size } from './fish3'
+import { FISH3, Fish3Layer, fish3Size } from './fish3'
 import { tankSurfaceY } from './tankview'
 import { fullness, growth, sizeOfGrowth } from '../../aquarium/tank'
 
@@ -13,8 +13,12 @@ export const AQUARIUM = {}
 
 export type TankFishInfo = { id: string; kind: string; lastFedAt: number; bornAt: number; feeds: number }
 
+/** letter size of the fish in the app aquarium (px) */
+const AQUARIUM_FISH_LETTER = 3
+
 export function startAquarium(canvas: HTMLCanvasElement) {
-  const layer = new Fish3Layer(canvas)
+  // smaller fish letters in the app aquarium (user, 2026-11-29): one size below the studio's 4
+  const layer = new Fish3Layer(canvas, { ...FISH3, fontSize: AQUARIUM_FISH_LETTER })
   // bubbles pop at the water surface of the tank view behind the fish
   layer.surfaceAt = (z) => tankSurfaceY(layer.H, z)
   const fishById = new Map<string, Fish2>()
