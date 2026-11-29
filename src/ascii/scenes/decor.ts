@@ -47,12 +47,12 @@ export const DECOR = {
   sway: 0.6, // how much the plants move with the water
   swaySpeed: 0.5,
   // ---- moss (floor carpet) ----
-  mossColor: '#5e9c3c',
-  mossTip: '#a3d866',
+  mossColor: '#6cbb44',
+  mossTip: '#bdf47c',
   mossLetters: 'o8oO&%o',
-  mossBright: 0.8,
-  mossHeight: 0.22, // height compared to the width
-  mossGaps: 0.15,
+  mossBright: 1.2,
+  mossHeight: 0.35, // height compared to the width
+  mossGaps: 0.06,
 }
 applyFinal(DECOR, 'decor')
 
@@ -75,18 +75,21 @@ export const DECOR_ITEMS: DecorItem[] = [
   { kind: 'plant', u: 0.05, t: 0.35, size: 0.78, seed: 13 },
   { kind: 'plant', u: 0.94, t: 0.38, size: 0.76, seed: 14 },
   // stones
-  { kind: 'stone', u: 0.22, t: 0.42, size: 0.13, seed: 41 },
-  { kind: 'stone', u: 0.74, t: 0.32, size: 0.15, seed: 42 },
-  { kind: 'stone', u: 0.31, t: 0.16, size: 0.08, seed: 43 },
-  { kind: 'stone', u: 0.6, t: 0.1, size: 0.07, seed: 44 },
-  { kind: 'stone', u: 0.86, t: 0.14, size: 0.06, seed: 45 },
+  { kind: 'stone', u: 0.22, t: 0.42, size: 0.2, seed: 41 },
+  { kind: 'stone', u: 0.74, t: 0.32, size: 0.22, seed: 42 },
+  { kind: 'stone', u: 0.33, t: 0.16, size: 0.12, seed: 43 },
+  { kind: 'stone', u: 0.6, t: 0.1, size: 0.1, seed: 44 },
+  { kind: 'stone', u: 0.87, t: 0.14, size: 0.09, seed: 45 },
   // small plant in the middle front
   { kind: 'plant', u: 0.48, t: 0.2, size: 0.22, seed: 15 },
   // moss at the front
-  { kind: 'moss', u: 0.1, t: 0.05, size: 0.16, seed: 51 },
-  { kind: 'moss', u: 0.4, t: 0.06, size: 0.12, seed: 52 },
-  { kind: 'moss', u: 0.67, t: 0.04, size: 0.14, seed: 53 },
-  { kind: 'moss', u: 0.92, t: 0.07, size: 0.1, seed: 54 },
+  { kind: 'moss', u: 0.1, t: 0.05, size: 0.2, seed: 51 },
+  { kind: 'moss', u: 0.4, t: 0.06, size: 0.16, seed: 52 },
+  { kind: 'moss', u: 0.67, t: 0.04, size: 0.18, seed: 53 },
+  { kind: 'moss', u: 0.92, t: 0.07, size: 0.14, seed: 54 },
+  // moss at the feet of the big stones
+  { kind: 'moss', u: 0.3, t: 0.3, size: 0.12, seed: 55 },
+  { kind: 'moss', u: 0.64, t: 0.22, size: 0.12, seed: 56 },
 ]
 
 // colour layers (the tank view adds its own offset)
@@ -165,7 +168,7 @@ function stone(g: DecorGrid, it: DecorItem, time: number) {
   const p = g.proj(g.L + it.u * tw, g.FLOOR_Y, it.t)
   const rnd = rng(it.seed * 7919 + 3)
   const rx = (it.size * tw * p.s) / 2
-  const ry = rx * (0.55 + rnd() * 0.4)
+  const ry = rx * (0.75 + rnd() * 0.35) // taller, rounder stones
   const skew = (rnd() - 0.5) * 0.5 // top leans a bit left / right
   const sd = rnd() * 100
   const df = 1 - S.backDim * it.t
