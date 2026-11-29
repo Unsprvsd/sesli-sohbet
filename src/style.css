@@ -2127,3 +2127,26 @@ button.shop-item:disabled {
   font-size: 12px;
   padding: 2px 10px 8px;
 }
+
+/* aquarium open: the chat opens ON TOP of it, so the tank keeps its size. The bar has a
+   fixed height; the stage always keeps exactly that much room for the closed bar. */
+@media (min-width: 761px) {
+  .content:has(.env-view:not(.game-view)) {
+    position: relative;
+  }
+  .content:has(.env-view:not(.game-view)) .drawer-bar {
+    flex: none;
+    height: 46px;
+  }
+  .content:has(.env-view:not(.game-view)) .drawer.open {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    background: var(--bg);
+  }
+  .content:has(.env-view:not(.game-view)) .stage:has(~ .drawer.open) {
+    margin-bottom: 47px; /* the bar + its top line */
+  }
+}
