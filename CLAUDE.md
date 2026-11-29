@@ -221,7 +221,10 @@ Discord/
   vault/Decisions/036. Angelfish v3 too (studio "fish v3 (angelfish…)", `FISH3_ANGEL`, final.json
   "fish3angel", eye 0.26,0.11, parts 0.78,0.9,0.22,0.32, 35 % smaller: sizeMul 0.65).
   Parts sheets were SHRUNK after fish3d.py (5.4 → 1.3 MB): values in fewer steps (3dp 16/16/32,
-  3dq 32/8/8, alpha 32) + 3dp at half size (json w/h halved). Redo this after rebuilding a sheet.
+  3dq 32/8/8, alpha 32) + 3dp at half size (json w/h halved). After rebuilding a sheet run
+  `python tools/shrink_parts.py <kind>` ONCE. Rainbowfish v3 too (studio "fish v3 (rainbowfish…)",
+  `FISH3_RAINBOW`, final.json "fish3rainbow", eye 0.37,0.0,0.022, parts 0.82,0.92,0.2,0.3): blue
+  head → orange tail via the new `tailBlend` colour (off for clown / angel). All 3 fish have v3 now.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
