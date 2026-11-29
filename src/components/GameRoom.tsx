@@ -92,7 +92,7 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
     const c = hand[i]
     if (turn !== -1 || !canPlay(c, top, color)) return
     if (c.color === 'wild') {
-      setPicking(i)
+      setPicking((p) => (p === i ? null : i))
       return
     }
     playCard(i, c.color)
@@ -193,27 +193,22 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
               <small className="muted">draw · {drawLeft}</small>
             </div>
             <div className="pile">
-              <CardView face={top} scale={0.62} />
+              <div className="pile-top">
+                <CardView face={top} scale={0.62} />
+                {/* wild / +4: the player who plays it picks the next colour, next to the card */}
+                {picking !== null && (
+                  <div className="color-pick" aria-label="Pick a colour">
+                    <small className="muted">pick one</small>
+                    {SUITS.map((c) => (
+                      <button key={c} className={`color-btn s-${c}`} onClick={() => playCard(picking, c)} title={c} />
+                    ))}
+                  </div>
+                )}
+              </div>
               <small>
                 colour <span className={`swatch s-${color}`} /> {color}
               </small>
             </div>
-            {/* wild / +4: the player who plays it picks the next colour */}
-            {picking !== null && (
-              <div className="color-pick" role="dialog" aria-label="Pick a colour">
-                <div className="muted">pick a colour</div>
-                <div className="color-row">
-                  {SUITS.map((c) => (
-                    <button key={c} className={`color-btn s-${c}`} onClick={() => playCard(picking, c)} title={c}>
-                      {c}
-                    </button>
-                  ))}
-                </div>
-                <button className="link" onClick={() => setPicking(null)}>
-                  cancel
-                </button>
-              </div>
-            )}
           </div>
         ) : (
           <div className="bet-box">
