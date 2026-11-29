@@ -116,6 +116,46 @@ export const FISH3_KINDS = {
 }
 type Kinds3 = (typeof FISH3_KINDS)['clown']
 
+/** fish v2 video kind -> v3 colours + parts sheets (the aquarium uses the v2 kind names) */
+export const FISH3_BY_VIDEO: Record<string, { S: Fish3Settings; kinds: Kinds3 }> = {
+  'clown-video': { S: FISH3, kinds: FISH3_KINDS.clown },
+  'angel-video': { S: FISH3_ANGEL, kinds: FISH3_KINDS.angel },
+  'rainbow-video': { S: FISH3_RAINBOW, kinds: FISH3_KINDS.rainbow },
+}
+/** extra size of a fish kind in v3 (angelfish 0.65), on top of growing */
+export const fish3Size = (videoKind: string) => FISH3_BY_VIDEO[videoKind]?.S.sizeMul ?? 1
+
+// colour tables per settings (letter by letter gradient, 16 steps; 8 head -> tail mix steps)
+const STEPS = 16
+const tabCache = new WeakMap<Fish3Settings, { key: string; t: ReturnType<typeof makeTables> }>()
+function makeTables(S: Fish3Settings) {
+  const oD = hex(S.orangeDark), oM = hex(S.orange), oL = hex(S.orangeLight)
+  const wS = hex(S.whiteShade), wW = hex(S.white)
+  const orangeAt = (t: number) => (t < 0.5 ? mix(oD, oM, t * 2) : mix(oM, oL, (t - 0.5) * 2))
+  const tD = hex(S.tailDark), tM = hex(S.tailColor), tL = hex(S.tailLight)
+  const tailAt = (t: number) => (t < 0.5 ? mix(tD, tM, t * 2) : mix(tM, tL, (t - 0.5) * 2))
+  const BL = S.tailBlend > 0 ? 8 : 1
+  const mTab = Array.from({ length: BL }, (_, b) =>
+    Array.from({ length: STEPS }, (_, i) => {
+      const t = i / (STEPS - 1)
+      return rgb(BL > 1 ? mix(orangeAt(t), tailAt(t), b / (BL - 1)) : orangeAt(t))
+    }))
+  const wTab = Array.from({ length: STEPS }, (_, i) => rgb(mix(wS, wW, i / (STEPS - 1))))
+  const step = (t: number) => Math.min(STEPS - 1, Math.max(0, Math.round(clamp01(t) * (STEPS - 1))))
+  /** main colour at light t, blend w (0 = head colour .. 1 = tail colour) */
+  const mainCol = (t: number, w: number) => mTab[Math.round(clamp01(w) * (BL - 1))][step(t)]
+  return { mainCol, wTab, step, BL }
+}
+function colourTables(S: Fish3Settings) {
+  const key = [S.orangeDark, S.orange, S.orangeLight, S.white, S.whiteShade, S.tailBlend, S.tailDark, S.tailColor, S.tailLight].join('|')
+  let c = tabCache.get(S)
+  if (!c || c.key !== key) {
+    c = { key, t: makeTables(S) }
+    tabCache.set(S, c)
+  }
+  return c.t
+}
+
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
 const hash = (a: number, b: number, k = 0) => {
   const s = Math.sin(a * 127.1 + b * 311.7 + k * 74.7) * 43758.5453
@@ -223,28 +263,14 @@ export class Fish3Layer {
     gx.clearRect(0, 0, this.glowCv.width, this.glowCv.height)
     gx.restore()
     gx.font = ctx.font = `${S.fontSize}px ${this.font}`
-    // colour tables (letter by letter gradient, 16 steps each)
-    const oD = hex(S.orangeDark), oM = hex(S.orange), oL = hex(S.orangeLight)
-    const wS = hex(S.whiteShade), wW = hex(S.white)
-    const STEPS = 16
-    const orangeAt = (t: number) => (t < 0.5 ? mix(oD, oM, t * 2) : mix(oM, oL, (t - 0.5) * 2))
-    // second main colour towards the tail (rainbowfish: blue head -> orange tail), 8 mix steps
-    const tD = hex(S.tailDark), tM = hex(S.tailColor), tL = hex(S.tailLight)
-    const tailAt = (t: number) => (t < 0.5 ? mix(tD, tM, t * 2) : mix(tM, tL, (t - 0.5) * 2))
-    const BL = S.tailBlend > 0 ? 8 : 1
-    const mTab = Array.from({ length: BL }, (_, b) =>
-      Array.from({ length: STEPS }, (_, i) => {
-        const t = i / (STEPS - 1)
-        return rgb(BL > 1 ? mix(orangeAt(t), tailAt(t), b / (BL - 1)) : orangeAt(t))
-      }))
-    /** main colour at light t, blend w (0 = head colour .. 1 = tail colour) */
-    const mainCol = (t: number, w: number) => mTab[Math.round(clamp01(w) * (BL - 1))][step(t)]
-    const wTab = Array.from({ length: STEPS }, (_, i) => rgb(mix(wS, wW, i / (STEPS - 1))))
-    const step = (t: number) => Math.min(STEPS - 1, Math.max(0, Math.round(clamp01(t) * (STEPS - 1))))
     const lut = this.toneTable()
 
     const order = [...this.fish].sort((p, q) => q.zPos - p.zPos) // far ones first
     for (const f of order) {
+      // this fish's own colours + parts sheets (the aquarium mixes kinds)
+      const look = FISH3_BY_VIDEO[f.k] ?? { S: this.S, kinds: this.kinds }
+      const S = look.S
+      const { mainCol, wTab, step, BL } = colourTables(S)
       const b = f.box(this.H)
       // the letter grid moves with the fish: shift by its part-cell position
       const ox = ((f.x % cellW) + cellW) % cellW
@@ -275,7 +301,7 @@ export class Fish3Layer {
       pctx.clearRect(px0, py0, bw * sx, bh * sy)
       tf(pctx)
       const kindBefore = f.kind
-      f.kind = this.kinds.parts
+      f.kind = look.kinds.parts
       f.draw(pctx, this.H)
       // 3) side fin + eye picture (same pose)
       const qctx = this.qctx
@@ -283,13 +309,13 @@ export class Fish3Layer {
       qctx.globalCompositeOperation = 'source-over'
       qctx.clearRect(px0, py0, bw * sx, bh * sy)
       tf(qctx)
-      f.kind = this.kinds.parts2
+      f.kind = look.kinds.parts2
       f.draw(qctx, this.H)
       f.kind = kindBefore
       const pd = pctx.getImageData(px0, py0, bw * sx, bh * sy).data
       const qd = qctx.getImageData(px0, py0, bw * sx, bh * sy).data
       const rowW = bw * sx
-      const fog = 1 - 0.6 * FISH2.depth * f.zn
+      const fog = (1 - 0.6 * FISH2.depth * f.zn) * (f.sad ? 0.7 : 1) // far / sad (very hungry) = darker
       // fish cell = cell index relative to the fish (flashing letters stay on the body)
       const fc = Math.round(f.x / cellW), fr = Math.round(f.y / lineH)
       // where along the body a letter is (-1 tail .. +1 head) -> how much tail colour

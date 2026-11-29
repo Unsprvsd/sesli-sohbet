@@ -1,9 +1,11 @@
-// AQUARIUM — the first "environment": the fish v2 swimming in the middle of the screen.
-// Looks and swimming come from the fish v2 settings (FISH2, tuned in the studio);
-// which fish live in the tank comes from the shared tank (see src/aquarium/).
+// AQUARIUM — the first "environment": the fish swimming in the middle of the screen.
+// Swimming comes from the fish v2 settings (FISH2); the LOOK is fish v3 (fish3.ts: the
+// "living letters" colours per fish kind, tuned in the studio scenes "fish v3 ...").
+// Which fish live in the tank comes from the shared tank (see src/aquarium/).
 // Each person's fish swim on their own (not the same positions for everyone).
 
-import { FISH2, Fish2, Fish2Layer } from './fish2'
+import { FISH2, Fish2 } from './fish2'
+import { Fish3Layer, fish3Size } from './fish3'
 import { tankSurfaceY } from './tankview'
 import { fullness, growth, sizeOfGrowth } from '../../aquarium/tank'
 
@@ -12,7 +14,7 @@ export const AQUARIUM = {}
 export type TankFishInfo = { id: string; kind: string; lastFedAt: number; bornAt: number; feeds: number }
 
 export function startAquarium(canvas: HTMLCanvasElement) {
-  const layer = new Fish2Layer(canvas)
+  const layer = new Fish3Layer(canvas)
   // bubbles pop at the water surface of the tank view behind the fish
   layer.surfaceAt = (z) => tankSurfaceY(layer.H, z)
   const fishById = new Map<string, Fish2>()
@@ -27,7 +29,7 @@ export function startAquarium(canvas: HTMLCanvasElement) {
     for (const f of wanted) {
       if (!fishById.has(f.id)) {
         const fish = new Fish2(layer.W, layer.H, f.kind)
-        fish.sizeMul = sizeOfGrowth(growth(f, Date.now()))
+        fish.sizeMul = sizeOfGrowth(growth(f, Date.now())) * fish3Size(f.kind)
         fishById.set(f.id, fish)
       }
     }
@@ -48,7 +50,7 @@ export function startAquarium(canvas: HTMLCanvasElement) {
       const full = fullness(f, now)
       fish.speedMul = full >= 0.25 ? 1 : 0.35 + 0.65 * (full / 0.25)
       fish.sad = full <= 0
-      sizeGoal.set(f.id, sizeOfGrowth(growth(f, now)))
+      sizeGoal.set(f.id, sizeOfGrowth(growth(f, now)) * fish3Size(f.kind))
     }
   }
   let moodAt = 0
@@ -120,7 +122,7 @@ export function startAquarium(canvas: HTMLCanvasElement) {
     }
     updatePellets(dt)
     layer.update(dt)
-    layer.draw()
+    layer.draw(now / 1000)
   }
   const ro = new ResizeObserver(() => layer.resize())
   ro.observe(canvas)
