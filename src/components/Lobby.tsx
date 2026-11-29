@@ -29,7 +29,7 @@ import {
   startScreenShare,
   useVoice,
 } from '../voice'
-import { CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
+import { APP_NAME, CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
 import GameRoom, { GAMES, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
 import Environment, { ENVIRONMENTS, isEnvId, type EnvId } from './Environment'
 import Chat from './Chat'
@@ -707,7 +707,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     return (
       <div className="center">
         <div className="joinlog">
-          <pre className="logo small" aria-label="Voice Chat">
+          <pre className="logo small" aria-label={APP_NAME}>
             {LOGO_SMALL}
           </pre>
           <div className="joinlog-server">{config?.name ?? serverName}</div>

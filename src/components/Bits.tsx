@@ -1,9 +1,12 @@
 // Small shared visual pieces of the "clean lines" design.
 
-/** App logo, figlet font "Calvin S". */
-export const LOGO_SMALL = String.raw`╦  ╦╔═╗╦╔═╗╔═╗  ╔═╗╦ ╦╔═╗╔╦╗
-╚╗╔╝║ ║║║  ║╣   ║  ╠═╣╠═╣ ║
- ╚╝ ╚═╝╩╚═╝╚═╝  ╚═╝╩ ╩╩ ╩ ╩`
+/** App name. */
+export const APP_NAME = 'Unsprvsd-Chat'
+
+/** App logo, figlet font "Calvin S": UNSPRVSD-CHAT. */
+export const LOGO_SMALL = String.raw`╦ ╦╔╗╔╔═╗╔═╗╦═╗╦  ╦╔═╗╔╦╗  ╔═╗╦ ╦╔═╗╔╦╗
+║ ║║║║╚═╗╠═╝╠╦╝╚╗╔╝╚═╗ ║║──║  ╠═╣╠═╣ ║
+╚═╝╝╚╝╚═╝╩  ╩╚═ ╚╝ ╚═╝═╩╝  ╚═╝╩ ╩╩ ╩ ╩`
 
 /** Small white crown for the server admin. */
 export function Crown() {

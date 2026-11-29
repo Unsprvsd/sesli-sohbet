@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { LOGO_SMALL } from './Bits'
+import { APP_NAME, LOGO_SMALL } from './Bits'
 import AsciiBackground from './AsciiBackground'
 import { MAX_SERVER_NAME, cleanName, createServer, serverKey } from '../server'
 
@@ -70,7 +70,7 @@ export default function Login({ onLogin, error: initialError = null }: Props) {
     <div className="center">
       <AsciiBackground clearRef={formRef} />
       <form className="login" onSubmit={submit} ref={formRef}>
-        <pre className="logo small" aria-label="Voice Chat">
+        <pre className="logo small" aria-label={APP_NAME}>
           {LOGO_SMALL}
         </pre>
         <div className="seg">
