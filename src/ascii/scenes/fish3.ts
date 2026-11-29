@@ -20,10 +20,10 @@ export const FISH3 = {
   // letters (picked by shape): light letters like the plants (o e - ~ / \ |), no heavy # @ % $ &
   letters: " .,:'-_~=+*oec/\\|()<>",
   edgeSharp: 1.8, // sharper letter edges (1 = off)
-  minInk: 0.1, // less ink than this = empty cell (small gaps, like the plants)
+  minInk: 0.03, // less ink than this = empty cell
   // inside the body: letters by the brightness of the video picture (like the leaf insides);
   // the outline keeps the shape-picked letters
-  fillLetters: '.:-~=+*oe', // dark -> bright
+  fillLetters: ':;=+*oe', // dark -> bright (fuller letters: no thin . - ~ that leave gaps between rows)
   brightness: 1,
   contrast: 1.4, // picture contrast before the letters
   // ---- colours: letter by letter gradient ----
