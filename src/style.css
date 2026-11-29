@@ -1727,6 +1727,11 @@ button.shop-item:disabled {
   color: var(--muted);
 }
 
+/* the game table is see-through: the glow lines and animals pass over it as everywhere else */
+.env-view.game-view {
+  background: transparent;
+}
+
 /* Game rooms: card table. Clean lines: thin grey frames, black. */
 .game-bar-right {
   display: flex;

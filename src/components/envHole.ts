@@ -1,7 +1,8 @@
 // The aquarium (.env-view) is a "hole" in the animal layer: the animals pass
 // BEHIND it. Rects are in screen (viewport) pixels; null when no aquarium is open.
+// The game table also uses .env-view for its layout, but is NOT a hole.
 function envHoleRect(): DOMRect | null {
-  return document.querySelector('.env-view')?.getBoundingClientRect() ?? null
+  return document.querySelector('.env-view:not(.game-view)')?.getBoundingClientRect() ?? null
 }
 
 // Is this pointer position inside the aquarium? (then no animal is caught)
