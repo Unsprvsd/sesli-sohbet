@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLobby } from '../lobby'
 import { useTank } from '../aquarium/useTank'
+import { ufoPid, useUfo } from '../games/useUfo'
 import { MAX_FISH, fishPrice } from '../aquarium/tank'
 import {
   MAX_CHANNEL_NAME,
@@ -114,6 +115,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onGull,
     sendAqua,
     onAqua,
+    sendUfo,
+    onUfo,
   } = useLobby(name, password, srv, lobbyEpoch)
 
   // --- environments (aquarium) ------------------------------------------
@@ -166,9 +169,11 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       // private mode: just not remembered
     }
   }
+  const [pid] = useState(ufoPid)
   useEffect(() => {
-    updatePresence({ game: game?.id ?? null, gameKind: game?.kind ?? null, gameName: game?.name ?? null })
-  }, [game, updatePresence])
+    updatePresence({ game: game?.id ?? null, gameKind: game?.kind ?? null, gameName: game?.name ?? null, gamePid: game ? pid : null, ...(game ? {} : { gameHost: null }) })
+  }, [game, pid, updatePresence])
+  const setHosting = useCallback((table: string | null) => updatePresence({ gameHost: table }), [updatePresence])
   /** the open tables: from everyone's presence (+ mine at once) */
   const tables = useMemo(() => {
     const m = new Map<string, TableInfo>()
@@ -183,7 +188,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const openTable = (kind: GameKind) => {
     const g = GAMES.find((x) => x.kind === kind)!
     setGamePicker(false)
-    setGame({ id: 'g-' + newId() + newId(), kind, name: `${g.name} · ${name}`.slice(0, 40) })
+    const id = 'g-' + newId() + newId()
+    updatePresence({ gameHost: id }) // I opened it: the game runs in my browser
+    setGame({ id, kind, name: `${g.name} · ${name}`.slice(0, 40) })
   }
 
   // --- seagull game -------------------------------------------------------
@@ -221,6 +228,20 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     },
     [selfId, addScore],
   )
+
+  // --- the card game at my table (src/games/useUfo.ts) -------------------
+  const ufo = useUfo({
+    srv,
+    table: game?.id ?? null,
+    selfId,
+    pid,
+    seated: game ? rawUsers.filter((u) => u.game === game.id) : [],
+    send: sendUfo,
+    listen: onUfo,
+    points: gullScore,
+    addScore,
+    setHosting,
+  })
 
   // --- points shop: shut ------------------------------------------------
   // Someone pays SHUT_COST points -> lobby message 'shut' -> the target's own app
@@ -1127,8 +1148,12 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             <GameRoom
               table={game}
               myName={name}
-              seats={users.filter((u) => u.game === game.id).map((u) => ({ id: u.id, name: u.name }))}
-              selfId={selfId}
+              pid={pid}
+              view={ufo.view}
+              isHost={ufo.isHost}
+              claimable={ufo.claimable}
+              onClaim={ufo.claim}
+              onAction={ufo.doAction}
               onLeave={() => setGame(null)}
               myPoints={gullScore}
             />

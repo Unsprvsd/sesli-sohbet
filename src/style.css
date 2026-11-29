@@ -1727,28 +1727,11 @@ button.shop-item:disabled {
   color: var(--muted);
 }
 
-/* Game rooms: card table (design preview). Clean lines: thin grey frames, black. */
+/* Game rooms: card table. Clean lines: thin grey frames, black. */
 .game-bar-right {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-/* two-way switch (before start / in game) */
-.seg {
-  display: inline-flex;
-  border: 1px solid var(--line-2);
-}
-.seg button {
-  background: none;
-  border: none;
-  color: var(--muted);
-  font-size: 12px;
-  padding: 3px 10px;
-}
-.seg button.on {
-  color: var(--strong);
-  background: var(--active);
 }
 
 .game-board {
@@ -2059,7 +2042,10 @@ button.shop-item:disabled {
   padding-top: 14px; /* room for the lift */
   overflow-x: auto;
 }
-.hand .ufo-card + .ufo-card {
+.hand .hand-slot {
+  flex: none;
+}
+.hand .hand-slot + .hand-slot {
   margin-left: -34px; /* overlap like a hand of cards */
 }
 
@@ -2097,11 +2083,6 @@ button.shop-item:disabled {
   color: var(--danger);
 }
 
-.design-note {
-  font-size: 11px;
-  color: var(--muted);
-  text-align: right;
-}
 
 /* Games section: + opens this small list of games */
 .game-picker {

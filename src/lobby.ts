@@ -10,6 +10,7 @@ import {
   type SignedConfig,
 } from './server'
 import type { SignedTank } from './aquarium/tank'
+import { isUfoMsg, type UfoListener, type UfoMsg } from './games/useUfo'
 
 // What every user shares with everyone else.
 export type Presence = {
@@ -30,6 +31,9 @@ export type Presence = {
   /** kind of game at that table (e.g. 'ufo') and the table's name, so others can list it */
   gameKind?: string | null
   gameName?: string | null
+  /** my seat id at the table, and the table whose game runs in MY browser */
+  gamePid?: string | null
+  gameHost?: string | null
 }
 
 /**
@@ -143,6 +147,8 @@ const initialPresence = (name: string): Presence => ({
   game: null,
   gameKind: null,
   gameName: null,
+  gamePid: null,
+  gameHost: null,
 })
 
 function isValidMessage(m: unknown): m is ChatMessage {
@@ -201,6 +207,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
   const gullListenersRef = useRef(new Set<GullListener>())
   const aquaActionRef = useRef<MessageAction<AquaMsg> | null>(null)
   const aquaListenersRef = useRef(new Set<AquaListener>())
+  const ufoActionRef = useRef<MessageAction<UfoMsg> | null>(null)
+  const ufoListenersRef = useRef(new Set<UfoListener>())
   const refreshRef = useRef<() => void>(() => {})
   const messagesRef = useRef<ChatMessage[]>([])
   // Survives reconnects, so my state is restored after rejoining.
@@ -273,6 +281,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     const gullAction = room.makeAction<GullMsg>('gull')
     const aquaAction = room.makeAction<AquaMsg>('aqua')
     aquaActionRef.current = aquaAction
+    const ufoAction = room.makeAction<UfoMsg>('ufo')
+    ufoActionRef.current = ufoAction
     presenceRef.current = presence
     chatRef.current = chat
     configActionRef.current = configAction
@@ -321,6 +331,10 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
         if (!isAquaMsg(data)) return
         for (const fn of aquaListenersRef.current) fn(data, ctx.userId)
       }),
+      ufoAction.onMessage((data, ctx) => {
+        if (!isUfoMsg(data)) return
+        for (const fn of ufoListenersRef.current) fn(data, ctx.userId)
+      }),
       room.onError((e) => {
         if (e.code === 'decrypt-failed') {
           setDecryptFailed(true)
@@ -352,6 +366,7 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
       configActionRef.current = null
       gullActionRef.current = null
       aquaActionRef.current = null
+      ufoActionRef.current = null
       room.leave()
     }
   }, [name, password, srv, epoch, addMessages, acceptConfig])
@@ -417,7 +432,22 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     }
   }, [])
 
+  /** Card game: send a message (to everyone; views name their receiver). */
+  const sendUfo = useCallback((msg: UfoMsg) => {
+    ufoActionRef.current?.send(msg).catch(() => {})
+  }, [])
+
+  /** Card game: listen for messages from others. Returns "stop listening". */
+  const onUfo = useCallback((fn: UfoListener) => {
+    ufoListenersRef.current.add(fn)
+    return () => {
+      ufoListenersRef.current.delete(fn)
+    }
+  }, [])
+
   return {
+    sendUfo,
+    onUfo,
     sendAqua,
     onAqua,
     users,
