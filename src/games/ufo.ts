@@ -167,20 +167,22 @@ function take(s: UfoState, p: Player, rand: Rand): Card | null {
   return c
 }
 
-/** a turn begins: with 1 card and no "final card" call you are caught and draw */
-function startTurn(s: UfoState, rand: Rand) {
+/** a turn begins: with 1 card and no "final card" call you are caught and draw.
+ *  `justPlayed` = who played the card before: if the turn comes straight back to them
+ *  (skip / reverse / +2 / +4 with two players) they had no chance to call it yet. */
+function startTurn(s: UfoState, rand: Rand, justPlayed?: string) {
   s.drawn = null
   const p = s.players[s.turn]
-  if (p && p.hand.length === 1 && !p.final) {
+  if (p && p.pid !== justPlayed && p.hand.length === 1 && !p.final) {
     for (let k = 0; k < FINAL_PENALTY; k++) take(s, p, rand)
     s.note = { id: (s.note?.id ?? 0) + 1, pid: p.pid, text: `caught without "final card": +${FINAL_PENALTY}` }
   }
 }
 
-function advance(s: UfoState, steps: number, rand: Rand) {
+function advance(s: UfoState, steps: number, rand: Rand, justPlayed?: string) {
   const n = s.players.length
   s.turn = (((s.turn + s.dir * steps) % n) + n) % n
-  startTurn(s, rand)
+  startTurn(s, rand, justPlayed)
 }
 
 /** apply what a player did. Returns true when the state changed (false = not allowed). */
@@ -241,7 +243,7 @@ export function act(s: UfoState, pid: string, action: Action, hostPid: string, r
         for (let j = 0; j < (c.kind === 'draw2' ? 2 : 4); j++) take(s, victim, rand)
         steps = 2
       }
-      advance(s, steps, rand)
+      advance(s, steps, rand, p.pid)
       return true
     }
     case 'again':
