@@ -3,19 +3,31 @@ import CardView from './CardView'
 import { SUITS, type CardFace, type CardKind } from '../ascii/scenes/cards'
 import { viewFrom, type Seat } from '../games/seats'
 
-/** Game rooms: a table in the middle of the screen. You stay in your voice room.
- *  Step 2 = DESIGN PREVIEW: the screen layout with demo cards (no real game yet). */
-export const GAMES = [{ id: 'table', name: 'card table' }] as const
+/** Game tables: a table in the middle of the screen. You stay in your voice room.
+ *  Anyone opens a table with + in the Games section (pick a game); it exists while
+ *  someone sits at it (presence `game` / `gameKind` / `gameName`, no server).
+ *  The UFO screen is still a DESIGN PREVIEW with demo cards (no real game yet). */
+export const GAMES = [{ kind: 'ufo', name: 'UFO', note: 'card game · 2–6 players' }] as const
 
-export type GameId = (typeof GAMES)[number]['id']
+export type GameKind = (typeof GAMES)[number]['kind']
 
-export const isGameId = (v: unknown): v is GameId => GAMES.some((g) => g.id === v)
+export const isGameKind = (v: unknown): v is GameKind => GAMES.some((g) => g.kind === v)
+
+/** one open table */
+export type TableInfo = { id: string; kind: GameKind; name: string }
+
+/** a table from untrusted data (presence / localStorage), or null */
+export function toTable(id: unknown, kind: unknown, name: unknown): TableInfo | null {
+  if (typeof id !== 'string' || !/^g-[a-z0-9]{4,32}$/i.test(id) || !isGameKind(kind)) return null
+  const n = typeof name === 'string' && name.trim() ? name.trim().slice(0, 40) : GAMES.find((g) => g.kind === kind)!.name
+  return { id, kind, name: n }
+}
 
 /** max people at one table */
 export const MAX_SEATS = 6
 
 type Props = {
-  game: GameId
+  table: TableInfo
   myName: string
   /** everyone at this table, me included (lobby id + name) */
   seats: Seat[]
@@ -40,8 +52,7 @@ const canPlay = (c: CardFace, top: CardFace, color: string) =>
 
 const DEMO_NAMES = ['demo-ayse', 'demo-mert', 'demo-can']
 
-export default function GameRoom({ game, myName, seats, selfId, onLeave, myPoints }: Props) {
-  const info = GAMES.find((g) => g.id === game)
+export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoints }: Props) {
   const [phase, setPhase] = useState<'bet' | 'play'>('play')
 
   // the others in MY view of the shared seat order: the player after me first,
@@ -90,7 +101,7 @@ export default function GameRoom({ game, myName, seats, selfId, onLeave, myPoint
     <div className="env-view game-view">
       <div className="env-bar">
         <span>
-          ~ {info?.name}
+          ~ {table.name}
           <small className="muted">
             {' '}
             · {players}/{MAX_SEATS} players · pot {pot} ~v~

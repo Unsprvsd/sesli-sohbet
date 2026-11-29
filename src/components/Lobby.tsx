@@ -30,7 +30,7 @@ import {
   useVoice,
 } from '../voice'
 import { CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
-import GameRoom, { GAMES, isGameId, type GameId } from './GameRoom'
+import GameRoom, { GAMES, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
 import Environment, { ENVIRONMENTS, isEnvId, type EnvId } from './Environment'
 import Chat from './Chat'
 import ScreenView from './ScreenView'
@@ -142,22 +142,24 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     updatePresence({ env })
   }, [env, updatePresence])
 
-  // --- game rooms (card table) --------------------------------------------
+  // --- game tables ----------------------------------------------------------
   // Like environments: a table in the middle, you stay in your voice room.
-  const gameKey = `sesli-sohbet:game:${srv}`
-  const [game, setGameState] = useState<GameId | null>(() => {
+  // Anyone opens a table with + (pick a game). A table exists while someone sits
+  // at it: everyone sends the table they sit at in their presence.
+  const gameKey = `sesli-sohbet:table:${srv}`
+  const [game, setGameState] = useState<TableInfo | null>(() => {
     try {
-      const v = localStorage.getItem(gameKey)
-      return isGameId(v) ? v : null
+      const v = JSON.parse(localStorage.getItem(gameKey) || 'null')
+      return v ? toTable(v.id, v.kind, v.name) : null
     } catch {
       return null
     }
   })
-  function setGame(v: GameId | null) {
+  function setGame(v: TableInfo | null) {
     if (v) setEnvState(null)
     setGameState(v)
     try {
-      if (v) localStorage.setItem(gameKey, v)
+      if (v) localStorage.setItem(gameKey, JSON.stringify(v))
       else localStorage.removeItem(gameKey)
       if (v) localStorage.removeItem(envKey)
     } catch {
@@ -165,8 +167,24 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     }
   }
   useEffect(() => {
-    updatePresence({ game })
+    updatePresence({ game: game?.id ?? null, gameKind: game?.kind ?? null, gameName: game?.name ?? null })
   }, [game, updatePresence])
+  /** the open tables: from everyone's presence (+ mine at once) */
+  const tables = useMemo(() => {
+    const m = new Map<string, TableInfo>()
+    if (game) m.set(game.id, game)
+    for (const u of rawUsers) {
+      const t = toTable(u.game, u.gameKind, u.gameName)
+      if (t && !m.has(t.id)) m.set(t.id, t)
+    }
+    return [...m.values()]
+  }, [rawUsers, game])
+  const [gamePicker, setGamePicker] = useState(false)
+  const openTable = (kind: GameKind) => {
+    const g = GAMES.find((x) => x.kind === kind)!
+    setGamePicker(false)
+    setGame({ id: 'g-' + newId() + newId(), kind, name: `${g.name} · ${name}`.slice(0, 40) })
+  }
 
   // --- seagull game -------------------------------------------------------
   // My score is kept in this browser (per server) and shared via presence.
@@ -881,17 +899,45 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           )
         })}
 
-        <h2 className="section">Games</h2>
-        {GAMES.map((g) => {
-          const inside = game === g.id
+        <h2 className="section">
+          Games
+          <button
+            className="add"
+            onClick={() => setGamePicker((v) => !v)}
+            title="Open a game table"
+            aria-expanded={gamePicker}
+          >
+            +
+          </button>
+        </h2>
+        {gamePicker && (
+          <div className="game-picker">
+            {GAMES.map((g) => (
+              <button key={g.kind} className="game-pick" onClick={() => openTable(g.kind)}>
+                <span className="label">
+                  <CardsIcon /> {g.name}
+                </span>
+                <small className="muted">{g.note}</small>
+              </button>
+            ))}
+            <button className="link" onClick={() => setGamePicker(false)}>
+              cancel
+            </button>
+          </div>
+        )}
+        {tables.length === 0 && !gamePicker && <div className="section-empty muted">no tables · press + to open one</div>}
+        {tables.map((g) => {
+          const inside = game?.id === g.id
           const members = users.filter((u) => u.game === g.id)
+          const full = !inside && members.length >= MAX_SEATS
           return (
             <div key={g.id} className={`room env ${inside ? 'active' : ''}`}>
               <div className="row">
                 <button
                   className="room-name"
-                  onClick={() => setGame(inside ? null : g.id)}
-                  title={inside ? `Leave the ${g.name}` : `Sit at the ${g.name} (you stay in your voice room)`}
+                  onClick={() => setGame(inside ? null : g)}
+                  disabled={full}
+                  title={inside ? `Leave ${g.name}` : full ? 'This table is full' : `Sit at ${g.name} (you stay in your voice room)`}
                 >
                   <span className="label">
                     <CardsIcon />
@@ -1079,9 +1125,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
           {game && !(watchView && !watchMini) && !(previewView && !previewMini) && (
             <GameRoom
-              game={game}
+              table={game}
               myName={name}
-              seats={users.filter((u) => u.game === game).map((u) => ({ id: u.id, name: u.name }))}
+              seats={users.filter((u) => u.game === game.id).map((u) => ({ id: u.id, name: u.name }))}
               selfId={selfId}
               onLeave={() => setGame(null)}
               myPoints={gullScore}

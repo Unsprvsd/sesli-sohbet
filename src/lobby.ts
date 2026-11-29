@@ -25,8 +25,11 @@ export type Presence = {
   score?: number
   /** Environment I am in (e.g. 'aquarium'), null = none. Older app versions don't send it. */
   env?: string | null
-  /** Game room I am in (e.g. 'table'), null = none. Older app versions don't send it. */
+  /** Game table I sit at (its id, made by whoever opened it), null = none. */
   game?: string | null
+  /** kind of game at that table (e.g. 'ufo') and the table's name, so others can list it */
+  gameKind?: string | null
+  gameName?: string | null
 }
 
 /**
@@ -138,6 +141,8 @@ const initialPresence = (name: string): Presence => ({
   score: 0,
   env: null,
   game: null,
+  gameKind: null,
+  gameName: null,
 })
 
 function isValidMessage(m: unknown): m is ChatMessage {
