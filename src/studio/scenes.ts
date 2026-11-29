@@ -161,7 +161,7 @@ export const SCENES: Scene[] = [
       { key: 'beamLetters', label: 'beam letters', kind: 'text', hint: 'faint -> bright' },
       color('floorColor', 'pebble colour'),
       n('floorBright', 'pebble brightness', 0, 1.5, 0.05),
-      n('pebbleFont', 'pebble letter size', 4, 16, 1),
+      n('pebbleFont', 'floor letter size (pebbles + moss)', 4, 16, 1, 'the whole aquarium floor'),
       n('pebbleGaps', 'pebble gaps', 0, 0.8, 0.01),
       n('floorTop', 'floor surface brightness', 0, 1, 0.05, 'behind the bright row'),
       n('bedHeight', 'gravel bed height', 0, 0.15, 0.005, 'seen through the front glass'),
