@@ -54,6 +54,7 @@ export default function GameRoom({ game, myName, others, onLeave, myPoints }: Pr
   const [color, setColor] = useState<string>('red')
   const [drawLeft, setDrawLeft] = useState(64)
   const [turn, setTurn] = useState(-1) // -1 = me, else opponent index
+  const [dir, setDir] = useState<1 | -1>(1) // 1 = left to right over the players, -1 = back
   const [stake, setStake] = useState(10)
   const [imIn, setImIn] = useState(false)
 
@@ -64,6 +65,7 @@ export default function GameRoom({ game, myName, others, onLeave, myPoints }: Pr
     setTop(c)
     // wild: (demo) pick a random colour; the real game will ask
     setColor(c.color === 'wild' ? SUITS[Math.floor(Math.random() * 4)] : c.color)
+    if (c.kind === 'reverse') setDir((d) => (d === 1 ? -1 : 1))
     setTurn(0)
     window.setTimeout(() => setTurn(-1), 1400) // demo: the others "play" and it's my turn again
   }
@@ -102,8 +104,15 @@ export default function GameRoom({ game, myName, others, onLeave, myPoints }: Pr
       </div>
 
       <div className="game-board">
-        {/* the others, across the top */}
-        <div className="opponents">
+        {/* the others, across the top, with a long arrow over them: which way the turn goes */}
+        <div className="top-zone">
+          {phase === 'play' && (
+            <div className="dir-row" title={dir === 1 ? 'Turn goes left to right' : 'Turn goes right to left'}>
+              <div className={`dir-arrow ${dir === 1 ? 'right' : 'left'}`} />
+              <small className="muted">direction</small>
+            </div>
+          )}
+          <div className="opponents">
           {opponents.map((o, i) => (
             <div key={o.name + i} className={`opp ${phase === 'play' && turn === i ? 'turn' : ''}`}>
               <div className="opp-name">
@@ -126,6 +135,7 @@ export default function GameRoom({ game, myName, others, onLeave, myPoints }: Pr
               )}
             </div>
           ))}
+          </div>
         </div>
 
         {/* the middle: piles (in game) or the bet box (before start) */}
@@ -142,11 +152,6 @@ export default function GameRoom({ game, myName, others, onLeave, myPoints }: Pr
               <small>
                 colour <span className={`swatch s-${color}`} /> {color}
               </small>
-            </div>
-            <div className="pile-info">
-              <small className="muted">direction</small>
-              <span className="dir">&gt;&gt;</span>
-              <small className="muted">clockwise</small>
             </div>
           </div>
         ) : (

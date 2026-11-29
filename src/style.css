@@ -1761,6 +1761,46 @@ button.shop-item:disabled {
   padding: 12px 4px 4px;
 }
 
+/* top: the long direction arrow over the other players */
+.top-zone {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 100%;
+}
+.dir-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+.dir-arrow {
+  position: relative;
+  width: 100%;
+  height: 1px;
+  background: var(--muted);
+}
+/* the arrow head: two thin lines */
+.dir-arrow::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-top: 1px solid var(--muted);
+  border-right: 1px solid var(--muted);
+}
+.dir-arrow.right::after {
+  right: 0;
+  transform: rotate(45deg);
+}
+.dir-arrow.left::after {
+  left: 0;
+  transform: rotate(-135deg);
+}
+
 /* the other players, across the top */
 .opponents {
   display: flex;
@@ -1814,17 +1854,6 @@ button.shop-item:disabled {
 }
 .pile-stack:not(:disabled):hover {
   transform: translateY(-3px);
-}
-.pile-info {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding-bottom: 20px;
-}
-.dir {
-  font-size: 18px;
-  color: var(--strong);
 }
 .swatch {
   display: inline-block;
