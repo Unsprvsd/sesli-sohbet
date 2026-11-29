@@ -67,18 +67,18 @@ export const TANKVIEW = {
   caustics: 0.5, // moving light pattern on the pebbles / stones
   // back light: faint light LETTERS in the water (beam colour + beam letters), densest just
   // under the surface, thinning out downwards, slowly rippling — so the tank reads as water
-  backLight: 0.3, // strength (0 = off)
+  backLight: 0, // strength (0 = off)
   lightDepth: 0.75, // how far down it reaches (part of the water height)
   lightRipples: 0.6, // slow ripples in it (0 = even)
   // navy light from the BACK BOTTOM: faint navy letters rising from the back floor, fading up
-  underLight: 0.6, // strength (0 = off)
+  underLight: 0, // strength (0 = off)
   underColor: '#3f62c8', // navy (a bit bright: dark navy disappears on black)
   underHeight: 0.65, // how high it rises (part of the water height)
   // light particles: tiny specks floating in the water, catching the light, slowly rising
   motes: 140, // how many (0 = off)
   moteBright: 0.8,
   moteSpeed: 1, // rising / drifting speed
-  moteSize: 7, // letter size (px)
+  moteSize: 3, // letter size (px)
   moteLetters: '..··+*', // mostly small dots, a few bigger ones
   moteColor: '#cfeee6', // upper water
   moteLowColor: '#7f9dff', // lower water (the navy light)
