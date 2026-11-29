@@ -549,7 +549,13 @@ def main():
         Tdark = (1 - sstep(d0, d1, T)).astype(np.float32)
         Tone = np.full_like(T, 0.55)  # mid grey skin: the light value does not run past white
         # second parts sheet <kind>3dq: R = side fin, G = eye ring, B = pupil
-        Tfin = ((part == 1) | (part == 2)).astype(np.float32)
+        # side fin: 0.25 at the root (where it is joined to the body) .. 1 at the far edge
+        Tfin = np.zeros_like(T)
+        if 'pec' in info:
+            rx_, ry_, _, reach_ = info['pec']
+            onfin = (part == 1) | (part == 2)
+            dd_ = np.clip(np.hypot(P[:, 0] - rx_, P[:, 1] - ry_) / reach_, 0, 1)
+            Tfin = np.where(onfin, 0.25 + 0.75 * dd_, 0).astype(np.float32)
         Tring = np.zeros_like(T)
         Tpup = np.zeros_like(T)
         if a.eye:

@@ -47,10 +47,11 @@ export const FISH3 = {
   bodyColor: '#020403',
   // ---- details (from the second parts sheet clown3dq.webp) ----
   finDark: 0.55, // side fin: darker orange (part of the normal light)
-  finLine: '#140603', // black line around the side fin
-  eyeRing: '#fff3dc', // the eye ring
-  eyeGlint: '#ffffff', // colour of the eye letter
-  eyeLetter: '@', // the letter in the middle of the eye
+  finLine: '#140603', // black frame of the side fin (outer edge only)
+  finLineFrom: 0.3, // no frame closer to the fin root than this (0 root .. 1 far edge): it fades in
+  eyeRing: '#fff3dc', // the eye ring + the light patch behind the pupil
+  eyePupil: '#000000', // the black pupil
+  eyeLetter: '@', // the pupil letter
 }
 applyFinal(FISH3, 'fish3')
 
@@ -224,13 +225,14 @@ export class Fish3Layer {
       type Out = { x: number; y: number; ch: string; col: string; a: number; glow: boolean }
       const outs: Out[] = []
       const finA = new Float32Array(bw * bh) // side fin amount per cell
+      const finD = new Float32Array(bw * bh) // how far from the fin root (0 root .. 1 far edge)
       type C = { i: number; x: number; y: number; ch: string; g: number; wh: number; dk: number; li: number; ring: number; pup: number }
       const cells: C[] = []
       let glint: C | null = null // the pupil cell that gets the small shine
       for (let y = 0; y < bh; y++) {
         const line = lines[y] ?? ''
         for (let x = 0; x < bw; x++) {
-          let as = 0, ws = 0, ds = 0, ls = 0, gs = 0, fs = 0, rs = 0, ps = 0
+          let as = 0, ws = 0, ds = 0, ls = 0, gs = 0, fs = 0, fc2 = 0, rs = 0, ps = 0
           for (let j = 0; j < sy; j++) {
             const o = ((y * sy + j) * rowW + x * sx) * 4
             for (let i = 0; i < sx; i++) {
@@ -242,14 +244,18 @@ export class Fish3Layer {
               ls += pd[q + 2] * a
               gs += data[q]
               const a2 = qd[q + 3] / 255
-              fs += qd[q] * a2
+              if (qd[q] > 8) {
+                fc2 += a2
+                fs += qd[q] * a2
+              }
               rs += qd[q + 1] * a2
               ps += qd[q + 2] * a2
             }
           }
           const n = sx * sy
           cov[y * bw + x] = as / n
-          finA[y * bw + x] = as > 0.05 ? fs / as / 255 : 0
+          finA[y * bw + x] = fc2 / n
+          finD[y * bw + x] = fc2 > 0 ? clamp01((fs / fc2 / 255 - 0.25) / 0.75) : 0
           const ring = as > 0.05 ? rs / as / 255 : 0, pup = as > 0.05 ? ps / as / 255 : 0
           const ch = line[x] ?? ' '
           if (as < 0.05) continue
@@ -262,27 +268,31 @@ export class Fish3Layer {
       }
       const inside = (i: number) => i >= 0 && i < cov.length && cov[i] > 0.3
       const fill = S.fillLetters
+      const eyeBack: C[] = [] // pupil cells: get a small light patch, so the black pupil shows
       for (const c of cells) {
         const rim = !inside(c.i - 1) || !inside(c.i + 1) || !inside(c.i - bw) || !inside(c.i + bw)
         // inside: letter by the picture brightness; outline: the shape-picked letter
         if (!rim && fill) c.ch = fill[Math.min(fill.length - 1, Math.floor(clamp01(c.g) * fill.length))]
         const t = clamp01(((c.li - S.lightLo) / Math.max(0.01, S.lightHi - S.lightLo)) * S.bright + (rim ? S.rim : 0))
-        // eye: dark pupil (no letter) with one small shine, bright ring around it
+        // eye: black pupil on a small light patch, light ring around it
         if (c.pup > 0.3) {
-          // the middle of the pupil: '@' (round ring with a dark middle = reads as an eye)
-          if (c === glint) outs.push({ x: c.x, y: c.y, ch: S.eyeLetter, col: S.eyeGlint, a: fog, glow: true })
+          eyeBack.push(c)
+          if (c === glint) outs.push({ x: c.x, y: c.y, ch: S.eyeLetter, col: S.eyePupil, a: 1, glow: false })
           continue
         }
         if (c.ring > 0.3) {
           outs.push({ x: c.x, y: c.y, ch: 'o', col: S.eyeRing, a: fog, glow: true })
           continue
         }
-        // side fin: darker orange, with a black line around it
+        // side fin: darker orange further out, fading into the body at its root;
+        // black frame only on the outer edge (not where it is joined to the body)
         if (finA[c.i] > 0.45) {
+          const dd = finD[c.i]
+          const fade = clamp01((dd - 0.08) / 0.4)
           const nb = (k: number) => k >= 0 && k < finA.length && cov[k] > 0.3 && finA[k] <= 0.45
-          const line = nb(c.i - 1) || nb(c.i + 1) || nb(c.i - bw) || nb(c.i + bw)
-          if (line) outs.push({ x: c.x, y: c.y, ch: c.ch === ' ' ? ':' : c.ch, col: S.finLine, a: fog, glow: false })
-          else outs.push({ x: c.x, y: c.y, ch: c.ch, col: oTab[step(t * S.finDark)], a: fog, glow: false })
+          const edge = nb(c.i - 1) || nb(c.i + 1) || nb(c.i - bw) || nb(c.i + bw)
+          if (edge && dd > S.finLineFrom) outs.push({ x: c.x, y: c.y, ch: c.ch === ' ' ? ':' : c.ch, col: S.finLine, a: fog, glow: false })
+          else outs.push({ x: c.x, y: c.y, ch: c.ch, col: oTab[step(t * (1 - (1 - S.finDark) * fade))], a: fog, glow: false })
           continue
         }
         // a few letters flash now and then (fixed on the body)
@@ -316,6 +326,13 @@ export class Fish3Layer {
             }
           }
         }
+      }
+      // eye: light patch behind the black pupil
+      if (eyeBack.length) {
+        ctx.globalAlpha = fog
+        ctx.fillStyle = S.eyeRing
+        for (const c of eyeBack) ctx.fillRect(c.x - 0.5, c.y, cellW + 1, lineH)
+        ctx.globalAlpha = 1
       }
       // letters, same colour together
       outs.sort((p, q) => (p.col < q.col ? -1 : p.col > q.col ? 1 : 0))
