@@ -272,11 +272,11 @@ export default function GameRoom({ table, myName, pid, view, isHost, claimable, 
               <div className="bet-box">
                 {isHost && (
                   <button
-                    className={`fun-toggle ${view.fun ? 'on' : ''}`}
+                    className="fun-toggle"
                     onClick={() => setStake(stake, !view.fun)}
                     title={view.fun ? 'Play with a pot again' : 'Play just for fun: no stake, no pot'}
                   >
-                    for fun
+                    {view.fun ? 'bet' : 'for fun'}
                   </button>
                 )}
                 {view.fun ? (
