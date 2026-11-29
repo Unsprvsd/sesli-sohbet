@@ -65,23 +65,6 @@ export const TANKVIEW = {
   bedPeak: 0.25, // where the brightest row is in it (0 = top, 1 = bottom)
   bedFade: 1.6, // how fast the rows below it fade (bigger = faster)
   caustics: 0.5, // moving light pattern on the pebbles / stones
-  // back light: faint light LETTERS in the water (beam colour + beam letters), densest just
-  // under the surface, thinning out downwards, slowly rippling — so the tank reads as water
-  backLight: 0, // strength (0 = off)
-  lightDepth: 0.75, // how far down it reaches (part of the water height)
-  lightRipples: 0.6, // slow ripples in it (0 = even)
-  // navy light from the BACK BOTTOM: faint navy letters rising from the back floor, fading up
-  underLight: 0, // strength (0 = off)
-  underColor: '#3f62c8', // navy (a bit bright: dark navy disappears on black)
-  underHeight: 0.65, // how high it rises (part of the water height)
-  // light particles: tiny specks floating in the water, catching the light, slowly rising
-  motes: 140, // how many (0 = off)
-  moteBright: 0.8,
-  moteSpeed: 1, // rising / drifting speed
-  moteSize: 3, // letter size (px)
-  moteLetters: '..··+*', // mostly small dots, a few bigger ones
-  moteColor: '#cfeee6', // upper water
-  moteLowColor: '#7f9dff', // lower water (the navy light)
   causticSize: 1,
   seed: 7, // another number = other surface / beam places
 }
@@ -117,7 +100,7 @@ const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
 // cell kinds
 const OUT = 0, WATER = 1, SURFACE = 2, FLOOR = 3
 // layers (colour) for drawing; decor layers come after L_DECOR
-const L_SURF = 0, L_BEAM = 1, L_FLOOR = 2, L_GLINT = 3, L_UNDER = 4, L_DECOR = 5
+const L_SURF = 0, L_BEAM = 1, L_FLOOR = 2, L_GLINT = 3, L_DECOR = 4
 const LEVELS = 10
 
 type Beam = { u: number; t: number; slant: number; phase: number; speed: number; width: number }
@@ -422,26 +405,6 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     return c * c
   }
 
-  // ---- back light (letters): brightness of the faint light in the water at a cell
-  const backLightAt = (c: number, y: number, time: number) => {
-    if (S.backLight <= 0) return 0
-    const d = (y - surfBack) / Math.max(1, (FLOOR_Y - surfBack) * Math.max(0.05, S.lightDepth))
-    if (d < 0 || d >= 1) return 0
-    const fall = Math.pow(1 - d, 1.6)
-    const ripple = 0.35 + 0.65 * caustic(c / Math.max(1, cols), 0.1 + d * 0.6, time * 0.5)
-    return S.backLight * 0.5 * fall * (1 - S.lightRipples + S.lightRipples * ripple)
-  }
-
-  /** navy light from the back bottom at a cell: along the WHOLE bottom (full width), strongest
-   *  at the back floor line, fading upwards, slowly rippling */
-  const underLightAt = (y: number, c: number, time: number) => {
-    if (S.underLight <= 0) return 0
-    const d = Math.max(0, (floorBack - y) / Math.max(1, (floorBack - surfBack) * Math.max(0.05, S.underHeight)))
-    if (d >= 1) return 0
-    const ripple = 0.4 + 0.6 * caustic(c / Math.max(1, cols) + 0.37, 0.8 - d * 0.5, time * 0.35)
-    return S.underLight * Math.pow(1 - d, 1.8) * (1 - S.lightRipples + S.lightRipples * ripple)
-  }
-
   const level = (b: number) => Math.min(LEVELS, Math.round(b * LEVELS))
   const put = (i: number, layer: number, b: number, code: number) => {
     const lv = level(b)
@@ -550,9 +513,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
           put(i, L_SURF, b, surfLetters.charCodeAt(Math.min(surfLetters.length - 1, Math.floor(f * surfLetters.length))))
         } else if (k === WATER) {
           if (y > FLOOR_Y + lineH) continue
-          const beam = beamAt((c + 0.5) * cellW, y, c) * S.beamBright
-          const lt = backLightAt(c, y, time)
-          const bb = beam + lt * (1 - Math.min(1, beam)) // + the faint back light
+          const bb = beamAt((c + 0.5) * cellW, y, c) * S.beamBright
           // dim layers just under the surface (one per text row, more broken lower down)
           const rr = (y - surfBack) / underH
           let ub = 0, uch = 32
@@ -565,11 +526,8 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
               uch = surfLetters.charCodeAt(Math.min(surfLetters.length - 1, Math.floor(f * surfLetters.length)))
             }
           }
-          const nb = underLightAt(y, c, time) // navy light from the back bottom
-          const letter = (v: number) => beamLetters.charCodeAt(Math.min(beamLetters.length - 1, Math.floor(clamp01(v * 1.6) * beamLetters.length)))
-          if (nb > ub && nb > bb) put(i, L_UNDER, nb, letter(nb))
-          else if (ub > bb) put(i, L_SURF, ub, uch)
-          else put(i, L_BEAM, bb, letter(bb))
+          if (ub > bb) put(i, L_SURF, ub, uch)
+          else put(i, L_BEAM, bb, beamLetters.charCodeAt(Math.min(beamLetters.length - 1, Math.floor(clamp01(bb * 1.6) * beamLetters.length))))
         } // FLOOR: drawn by the pebble grid
       }
     }
@@ -600,7 +558,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
 
     // draw: one text line per (row, colour, brightness); pebbles first, the rest over them
     ctx.clearRect(0, 0, W, H)
-    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, S.underColor, ...decorColors()]
+    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
     // Speed: each (row, colour, brightness) is drawn as short pieces that start at their first
     // letter (monospace: x = column * cell width); a gap of more than MAX_GAP spaces starts a
     // new piece. Before, every piece started at the left edge = long strings of spaces.
@@ -689,38 +647,6 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     ctx.globalAlpha = 1
   }
 
-  /** light particles: each one's path comes from its own random numbers + the time (no state).
-   *  Drawn under the plants, at exact spots; hidden behind stones. */
-  const frac = (v: number) => v - Math.floor(v)
-  const drawMotes = (time: number) => {
-    const n = Math.max(0, Math.min(600, Math.round(S.motes)))
-    if (!n || S.moteBright <= 0) return
-    const set = S.moteLetters || '.'
-    const sp = time * S.moteSpeed
-    ctx.save()
-    ctx.textBaseline = 'middle'
-    ctx.textAlign = 'center'
-    ctx.font = `${S.moteSize}px ${font}`
-    for (let i = 0; i < n; i++) {
-      const a = hash(i, 1, 91), b = hash(i, 2, 91), c = hash(i, 3, 91), d = hash(i, 4, 91)
-      const t = c // depth 0 front .. 1 back
-      const v = frac(b - sp * (0.006 + 0.012 * d)) // 0 = surface .. 1 = floor, rising
-      const u = frac(a + sp * (d - 0.5) * 0.008 + Math.sin(sp * (0.25 + 0.4 * c) + i) * 0.012)
-      const q = proj(L + u * (R - L), TOP + v * (FLOOR_Y - TOP), t)
-      const col = Math.floor(q.x / cellW), row = Math.floor(q.y / lineH)
-      if (col < 0 || col >= cols || row < 0 || row >= rows || solidT[row * cols + col] < t) continue
-      // soft in and out at the surface / floor, a slow glimmer, farther = darker
-      const edge = Math.min(1, v * 8, (1 - v) * 8)
-      const glim = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * (0.6 + 1.4 * d) + a * 40), 3)
-      const al = S.moteBright * edge * glim * (1 - 0.55 * t)
-      if (al < 0.03) continue
-      ctx.globalAlpha = Math.min(1, al)
-      ctx.fillStyle = v > 0.6 ? S.moteLowColor : S.moteColor
-      ctx.fillText(set[Math.floor(hash(i, 5, 91) * set.length)], q.x, q.y)
-    }
-    ctx.restore()
-  }
-
   /** plants: background picture + the plant letters at their exact spots + soft glow */
   const plantFrame = (time: number) => {
     for (const i of used) occ[i] = -1
@@ -728,11 +654,10 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     nP = 0
     paintDecor(grid, items(), time, 'plants')
     ctx.clearRect(0, 0, W, H) // the background is the layer under this canvas
-    drawMotes(time)
     if (!nP) return
     // same style together: sort the letters by colour + brightness
     const order = Array.from({ length: nP }, (_, k) => k).sort((p, q) => pK[p] - pK[q])
-    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, S.underColor, ...decorColors()]
+    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
     const glowPx = decorGlow()
     const ox = cellW / 2, oy = lineH / 2
     const draw = (c2: Ctx2D, glowOnly: boolean) => {
