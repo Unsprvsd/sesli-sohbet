@@ -9,7 +9,8 @@ import { GLOW, startGlow } from '../ascii/scenes/glow'
 import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
-import { FISH2, FISH3, startFish2 } from '../ascii/scenes/fish2'
+import { FISH2, startFish2 } from '../ascii/scenes/fish2'
+import { FISH3, startFish3 } from '../ascii/scenes/fish3'
 import { TANKVIEW, startTankView, tankSurfaceY } from '../ascii/scenes/tankview'
 import { DECOR } from '../ascii/scenes/decor'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
@@ -33,8 +34,25 @@ const pair = (key: string, label: string, min: number, max: number, step: number
   ({ key, label, kind: 'pair', min, max, step, hint })
 const color = (key: string, label: string, hint?: string): Knob => ({ key, label, kind: 'color', hint })
 
+/** tank view + fish v3 (the new clownfish) in front of it */
+function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
+  const stopTank = startTankView(canvas)
+  const fishCv = document.createElement('canvas')
+  stage.appendChild(fishCv)
+  const fish = startFish3(fishCv)
+  fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
+  return {
+    stop: () => {
+      fish.stop()
+      fishCv.remove()
+      stopTank()
+    },
+    actions: { 'new fish': fish.newFish, 'turn now': fish.turnNow },
+  }
+}
+
 /** tank view + one fish v2 in front of it (used by the tank and decor scenes) */
-function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement, v3 = false): Mounted {
+function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
   const stopTank = startTankView(canvas)
   // a fish v2 swims in front of the tank (its own canvas on top; click = food)
   const fishCv = document.createElement('canvas')
@@ -42,12 +60,6 @@ function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement, v3 = false): M
   const fish = startFish2(fishCv)
   fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
   const kindBefore = FISH2.kind
-  if (v3) {
-    // fish v3 look, clownfish first
-    fish.layer.look = 'v3'
-    FISH2.kind = 'clown-video'
-    fish.newFish()
-  }
   const pick = (kind: string) => () => {
     FISH2.kind = kind
     fish.newFish()
@@ -188,23 +200,35 @@ export const SCENES: Scene[] = [
   },
   {
     id: 'fish3',
-    name: 'fish v3 (clownfish, plant light)',
-    where: 'studio only (fish v2 + the light of the red plants)',
-    note: 'The clownfish of fish v2, in the tank: dark parts stay grey, white stripes keep the white shine, the ORANGE body gets the colours of the red plants (DECOR redColor / redTip, change them in "aquarium decor") with a soft glow, brighter letters in the light tip colour, and some letters flash now and then like the moss lights. Fish v2 is not changed. Click the water = food.',
+    name: 'fish v3 (clownfish, built from shapes)',
+    where: 'studio only (new clownfish, made like the decor)',
+    note: 'A NEW clownfish built from shapes like the plants / stones / wood (no video sheet): flat 3D body, tail fin, top + bottom fins, side fins, eye. Every letter has its own colour from a gradient (dark orange -> orange -> light orange by the light, white bands white -> blue-grey, thin dark edges), soft glow, a few letters flash. Swimming = the same as fish v2. The tail beats, side fins flap, letters move with the fish. Click the water = food.',
     settings: FISH3,
     knobs: [
-      n('orangeFrom', 'orange starts at brightness', 0, 0.8, 0.01, 'darker letters stay grey'),
-      n('tipFrom', 'light tip colour from brightness', 0, 1, 0.01),
-      n('orangeBright', 'orange brightness', 0, 1.5, 0.05),
-      n('glow', 'glow', 0, 3, 0.05, 'letter widths'),
-      n('twinkle', 'flashing letters', 0, 1, 0.05, 'part of the orange letters'),
+      color('orangeDark', 'orange in the shadow'),
+      color('orange', 'orange'),
+      color('orangeLight', 'orange in the light'),
+      color('white', 'white bands'),
+      color('whiteShade', 'white bands in the shadow'),
+      color('edge', 'dark edges'),
+      n('bright', 'brightness', 0.3, 2, 0.05),
+      n('rim', 'outline light', 0, 1, 0.05),
+      n('glow', 'glow', 0, 20, 0.5, 'px, 0 = off'),
+      n('twinkle', 'flashing letters', 0, 1, 0.01),
       n('twinkleSpeed', 'flash speed', 0.1, 4, 0.05),
       color('lightColor', 'flash colour'),
-      n('solid', 'solid body', 0, 1, 0.05, '0 = see-through (ghost), 1 = nothing shows through'),
-      color('bodyColor', 'body colour (behind the letters)'),
-      color('darkColor', 'dark letters colour'),
+      n('solid', 'solid body', 0, 1, 0.05, '0 = see-through'),
+      n('fontSize', 'letter size', 3, 10, 1),
+      { key: 'letters', label: 'body letters', kind: 'text', hint: 'dark -> bright' },
+      { key: 'rimLetters', label: 'outline letters', kind: 'text' },
+      { key: 'whiteLetters', label: 'white band letters', kind: 'text', hint: 'dark -> bright' },
+      { key: 'finLetters', label: 'fin letters', kind: 'text' },
+      n('thick', 'body thickness', 0.3, 2.5, 0.05),
+      n('tailBeat', 'tail swing', 0, 2, 0.05),
+      n('beatSpeed', 'tail beats per second', 0.2, 4, 0.05),
+      n('finFlap', 'fin flapping', 0, 2, 0.05),
     ],
-    mount: (canvas, stage) => mountTank(canvas, stage, true),
+    mount: mountTankV3,
   },
   {
     id: 'fish2',
