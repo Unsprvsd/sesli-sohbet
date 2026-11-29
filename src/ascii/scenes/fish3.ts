@@ -173,8 +173,6 @@ export class Fish3Layer {
   fish: Fish2[] = []
   marks: { x: number; y: number; ch: string }[] = []
   surfaceAt: ((z: number) => number) | null = null
-  /** brighter fish colours: 0 = as set, 1 = fully light (the aquarium uses a little) */
-  lift = 0
   W = 0
   H = 0
   cellW = 3
@@ -379,8 +377,7 @@ export class Fish3Layer {
         const rim = !inside(c.i - 1) || !inside(c.i + 1) || !inside(c.i - bw) || !inside(c.i + bw)
         // inside: letter by the picture brightness; outline: the shape-picked letter
         if (!rim && fill) c.ch = fill[Math.min(fill.length - 1, Math.floor(clamp01(c.g) * fill.length))]
-        const t0 = clamp01(((c.li - S.lightLo) / Math.max(0.01, S.lightHi - S.lightLo)) * S.bright + (rim ? S.rim : 0))
-        const t = t0 + (1 - t0) * this.lift
+        const t = clamp01(((c.li - S.lightLo) / Math.max(0.01, S.lightHi - S.lightLo)) * S.bright + (rim ? S.rim : 0))
         // eye: black pupil on a small light patch, light ring around it
         if (c.pup > 0.3) {
           eyeBack.push(c)
