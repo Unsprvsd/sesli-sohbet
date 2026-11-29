@@ -35,22 +35,38 @@ export const DECOR = {
   mossGlow: 9, // soft glow of the lights (px, like the leaves; 0 = off)
   mossTwinkle: 0.45, // part of the top moss spots that light up now and then
   twinkleSpeed: 0.8, // how fast they light up / go out
-  // ---- plants (green + red) ----
+  // ---- plants: each colour its own look ----
+  // green
   plantColor: '#5fb047',
   plantTip: '#b9f27a', // bright leaf edges + young leaves at the top
+  plantHeight: 1, // height of these plants (1 = as placed)
+  stems: 4, // stems per plant
+  leafSize: 0.11, // leaf length, part of the plant height
+  leafWidth: 0.32, // leaf width compared to its length
+  leafEvery: 3, // a leaf every N rows
+  leafUp: 0.45, // leaf angle up (0 = flat out, 1 = steep); more at the top
+  // red
   redColor: '#d0644f',
   redTip: '#ffa07e',
-  navyColor: '#24407f', // dark navy plants (back of the middle)
+  redHeight: 1,
+  redStems: 5,
+  redLeaf: 0.075,
+  redLeafWidth: 0.32,
+  redLeafEvery: 3,
+  redLeafUp: 0.45,
+  // dark navy (back of the middle)
+  navyColor: '#24407f',
   navyTip: '#5577c8',
+  navyHeight: 1,
+  navyStems: 4,
+  navyLeaf: 0.11,
+  navyLeafWidth: 0.32,
+  navyLeafEvery: 3,
+  navyLeafUp: 0.45,
+  // all plants
   plantBright: 1.1,
   plantGlow: 6, // soft glow around the plant letters (px, 0 = off)
-  stems: 4, // stems per plant
   plantSpread: 1, // how wide one plant is
-  leafEvery: 3, // a leaf every N rows
-  leafSize: 0.11, // leaf length, part of the plant height (green)
-  redLeaf: 0.075, // leaf length (red)
-  leafWidth: 0.32, // leaf width compared to its length
-  leafUp: 0.45, // leaf angle up (0 = flat out, 1 = steep); more at the top
   flutter: 0.6, // leaves move a little in the water
   leafLetters: '~=-:', // inside the leaf
   leafTips: 'oe', // leaf edge
@@ -281,24 +297,29 @@ function stone(g: DecorGrid, it: DecorItem, time: number) {
 
 // ---------------------------------------------------------------- plants
 function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
-  const red = kind === 'red'
   const S = DECOR
+  // this colour's own look
+  const P = kind === 'red'
+    ? { body: D_RED, tip: D_RED_TIP, height: S.redHeight, stems: S.redStems, leaf: S.redLeaf, width: S.redLeafWidth, every: S.redLeafEvery, up: S.redLeafUp }
+    : kind === 'navy'
+      ? { body: D_NAVY, tip: D_NAVY_TIP, height: S.navyHeight, stems: S.navyStems, leaf: S.navyLeaf, width: S.navyLeafWidth, every: S.navyLeafEvery, up: S.navyLeafUp }
+      : { body: D_PLANT, tip: D_TIP, height: S.plantHeight, stems: S.stems, leaf: S.leafSize, width: S.leafWidth, every: S.leafEvery, up: S.leafUp }
   const tw = g.R - g.L
   const X = g.L + it.u * tw
   const p = g.proj(X, g.FLOOR_Y, it.t)
   const topY = g.proj(X, g.TOP, it.t).y + g.lineH * 3 // stop under the water surface
-  const H0 = it.size * (g.FLOOR_Y - g.TOP) * p.s
+  const H0 = it.size * P.height * (g.FLOOR_Y - g.TOP) * p.s
   if (H0 < g.lineH * 2) return
   const spread = H0 * 0.22 * S.plantSpread
   const rnd = rng(it.seed * 104729 + 11)
-  const nStems = Math.max(1, Math.round(S.stems * (red ? 1.2 : 1) * (0.7 + rnd() * 0.6)))
+  const nStems = Math.max(1, Math.round(P.stems * (0.7 + rnd() * 0.6)))
   const df = 1 - S.backDim * it.t
-  const body = red ? D_RED : kind === 'navy' ? D_NAVY : D_PLANT
-  const tipL = red ? D_RED_TIP : kind === 'navy' ? D_NAVY_TIP : D_TIP
-  const leafLen = (red ? S.redLeaf : S.leafSize) * H0
+  const body = P.body
+  const tipL = P.tip
+  const leafLen = P.leaf * H0
   const leafSet = S.leafLetters || '-'
   const tipSet = S.leafTips || 'o'
-  const every = Math.max(1, Math.round(S.leafEvery))
+  const every = Math.max(1, Math.round(P.every))
   const T = time * S.swaySpeed
   // slow water current: pushes the whole plant one way, then the other, never quite repeating
   const current = 0.6 * Math.sin(T * 0.37 + it.u * 2.1) + 0.4 * Math.sin(T * 0.23 + it.seed)
@@ -316,7 +337,7 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
   const leaf = (x0: number, y0: number, side: number, ang: number, len: number, b0: number, top: boolean, sd: number) => {
     const dx = side * Math.cos(ang), dy = -Math.sin(ang) // along the leaf
     const px = -dy, py = dx // across the leaf
-    const wid = len * S.leafWidth * 0.5
+    const wid = len * P.width * 0.5
     const ex = dx * len, ey = dy * len
     const c0 = Math.floor((Math.min(0, ex) - wid) / g.cellW), c1 = Math.ceil((Math.max(0, ex) + wid) / g.cellW)
     const r0 = Math.floor((Math.min(0, ey) - wid) / g.lineH), r1 = Math.ceil((Math.max(0, ey) + wid) / g.lineH)
@@ -368,7 +389,7 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
       for (const sg of both ? [-1, 1] : [side]) {
         const len = leafLen * (0.7 + 0.45 * hash(k, sd, 4 + sg)) * (1 - 0.35 * s)
         // leaves on the side the water pushes to lie flatter; each one flutters a bit
-        const ang = 0.25 + S.leafUp * (0.6 + 0.9 * s) - sg * bend * 0.6
+        const ang = 0.25 + P.up * (0.6 + 0.9 * s) - sg * bend * 0.6
           + Math.sin(time * 1.3 + k * 0.9 + sd) * 0.1 * S.flutter
           + Math.sin(time * 2.9 + k * 2.3) * 0.04 * S.flutter
         leaf(x, y, sg, Math.max(0.05, Math.min(1.45, ang)), len, b, atTop, sd * 31 + k * 2 + (sg > 0 ? 1 : 0))
