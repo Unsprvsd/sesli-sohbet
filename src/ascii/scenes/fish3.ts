@@ -11,15 +11,19 @@
 // Settings: FISH3 below (final values: src/ascii/final.json, key "fish3").
 
 import { applyFinal } from '../tune'
-import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
+import { ShapeAscii } from '../shapeAscii'
 import { FISH2, Fish2 } from './fish2'
 
 export const FISH3 = {
-  fontSize: 4, // letter size (4 = as fine as fish v2)
+  fontSize: 5, // letter size (5 = the same as the decor / plants)
   lineHeight: 1.15,
-  letters: LETTER_SETS.mixed, // letters (picked by shape, like fish v2)
+  // letters (picked by shape): light letters like the plants (o e - ~ / \ |), no heavy # @ % $ &
+  letters: " .,:'-_~=+*oec/\\|()<>",
   edgeSharp: 1.8, // sharper letter edges (1 = off)
-  minInk: 0.05,
+  minInk: 0.1, // less ink than this = empty cell (small gaps, like the plants)
+  // inside the body: letters by the brightness of the video picture (like the leaf insides);
+  // the outline keeps the shape-picked letters
+  fillLetters: '.:-~=+*oe', // dark -> bright
   brightness: 1,
   contrast: 1.4, // picture contrast before the letters
   // ---- colours: letter by letter gradient ----
@@ -33,9 +37,9 @@ export const FISH3 = {
   darkAt: 0.55, // a letter is "dark" from this dark amount
   lightLo: 0.38, // light value that counts as full shadow
   lightHi: 0.66, // light value that counts as full light
-  bright: 1,
+  bright: 1.25,
   rim: 0.2, // extra light on the outline
-  glow: 6, // soft glow (px, 0 = off)
+  glow: 4, // soft glow (px, 0 = off)
   twinkle: 0.08, // part of the letters that flash now and then (like the moss lights)
   twinkleSpeed: 0.9,
   lightColor: '#fff2d8',
@@ -202,11 +206,11 @@ export class Fish3Layer {
       const cov = new Float32Array(bw * bh)
       type Out = { x: number; y: number; ch: string; col: string; a: number; glow: boolean }
       const outs: Out[] = []
-      const cells: { i: number; x: number; y: number; ch: string; wh: number; dk: number; li: number }[] = []
+      const cells: { i: number; x: number; y: number; ch: string; g: number; wh: number; dk: number; li: number }[] = []
       for (let y = 0; y < bh; y++) {
         const line = lines[y] ?? ''
         for (let x = 0; x < bw; x++) {
-          let as = 0, ws = 0, ds = 0, ls = 0
+          let as = 0, ws = 0, ds = 0, ls = 0, gs = 0
           for (let j = 0; j < sy; j++) {
             const o = ((y * sy + j) * rowW + x * sx) * 4
             for (let i = 0; i < sx; i++) {
@@ -216,17 +220,21 @@ export class Fish3Layer {
               ws += pd[q] * a
               ds += pd[q + 1] * a
               ls += pd[q + 2] * a
+              gs += data[q]
             }
           }
           cov[y * bw + x] = as / (sx * sy)
           const ch = line[x] ?? ' '
           if (ch === ' ' || as < 0.05) continue
-          cells.push({ i: y * bw + x, x: ox + (c0 + x) * cellW, y: oy + (r0 + y) * lineH, ch, wh: ws / as / 255, dk: ds / as / 255, li: ls / as / 255 })
+          cells.push({ i: y * bw + x, x: ox + (c0 + x) * cellW, y: oy + (r0 + y) * lineH, ch, g: gs / (sx * sy) / 255, wh: ws / as / 255, dk: ds / as / 255, li: ls / as / 255 })
         }
       }
       const inside = (i: number) => i >= 0 && i < cov.length && cov[i] > 0.3
+      const fill = S.fillLetters
       for (const c of cells) {
         const rim = !inside(c.i - 1) || !inside(c.i + 1) || !inside(c.i - bw) || !inside(c.i + bw)
+        // inside: letter by the picture brightness; outline: the shape-picked letter
+        if (!rim && fill) c.ch = fill[Math.min(fill.length - 1, Math.floor(clamp01(c.g) * fill.length))]
         const t = clamp01(((c.li - S.lightLo) / Math.max(0.01, S.lightHi - S.lightLo)) * S.bright + (rim ? S.rim : 0))
         // a few letters flash now and then (fixed on the body)
         if (S.twinkle > 0) {
