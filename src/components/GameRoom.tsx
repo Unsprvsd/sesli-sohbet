@@ -95,7 +95,9 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
   }
 
   const players = opponents.length + 1
-  const pot = stake * (opponents.filter((o) => o.inn).length + (imIn ? 1 : 0))
+  // the game only starts when EVERYONE at the table is in, so the prize = stake x all players
+  const pot = stake * players
+  const inCount = opponents.filter((o) => o.inn).length + (imIn ? 1 : 0)
 
   return (
     <div className="env-view game-view">
@@ -177,16 +179,19 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
           <div className="bet-box">
             <div className="bet-title">stake per player</div>
             <div className="bet-row">
-              <button className="btn ghost" onClick={() => setStake((s) => Math.max(1, s - 5))} disabled={imIn}>
+              <button className="btn ghost" onClick={() => setStake((s) => Math.max(1, s - (s > 10 ? 5 : 1)))} disabled={imIn}>
                 -
               </button>
               <span className="bet-amount">{stake} ~v~</span>
-              <button className="btn ghost" onClick={() => setStake((s) => Math.min(myPoints || 999, s + 5))} disabled={imIn}>
+              <button className="btn ghost" onClick={() => setStake((s) => Math.min(Math.max(1, myPoints), s + (s >= 10 ? 5 : 1)))} disabled={imIn}>
                 +
               </button>
             </div>
             <small className="muted">
-              you have {myPoints} ~v~ · winner takes the pot ({pot} ~v~)
+              you have {myPoints} ~v~ · winner takes {pot} ~v~
+            </small>
+            <small className="muted">
+              {inCount} of {players} in
             </small>
             <button
               className={`btn ${imIn ? 'ghost' : ''}`}
