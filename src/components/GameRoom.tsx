@@ -72,6 +72,9 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
   const [dir, setDir] = useState<1 | -1>(1) // 1 = left to right over the players, -1 = back
   const [stake, setStake] = useState(10)
   const [imIn, setImIn] = useState(false)
+  /** 'for fun': no stake, no pot, no points needed */
+  const [noPot, setNoPot] = useState(false)
+  const short = !noPot && myPoints < stake
 
   const play = (i: number) => {
     const c = hand[i]
@@ -106,7 +109,7 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
           ~ {table.name}
           <small className="muted">
             {' '}
-            · {players}/{MAX_SEATS} players · pot {pot} ~v~
+            · {players}/{MAX_SEATS} players · {noPot ? 'for fun' : `pot ${pot} ~v~`}
           </small>
         </span>
         <span className="game-bar-right">
@@ -148,11 +151,11 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
                     ))}
                   </div>
                   <small className="muted">
-                    {o.cards} cards · bet {o.bet}
+                    {o.cards} cards{noPot ? '' : ` · bet ${o.bet}`}
                   </small>
                 </>
               ) : (
-                <small className={o.inn ? '' : 'muted'}>{o.inn ? `in · ${stake} ~v~` : 'deciding…'}</small>
+                <small className={o.inn ? '' : 'muted'}>{o.inn ? (noPot ? 'in' : `in · ${stake} ~v~`) : 'deciding…'}</small>
               )}
             </div>
           ))}
@@ -177,31 +180,45 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
           </div>
         ) : (
           <div className="bet-box">
-            <div className="bet-title">stake per player</div>
-            <div className="bet-row">
-              <button className="btn ghost" onClick={() => setStake((s) => Math.max(1, s - (s > 10 ? 5 : 1)))} disabled={imIn}>
-                -
-              </button>
-              <span className="bet-amount">{stake} ~v~</span>
-              <button className="btn ghost" onClick={() => setStake((s) => Math.min(Math.max(1, myPoints), s + (s >= 10 ? 5 : 1)))} disabled={imIn}>
-                +
-              </button>
-            </div>
-            <small className="muted">
-              you have {myPoints} ~v~ · winner takes {pot} ~v~
-            </small>
+            <button
+              className={`fun-toggle ${noPot ? 'on' : ''}`}
+              onClick={() => setNoPot((v) => !v)}
+              disabled={imIn}
+              title={noPot ? 'Play with a pot again' : 'Play just for fun: no stake, no pot'}
+            >
+              for fun
+            </button>
+            {noPot ? (
+              <div className="bet-title">no stake · just for fun</div>
+            ) : (
+              <>
+                <div className="bet-title">stake per player</div>
+                <div className="bet-row">
+                  <button className="btn ghost" onClick={() => setStake((s) => Math.max(1, s - (s > 10 ? 5 : 1)))} disabled={imIn}>
+                    -
+                  </button>
+                  <span className="bet-amount">{stake} ~v~</span>
+                  <button className="btn ghost" onClick={() => setStake((s) => Math.min(Math.max(1, myPoints), s + (s >= 10 ? 5 : 1)))} disabled={imIn}>
+                    +
+                  </button>
+                </div>
+                <small className="muted">
+                  you have {myPoints} ~v~ · winner takes {pot} ~v~
+                </small>
+              </>
+            )}
             <small className="muted">
               {inCount} of {players} in
             </small>
             <button
               className={`btn ${imIn ? 'ghost' : ''}`}
               onClick={() => setImIn((v) => !v)}
-              disabled={!imIn && myPoints < stake}
-              title={!imIn && myPoints < stake ? 'Not enough points: catch some gulls first' : undefined}
+              disabled={!imIn && short}
+              title={!imIn && short ? 'Not enough points: catch some gulls first' : undefined}
             >
               {imIn ? 'out' : "I'm in"}
             </button>
-            {!imIn && myPoints < stake && <small className="warn-text">not enough points for this stake</small>}
+            {!imIn && short && <small className="warn-text">not enough points for this stake</small>}
             <small className="muted">the game starts when everyone at the table is in</small>
           </div>
         )}

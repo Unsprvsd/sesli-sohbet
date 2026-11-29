@@ -1877,6 +1877,29 @@ button.shop-item:disabled {
   gap: 10px;
   font-size: 13px;
 }
+/* corner switch: play without a pot */
+.bet-box {
+  position: relative;
+}
+.fun-toggle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: none;
+  border: 1px solid var(--line-2);
+  color: var(--muted);
+  font-size: 11px;
+  padding: 1px 6px;
+}
+.fun-toggle.on {
+  color: #000;
+  background: var(--strong);
+  border-color: var(--strong);
+}
+.fun-toggle:hover:not(:disabled):not(.on) {
+  border-color: var(--strong);
+  color: var(--text);
+}
 .bet-title {
   color: var(--muted);
 }
