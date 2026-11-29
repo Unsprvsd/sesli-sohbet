@@ -9,7 +9,8 @@
 import FINAL from './final.json'
 
 /** One control in the studio. `key` = path in the settings object, e.g. "render.size". */
-export type Knob = { key: string; label: string; hint?: string } & (
+/** group = the studio shows the knob inside a folder with this name (same names together) */
+export type Knob = { key: string; label: string; hint?: string; group?: string } & (
   | { kind: 'number'; min: number; max: number; step: number }
   | { kind: 'pair'; min: number; max: number; step: number } // [from, to] range
   | { kind: 'color' }

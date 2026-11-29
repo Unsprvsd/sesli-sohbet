@@ -49,6 +49,15 @@
   .knob .val { color: var(--text); }
   .knob .val.changed::after { content: ' •'; color: #e6e6e6; }
   .knob .hint { color: var(--muted); font-size: 10px; }
+  /* knob groups: folders that open / close */
+  .knob-group { border-bottom: 1px solid #1c1c1c; }
+  .knob-group > summary { cursor: pointer; padding: 6px 0; color: var(--text); list-style: none; user-select: none; }
+  .knob-group > summary::-webkit-details-marker { display: none; }
+  .knob-group > summary::before { content: '+ '; color: var(--muted); }
+  .knob-group[open] > summary::before { content: '- '; }
+  .knob-group > summary .count { color: var(--muted); }
+  .knob-group > summary .changed::after { content: ' •'; color: #e6e6e6; }
+  .knob-group > .knob { padding-left: 10px; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .row { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
   #status { color: var(--muted); min-height: 1.4em; }

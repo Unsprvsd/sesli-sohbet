@@ -96,10 +96,56 @@ function range(min: number, max: number, step: number, value: number, onInput: (
   return r
 }
 
+// which knob folders are open (per scene; only this browser remembers it)
+const openKey = (g: string) => `studio:open:${scene.id}:${g}`
+const isOpen = (g: string) => {
+  try {
+    return localStorage.getItem(openKey(g)) === '1'
+  } catch {
+    return false
+  }
+}
+const setOpen = (g: string, on: boolean) => {
+  try {
+    localStorage.setItem(openKey(g), on ? '1' : '0')
+  } catch {
+    /* no storage: the folder just closes again next time */
+  }
+}
+
 function buildKnobs() {
-  const box = $('knobs')
-  box.innerHTML = ''
+  const root = $('knobs')
+  root.innerHTML = ''
+  // knobs with a group go into a folder (<details>) with that name
+  const folders = new Map<string, { box: HTMLElement; count: HTMLElement; n: number; changed: number }>()
+  const boxFor = (k: Knob): HTMLElement => {
+    if (!k.group) return root
+    let f = folders.get(k.group)
+    if (!f) {
+      const d = document.createElement('details')
+      d.className = 'knob-group'
+      d.open = isOpen(k.group)
+      const g = k.group
+      d.ontoggle = () => setOpen(g, d.open)
+      const sum = document.createElement('summary')
+      const title = document.createElement('span')
+      title.textContent = k.group
+      const count = document.createElement('span')
+      count.className = 'count'
+      sum.append(title, count)
+      d.appendChild(sum)
+      root.appendChild(d)
+      f = { box: d, count, n: 0, changed: 0 }
+      folders.set(k.group, f)
+    }
+    f.n++
+    if (!same(getPath(scene.settings as Values, k.key), saved[scene.id][k.key])) f.changed++
+    f.count.textContent = ` (${f.n})`
+    f.count.classList.toggle('changed', f.changed > 0)
+    return f.box
+  }
   for (const k of scene.knobs) {
+    const box = boxFor(k)
     const cur = getPath(scene.settings as Values, k.key)
     const el = document.createElement('div')
     el.className = 'knob'
