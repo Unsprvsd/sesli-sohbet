@@ -75,7 +75,9 @@ export const CARDS = {
     thin: true, // thin (normal weight) letters instead of bold
     border: 1.6, // letter border thickness (letter heights), when lines is off
     borderLetters: '#@',
-    ring: 0.35, // round porthole in the middle: radius, part of the card width (0 = off)
+    ring: 0.35, // porthole in the middle: half width, part of the card width (0 = off)
+    ringTall: 1.35, // porthole height / width (1 = circle, more = upright ellipse)
+    glyph: true, // big symbol = one clean thin glyph (false = made of letters)
     ringWidth: 1.7, // porthole line thickness (letter heights)
     symbolSize: 0.3, // big symbol, part of the card height
     heavy: '@#', // solid inside of the symbol
@@ -154,29 +156,36 @@ type Draw = (g: CanvasRenderingContext2D, cx: number, cy: number, s: number, fon
 /** one part of a card: its drawing and its colour */
 type Part = { draw: Draw; hex: string; bright?: number }
 
+/** true while a symbol is drawn straight on the card as a clean thin glyph (not made of letters) */
+let THIN = false
+/** fill a shape, or only its outline in THIN mode */
+const paint = (g: CanvasRenderingContext2D) => (THIN ? g.stroke() : g.fill())
+
 const text = (t: string, widen = 1): Draw => (g, cx, cy, s, font) => {
-  g.font = `800 ${s}px ${font}`
+  g.font = `${THIN ? 400 : 800} ${s}px ${font}`
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   g.save()
   g.translate(cx, cy)
   g.scale(widen, 1)
   g.fillText(t, 0, s * 0.04)
-  g.lineWidth = s * CARDS.weight
-  g.lineJoin = 'round'
-  g.strokeText(t, 0, s * 0.04)
+  if (!THIN) {
+    g.lineWidth = s * CARDS.weight
+    g.lineJoin = 'round'
+    g.strokeText(t, 0, s * 0.04)
+  }
   g.restore()
 }
 
 /** 6 and 9 get a short bar under them so they can't be mixed up */
 const digit = (d: string): Draw => (g, cx, cy, s, font) => {
   text(d)(g, cx, cy, s, font)
-  if (d === '6' || d === '9') g.fillRect(cx - s * 0.22, cy + s * 0.47, s * 0.44, s * 0.1)
+  if (d === '6' || d === '9') g.fillRect(cx - s * 0.22, cy + s * 0.47, s * 0.44, s * (THIN ? 0.05 : 0.1))
 }
 
 const skip: Draw = (g, cx, cy, s) => {
   const r = s * 0.4
-  g.lineWidth = s * (0.12 + CARDS.weight)
+  g.lineWidth = THIN ? s * 0.07 : s * (0.12 + CARDS.weight)
   g.beginPath()
   g.arc(cx, cy, r, 0, Math.PI * 2)
   g.stroke()
@@ -188,7 +197,7 @@ const skip: Draw = (g, cx, cy, s) => {
 
 /** two arrows: the top one points right, the bottom one left */
 const reverse: Draw = (g, cx, cy, s) => {
-  const len = s * 0.78, th = s * (0.1 + CARDS.weight), head = s * 0.2
+  const len = s * 0.78, th = THIN ? s * 0.07 : s * (0.1 + CARDS.weight), head = THIN ? s * 0.15 : s * 0.2
   for (const dir of [1, -1]) {
     const y = cy - dir * s * 0.2
     const tip = cx + (dir * len) / 2, tail = cx - (dir * len) / 2
@@ -206,10 +215,10 @@ const reverse: Draw = (g, cx, cy, s) => {
 const saucerBody: Draw = (g, cx, cy, s) => {
   g.beginPath()
   g.ellipse(cx, cy - s * 0.1, s * 0.2, s * 0.2, 0, Math.PI, 0) // dome
-  g.fill()
+  paint(g)
   g.beginPath()
   g.ellipse(cx, cy + s * 0.04, s * 0.48, s * 0.14, 0, 0, Math.PI * 2) // disc
-  g.fill()
+  paint(g)
 }
 /** one of the four lights on the disc (i = 0..3) */
 const saucerLight = (i: number): Draw => (g, cx, cy, s) => {
@@ -545,7 +554,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
     return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rad
   }
   const bT = N.lines ? N.lineWidth : N.border * ch
-  const ringR = back ? 0 : N.ring * w, ringT = N.lines ? N.lineWidth / 2 : (N.ringWidth * ch) / 2
+  const ringR = back ? 0 : N.ring * w, ringY = ringR * Math.max(0.3, N.ringTall), ringT = N.lines ? N.lineWidth / 2 : (N.ringWidth * ch) / 2
   // corner boxes (top-left + bottom-right, both upright)
   const bh = N.box * h, bw = bh * 0.8
   const m0 = bT + ch * 1.3
@@ -556,6 +565,8 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
   // --- parts on the mask: the big symbol (+ wild lights), then the corner labels
   type NPart = { draw: Draw; hex: string; rainbow?: boolean }
   const big = MH * N.symbolSize
+  /** css px -> drawing units (mask while measuring, 1 when drawn straight on the card) */
+  let ux = kx, uy = ky
   const parts: NPart[] = []
   const k = face.kind
   /** coloured lights in a circle (radius r in css px) around the middle */
@@ -565,7 +576,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
       const a = -Math.PI / 2 + (i * Math.PI * 2) / n
       const dot: Draw = (g, cx, cy, s) => {
         g.beginPath()
-        g.arc(cx + Math.cos(a) * r * kx, cy + Math.sin(a) * r * ky, s * 0.065, 0, Math.PI * 2)
+        g.arc(cx + Math.cos(a) * r * ux, cy + Math.sin(a) * r * (ringY / Math.max(1e-6, ringR)) * uy, s * 0.065, 0, Math.PI * 2)
         g.fill()
       }
       parts.push({ draw: dot, hex: N[SUITS[i % 4]] })
@@ -665,6 +676,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
         const c = covers[i][y * C + x]
         if (c > bc) (bc = c), (best = i)
       }
+      if (N.glyph && bc >= ink) continue // drawn as a clean glyph later
       if (best >= 0 && bc >= Math.max(ink, N.solidFrom)) {
         const t = 0.62 + 0.16 * r
         const col = neonGrad(F(parts[best].hex))(t)
@@ -677,7 +689,8 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
       for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) if (symbolAt(x + dx, y + dy) >= ink) near = true
       if (near) continue // dark gap around the symbol
       // 4. the porthole ring
-      const dist = Math.hypot(px - w / 2, py - h / 2)
+      // distance in 'ring units': the ellipse is a circle of radius ringR after squashing y
+      const dist = Math.hypot(px - w / 2, (py - h / 2) * (ringR / Math.max(1e-6, ringY)))
       if (ringR > 0) {
         const dr = Math.abs(dist - ringR)
         if (dr < ringT) {
@@ -745,6 +758,21 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
     }
   }
   drawLabels(lc, 0, 0)
+  // the big symbol as one clean thin glyph (same thin font as the corner signs)
+  if (N.glyph) {
+    THIN = true
+    ux = uy = 1
+    lc.save()
+    lc.lineCap = 'round'
+    lc.lineJoin = 'round'
+    for (const p of parts) {
+      lc.fillStyle = lc.strokeStyle = neonGrad(F(p.hex))(0.7) // same brightness as the corner signs
+      lc.lineWidth = Math.max(1, N.lineWidth)
+      p.draw(lc, w / 2, h / 2, h * N.symbolSize, font)
+    }
+    lc.restore()
+    THIN = false
+  }
   // clean thin lines: the card border + the porthole (four colours on wild cards)
   if (N.lines) {
     lc.lineWidth = N.lineWidth
@@ -758,12 +786,12 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
         SUITS.forEach((c, i) => {
           lc.strokeStyle = F(N[c])
           lc.beginPath()
-          lc.arc(w / 2, h / 2, ringR, -Math.PI * 0.75 + (i * Math.PI) / 2, -Math.PI * 0.25 + (i * Math.PI) / 2)
+          lc.ellipse(w / 2, h / 2, ringR, ringY, 0, -Math.PI * 0.75 + (i * Math.PI) / 2, -Math.PI * 0.25 + (i * Math.PI) / 2)
           lc.stroke()
         })
       } else {
         lc.beginPath()
-        lc.arc(w / 2, h / 2, ringR, 0, Math.PI * 2)
+        lc.ellipse(w / 2, h / 2, ringR, ringY, 0, 0, Math.PI * 2)
         lc.stroke()
       }
     }
