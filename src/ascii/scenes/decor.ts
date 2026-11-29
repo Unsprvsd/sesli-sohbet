@@ -31,7 +31,9 @@ export const DECOR = {
   stoneMossDark: 0.6, // moss on stones / wood: brightness compared to the floor moss
   mossLit: '#d2ff88', // the lit top line of the moss on stones / wood
   mossLitBright: 1.1,
-  mossGlow: 5, // soft glow of that line (px, like the leaves; 0 = off)
+  mossGlow: 5, // soft glow of the lights (px, like the leaves; 0 = off)
+  mossTwinkle: 0.45, // part of the top moss spots that light up now and then
+  twinkleSpeed: 0.8, // how fast they light up / go out
   // ---- plants (green + red) ----
   plantColor: '#5fb047',
   plantTip: '#b9f27a', // bright leaf edges + young leaves at the top
@@ -162,6 +164,17 @@ const noise2 = (x: number, y: number, k: number) => {
   const a = hash(xi, yi, k), b = hash(xi + 1, yi, k), c = hash(xi, yi + 1, k), d = hash(xi + 1, yi + 1, k)
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
 }
+/** a top moss spot: dark moss most of the time, now and then it lights up and glows.
+ *  Returns [layer, brightness]. h1, h2 = this spot's own random numbers (0..1). */
+const mossSpot = (h1: number, h2: number, time: number, base: number): [number, number] => {
+  const S = DECOR
+  if (h2 < S.mossTwinkle) {
+    const w = Math.max(0, Math.sin(time * S.twinkleSpeed * (0.6 + 0.8 * h1) + h1 * 40 + h2 * 17))
+    const tw = w * w * w * w // short flashes, long dark time
+    if (tw > 0.12) return [D_MOSS_LIT, Math.min(1, S.mossLitBright * tw)]
+  }
+  return [D_MOSS_TIP, base]
+}
 const letterAt = (set: string, b: number) => set.charCodeAt(Math.min(set.length - 1, Math.floor(clamp01(b) * set.length)))
 
 const shown = (it: DecorItem) => {
@@ -182,7 +195,7 @@ export function paintDecor(g: DecorGrid, items: DecorItem[], time: number, which
     g.depth = it.t
     if (it.kind === 'stone') stone(g, it, time)
     else if (it.kind === 'moss') moss(g, it, time)
-    else if (it.kind === 'wood') wood(g, it)
+    else if (it.kind === 'wood') wood(g, it, time)
     else plant(g, it, time, it.kind === 'red')
   }
 }
@@ -232,11 +245,13 @@ function stone(g: DecorGrid, it: DecorItem, time: number) {
         const need = 1 - S.stoneMoss * clamp01((facesUp - 0.35) * 2.2)
         if (patch > need) {
           const set = S.mossLetters || 'o'
-          const top = shape(c, r - 1) > 1 // the lit top line: bright + glows
-          const mb = top
-            ? S.mossLitBright * df * (0.6 + 0.4 * clamp01(lam))
-            : S.mossBright * S.stoneMossDark * df * (0.55 + 0.45 * clamp01(lam)) * 0.85
-          g.put(i, top ? D_MOSS_LIT : D_MOSS, mb, set.charCodeAt(Math.floor(hash(c, r, sd + 4) * set.length)), true)
+          const top = shape(c, r - 1) > 1 // top spots: some of them light up now and then
+          const mb = S.mossBright * S.stoneMossDark * df * (0.55 + 0.45 * clamp01(lam))
+          const code = set.charCodeAt(Math.floor(hash(c, r, sd + 4) * set.length))
+          if (top) {
+            const [layer, b] = mossSpot(hash(c, r, sd + 6), hash(c, r, sd + 7), time, mb)
+            g.put(i, layer, layer === D_MOSS_LIT ? b * df : b, code, true)
+          } else g.put(i, D_MOSS, mb * 0.85, code, true)
           continue
         }
       }
@@ -381,19 +396,25 @@ function plant(g: DecorGrid, it: DecorItem, time: number, red: boolean) {
 // ---------------------------------------------------------------- driftwood
 // The wood does not move, so its letters are worked out once and kept (until the size or
 // a wood setting changes).
-type Cell = { i: number; layer: number; b: number; code: number }
+/** spot = a top moss spot that can light up: [h1, h2, depth dim] */
+type Cell = { i: number; layer: number; b: number; code: number; spot?: [number, number, number] }
 const woodCache = new WeakMap<DecorItem, { key: string; cells: Cell[] }>()
 
-function wood(g: DecorGrid, it: DecorItem) {
+function wood(g: DecorGrid, it: DecorItem, time: number) {
   const S = DECOR
   const key = [g.cols, g.rows, g.cellW, g.lineH, g.L, g.R, g.FLOOR_Y, g.TOP, it.u, it.t, it.size, it.seed, it.flip,
-    S.woodBright, S.woodLetters, S.woodThick, S.woodMoss, S.mossLetters, S.mossBright, S.stoneMossDark, S.mossLitBright, S.backDim].join('|')
+    S.woodBright, S.woodLetters, S.woodThick, S.woodMoss, S.mossLetters, S.mossBright, S.stoneMossDark, S.backDim].join('|')
   let c = woodCache.get(it)
   if (!c || c.key !== key) {
     c = { key, cells: woodCells(g, it) }
     woodCache.set(it, c)
   }
-  for (const q of c.cells) g.put(q.i, q.layer, q.b, q.code, true)
+  for (const q of c.cells) {
+    if (q.spot) {
+      const [layer, b] = mossSpot(q.spot[0], q.spot[1], time, q.b)
+      g.put(q.i, layer, layer === D_MOSS_LIT ? b * q.spot[2] : b, q.code, true)
+    } else g.put(q.i, q.layer, q.b, q.code, true)
+  }
 }
 
 function woodCells(g: DecorGrid, it: DecorItem): Cell[] {
@@ -486,10 +507,8 @@ function woodCells(g: DecorGrid, it: DecorItem): Cell[] {
       if (S.woodMoss > 0 && up > 0.25) {
         const patch = noise2(x / (g.cellW * 16), y / (g.lineH * 6), it.seed)
         if (patch > 1 - S.woodMoss * clamp01((up - 0.25) * 2)) {
-          const mb = outline
-            ? S.mossLitBright * df * (0.6 + 0.4 * lam) // the lit top line: bright + glows
-            : S.mossBright * S.stoneMossDark * df * (0.55 + 0.45 * lam) * 0.85
-          cells.push({ i, layer: outline ? D_MOSS_LIT : D_MOSS, b: mb, code: mossSet.charCodeAt(Math.floor(hash(c, r, it.seed + 5) * mossSet.length)) })
+          const mb = S.mossBright * S.stoneMossDark * df * (0.55 + 0.45 * lam) * (outline ? 1 : 0.85)
+          cells.push({ i, layer: D_MOSS, b: mb, spot: outline ? [hash(c, r, it.seed + 6), hash(c, r, it.seed + 7), df] : undefined, code: mossSet.charCodeAt(Math.floor(hash(c, r, it.seed + 5) * mossSet.length)) })
           continue
         }
       }
