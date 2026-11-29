@@ -1873,12 +1873,18 @@ button.shop-item:disabled {
 .color-pick {
   position: absolute;
   left: calc(100% + 12px);
-  bottom: 0;
+  top: 0;
+  bottom: 0; /* same height as the card: first box at its top edge, last at its bottom edge */
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
+  justify-content: space-between;
   white-space: nowrap;
+}
+.color-pick small {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
 }
 .color-btn {
   padding: 0;

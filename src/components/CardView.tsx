@@ -48,6 +48,12 @@ export default function CardView({ face, scale = 1, className = '', title, onCli
   )
 }
 
+/** size of a card on the screen at this scale (css px) */
+export function cardSize(scale = 1) {
+  const p = getPainter().picture({ color: 'wild', kind: 'back' })
+  return { w: Math.round(p.w * scale), h: Math.round(p.h * scale) }
+}
+
 /** A small box full of noisy letters in one card colour (the colour pick squares). */
 export function LetterSwatch({ suit, w = 40, h = 28, title, onClick }: { suit: 'red' | 'blue' | 'yellow' | 'green'; w?: number; h?: number; title?: string; onClick?: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null)

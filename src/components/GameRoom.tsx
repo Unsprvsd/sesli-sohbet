@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import CardView, { LetterSwatch } from './CardView'
+import CardView, { LetterSwatch, cardSize } from './CardView'
 import { SUITS, type CardFace, type CardKind } from '../ascii/scenes/cards'
 import { viewFrom, type Seat } from '../games/seats'
 import { flyCard } from '../games/fly'
@@ -237,7 +237,8 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
                   <div className="color-pick" aria-label="Pick a colour">
                     <small className="muted">pick one</small>
                     {SUITS.map((c) => (
-                      <LetterSwatch key={c} suit={c} onClick={() => playCard(picking, c)} title={c} />
+                      // 4 boxes from the top edge of the card to its bottom edge (gap 5 px)
+                      <LetterSwatch key={c} suit={c} w={40} h={Math.floor((cardSize(0.62).h - 15) / 4)} onClick={() => playCard(picking, c)} title={c} />
                     ))}
                   </div>
                 )}

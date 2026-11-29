@@ -540,7 +540,7 @@ function noiseLetter(hex: string, x: number, y: number, seed: number) {
 
 /** A box full of small noisy letters in one colour, with a thin sharp frame
  *  (the colour pick squares). Same letters, colours and line as the cards. */
-export function paintLetterBox(canvas: HTMLCanvasElement, hex: string, w: number, h: number, font: string, seed = 1) {
+export function paintLetterBox(canvas: HTMLCanvasElement, hex: string, w: number, h: number, font: string, seed = 1, size = 3) {
   const N = CARDS.neon
   const dpr = window.devicePixelRatio || 1
   canvas.width = Math.round(w * dpr)
@@ -549,19 +549,26 @@ export function paintLetterBox(canvas: HTMLCanvasElement, hex: string, w: number
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
   g.fillStyle = N.body
   g.fillRect(0, 0, w, h)
-  const { cw, ch } = cardCell(font)
-  g.font = `${N.thin ? '' : 'bold '}${CARDS.fontSize}px ${font}`
+  // small letters (size px) filling the whole inside evenly up to the frame (cut at the edge, no empty strip)
+  g.font = `${N.thin ? '' : 'bold '}${size}px ${font}`
+  const cw = g.measureText('M').width || size * 0.6
+  const ch = size
   g.textAlign = 'center'
   g.textBaseline = 'middle'
-  // letters inside, with one letter of dark gap to the frame
-  const pad = Math.max(N.lineWidth + 1, 2)
-  for (let y = 0; pad + (y + 1) * ch <= h - pad; y++)
-    for (let x = 0; pad + (x + 1) * cw <= w - pad; x++) {
+  const pad = N.lineWidth + 0.5
+  g.save()
+  g.beginPath()
+  g.rect(pad, pad, w - pad * 2, h - pad * 2)
+  g.clip()
+  const cols = Math.ceil((w - pad * 2) / cw), rows = Math.ceil((h - pad * 2) / ch)
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < cols; x++) {
       const l = noiseLetter(hex, x, y, seed)
       g.globalAlpha = l.a
       g.fillStyle = l.col
       g.fillText(l.ch, pad + (x + 0.5) * cw, pad + (y + 0.5) * ch)
     }
+  g.restore()
   g.globalAlpha = 1
   g.lineWidth = N.lineWidth
   g.strokeStyle = neonGrad(fadeHex(hex))(0.66)
