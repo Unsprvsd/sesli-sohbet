@@ -1890,6 +1890,56 @@ button.shop-item:disabled {
   border-color: var(--strong);
 }
 
+/* "final card" call: a tilted stamp (on a player's box, or over my hand) */
+.opp,
+.my-area {
+  position: relative;
+}
+.stamp {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(-14deg);
+  /* red stamp */
+  border: 1px solid var(--danger);
+  outline: 1px solid var(--danger);
+  outline-offset: 2px;
+  background: var(--bg);
+  color: var(--danger);
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: stamp-in 0.28s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+/* over my hand: a bit bigger, above the cards */
+.stamp.mine {
+  top: 62%;
+  font-size: 16px;
+  padding: 5px 16px;
+}
+@keyframes stamp-in {
+  from {
+    transform: translate(-50%, -50%) rotate(-14deg) scale(1.8);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(-14deg) scale(1);
+    opacity: 1;
+  }
+}
+.my-buttons {
+  display: flex;
+  gap: 8px;
+}
+.final-btn {
+  padding: 3px 12px;
+}
+
 /* before start: the bet box */
 .bet-box {
   align-self: center;

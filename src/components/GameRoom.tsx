@@ -60,7 +60,10 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
   const opponents = useMemo(() => {
     const names = viewFrom(seats, selfId).slice(0, MAX_SEATS - 1).map((s) => s.name)
     for (const d of DEMO_NAMES) if (names.length < 3) names.push(d)
-    return names.map((name, i) => ({ name, cards: 3 + ((i * 5 + 4) % 6), bet: 10, inn: i !== 1 }))
+    return names.map((name, i) => {
+      const last = i === names.length - 1
+      return { name, cards: last ? 1 : 3 + ((i * 5 + 4) % 6), bet: 10, inn: i !== 1, final: last }
+    })
   }, [seats, selfId])
 
   // --- demo game state (only in this browser)
@@ -74,6 +77,11 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
   const [imIn, setImIn] = useState(false)
   /** 'for fun': no stake, no pot, no points needed */
   const [noPot, setNoPot] = useState(false)
+  /** I called "final card" (only possible with 1 card in my hand) */
+  const [finalCalled, setFinalCalled] = useState(false)
+  useEffect(() => {
+    if (hand.length !== 1) setFinalCalled(false) // more cards again (drew one) = the call is gone
+  }, [hand.length])
   const short = !noPot && myPoints < stake
 
   /** a wild / +4 card waiting for its colour (index in my hand), null = none */
@@ -160,6 +168,7 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
           <div className="opponents">
           {opponents.map((o, i) => (
             <div key={o.name + i} className={`opp ${phase === 'play' && turn === i ? 'turn' : ''}`}>
+              {phase === 'play' && o.final && <div className="stamp">final card</div>}
               <div className="opp-name">
                 {phase === 'play' && turn === i && <span className="turn-mark">&gt; </span>}
                 {o.name}
@@ -172,7 +181,7 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
                     ))}
                   </div>
                   <small className="muted">
-                    {o.cards} cards{noPot ? '' : ` · bet ${o.bet}`}
+                    {o.cards} {o.cards === 1 ? 'card' : 'cards'}{noPot ? '' : ` · bet ${o.bet}`}
                   </small>
                 </>
               ) : (
@@ -256,22 +265,30 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
         )}
 
         {/* my hand, at the bottom */}
-        <div className={`my-area ${phase === 'play' && turn === -1 ? 'turn' : ''}`}>
+        <div className={`my-area ${phase === 'play' && turn === -1 ? 'turn' : ''}`} data-hand={hand.length}>
           <div className="my-line">
             <span>
               {phase === 'play' && turn === -1 && <span className="turn-mark">&gt; </span>}
               <b>{myName}</b>
               <small className="muted">
                 {' '}
-                {phase === 'play' ? ` · ${hand.length} cards${turn === -1 ? ' · your turn' : ''}` : imIn ? ' · in' : ''}
+                {phase === 'play' ? ` · ${hand.length} ${hand.length === 1 ? 'card' : 'cards'}${turn === -1 ? ' · your turn' : ''}` : imIn ? ' · in' : ''}
               </small>
             </span>
             {phase === 'play' && (
-              <button className="btn ghost" onClick={draw} disabled={turn !== -1}>
-                draw
-              </button>
+              <span className="my-buttons">
+                {hand.length === 1 && !finalCalled && (
+                  <button className="btn final-btn" onClick={() => setFinalCalled(true)} title="Call it before the others catch you!">
+                    final card!
+                  </button>
+                )}
+                <button className="btn ghost" onClick={draw} disabled={turn !== -1}>
+                  draw
+                </button>
+              </span>
             )}
           </div>
+          {phase === 'play' && finalCalled && <div className="stamp mine">final card</div>}
           {phase === 'bet' && <div className="hand-empty muted">your cards are dealt when the game starts</div>}
           <div className="hand">
             {phase === 'play' && hand.map((c, i) => {
