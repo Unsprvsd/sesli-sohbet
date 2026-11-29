@@ -206,7 +206,9 @@ Discord/
   Stems spread evenly around the plant's centre (random places had pushed plants to the right).
   Stones bigger + solid inside, with darker, clumped moss patches on top (`stoneMoss`,
   `stoneMossDark`). Driftwood = kind `wood` (thick forked log, bark letters along it, moss on top;
-  letters worked out once and cached). Moss carpet brighter.
+  letters worked out once and cached). Moss carpet brighter. Moss on stones / wood has twinkling
+  lights (`mossTwinkle`, `mossGlow`), not a full line. USER LIKES THE WHOLE DECOR LOOK: saved as git
+  tag `decor-v1` (2026-11-29, local, not pushed; final.json "decor" still {}).
 - Fish v2 shine look (2026-11-28, local): bright letters drawn white with glow + twinkle + sparkles,
   extra contrast; ON for the clownfish only (`shineOn` in FISH2). Colouring the grey sheets by brightness
   was rejected (looks like a filter; big letters lose the fish's weight). Next: real colour from the video
