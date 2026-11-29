@@ -175,8 +175,6 @@ export class Fish3Layer {
   surfaceAt: ((z: number) => number) | null = null
   /** brighter fish colours: 0 = as set, 1 = fully light (the aquarium uses a little) */
   lift = 0
-  /** torch light AROUND each fish (faint letters behind it, never on the body); 0 = off */
-  halo = 0
   W = 0
   H = 0
   cellW = 3
@@ -419,40 +417,6 @@ export class Fish3Layer {
         if (c.wh >= S.whiteAt) outs.push({ x: c.x, y: c.y, ch: c.ch, col: wTab[step(t)], a: fog, glow: true })
         else if (c.dk >= S.darkAt) outs.push({ x: c.x, y: c.y, ch: c.ch, col: S.edge, a: fog * 0.9, glow: false })
         else outs.push({ x: c.x, y: c.y, ch: c.ch, col: mainCol(t, tailW(c.x)), a: fog, glow: t > 0.55 })
-      }
-      // torch light around the fish: an oval of faint letters, a bit more in front of the head,
-      // brightest next to the body and fading out; the body itself stays clean
-      if (this.halo > 0) {
-        const bwPx = b.x1 - b.x0, bhPx = b.y1 - b.y0
-        const hx = f.x + dir * bwPx * 0.12, hy = (b.y0 + b.y1) / 2
-        const rx = bwPx * 0.85, ry = bhPx * 0.95
-        const HL = 4
-        ctx.fillStyle = mainCol(0.9, 0)
-        const x0 = Math.floor((hx - rx - ox) / cellW), x1 = Math.ceil((hx + rx - ox) / cellW)
-        const y0 = Math.floor((hy - ry - oy) / lineH), y1 = Math.ceil((hy + ry - oy) / lineH)
-        const rows: string[][] = Array.from({ length: HL }, () => [])
-        for (let gy = y0; gy <= y1; gy++) {
-          for (const r of rows) r.length = 0
-          const py = oy + gy * lineH
-          for (let gxi = x0; gxi <= x1; gxi++) {
-            const px = ox + gxi * cellW
-            const nx = (px - hx) / rx, ny = (py - hy) / ry
-            const d = Math.sqrt(nx * nx + ny * ny)
-            const bx = gxi - c0, by = gy - r0
-            const onBody = bx >= 0 && by >= 0 && bx < bw && by < bh && cov[by * bw + bx] > 0.05
-            let lv = -1
-            // sparse, in a fixed pattern that moves with the fish
-            if (d < 1 && !onBody && hash(gxi - fc, gy - fr, 7) < 0.7) lv = Math.min(HL - 1, Math.floor((1 - d) * (1 - d) * HL * 1.5))
-            for (let k = 0; k < HL; k++) rows[k].push(k === lv ? (k > 1 ? ':' : '.') : ' ')
-          }
-          for (let k = 0; k < HL; k++) {
-            const str = rows[k].join('')
-            if (!str.trim()) continue
-            ctx.globalAlpha = Math.min(1, this.halo * fog * (0.25 + 0.25 * k))
-            ctx.fillText(str, ox + x0 * cellW, py)
-          }
-        }
-        ctx.globalAlpha = 1
       }
       // solid body: the tank does not show through the fish
       if (S.solid > 0) {
