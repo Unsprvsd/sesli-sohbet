@@ -213,9 +213,24 @@ Discord/
   extra contrast; ON for the clownfish only (`shineOn` in FISH2). Colouring the grey sheets by brightness
   was rejected (looks like a filter; big letters lose the fish's weight). Next: real colour from the video
   (colour sheet), only after the user OKs a test picture.
+- Fish v3 (2026-11-29, studio only, git tag `fish-v3b`): the v2 clownfish (video sheet = shape,
+  letters, motion) coloured in the "living letters" style via parts sheets from
+  `tools/fish3d.py --parts` (`clown3dp.webp`: white / dark / light; `clown3dq.webp`: side fin with
+  distance from its root, eye ring, pupil). Side fin darker orange, black frame on the outer edge,
+  fades at the root; eye = light patch + black `@`. Not in the app aquarium yet (still v2).
+  vault/Decisions/036.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
+
+## ASCII picture style (USE FOR EVERY NEW ASCII VISUAL)
+
+"Living letters" (2026-11-29): rules in `vault/Design.md` → "ASCII picture style". Short:
+size-5 light letters, inside/edge letters, every letter its own vivid gradient colour by the
+light, colour by part, soft glow, a few flashing letters, smooth motion at exact positions,
+solid body, thin dark frames. Examples: git tags `decor-v1` (aquarium decor), `fish-v3b`
+(clownfish v3: `src/ascii/scenes/fish3.ts` + parts sheets `clown3dp/3dq.webp` from
+`tools/fish3d.py --parts`). The app interface keeps the plain white "Clean lines" design.
 
 ## ASCII art research (read before any new ASCII visual)
 
