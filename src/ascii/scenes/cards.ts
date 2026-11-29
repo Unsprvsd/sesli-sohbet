@@ -90,6 +90,7 @@ export const CARDS = {
     fieldBright: 0.42, // field brightness
     fieldInside: 0, // field inside the porthole (x field brightness)
     patches: 0, // brighter / darker patches in the field (0 = even)
+    wheel: 0.55, // card back: colour wheel radius (x symbol size)
     dots: 0, // wild cards: coloured lights around the saucer
     scan: 0, // dark scan lines over the card (0 = off)
     glow: 0, // neon glow (0 = off, clean)
@@ -593,10 +594,20 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
     parts.push({ draw: text('+4', 0.72), hex: N.white })
     dotsAround(ringR * 0.68)
   } else {
-    // back: saucer with its lights over "UFO"
-    parts.push({ draw: at(saucerBody, 0, -0.6, 1.5), hex: N.white })
-    SUITS.forEach((c, i) => parts.push({ draw: at(saucerLight(i), 0, -0.6, 1.5), hex: N[c] }))
-    parts.push({ draw: at(text('UFO', 0.95), 0, 0.75, 0.75), hex: N.white })
+    // back: only a 4-colour wheel (four quarters with a thin black gap between them)
+    SUITS.forEach((c, i) => {
+      const a0 = -Math.PI * 0.75 + (i * Math.PI) / 2, a1 = a0 + Math.PI / 2, mid = (a0 + a1) / 2
+      const wedge: Draw = (g, cx, cy, s) => {
+        const r = s * N.wheel, gap = s * 0.025
+        const ox = cx + Math.cos(mid) * gap, oy = cy + Math.sin(mid) * gap
+        g.beginPath()
+        g.moveTo(ox, oy)
+        g.arc(ox, oy, r, a0, a1)
+        g.closePath()
+        g.fill()
+      }
+      parts.push({ draw: wedge, hex: N[c] })
+    })
   }
   const label = cornerLabel(k)
   const labelParts: NPart[] = []
