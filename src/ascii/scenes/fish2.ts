@@ -28,6 +28,10 @@ import clownPartsUrl from '../fish/clown3dp.webp'
 import clownPartsMeta from '../fish/clown3dp.json'
 import clownParts2Url from '../fish/clown3dq.webp'
 import clownParts2Meta from '../fish/clown3dq.json'
+import angelPartsUrl from '../fish/angel3dp.webp'
+import angelPartsMeta from '../fish/angel3dp.json'
+import angelParts2Url from '../fish/angel3dq.webp'
+import angelParts2Meta from '../fish/angel3dq.json'
 
 type P2 = [number, number]
 
@@ -45,6 +49,9 @@ const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
   'clown-parts': { url: clownPartsUrl, meta: clownPartsMeta },
   // fish v3 only: R = side fin, G = eye ring, B = pupil (lossless)
   'clown-parts2': { url: clownParts2Url, meta: clownParts2Meta },
+  // fish v3 angelfish: same two parts sheets
+  'angel-parts': { url: angelPartsUrl, meta: angelPartsMeta },
+  'angel-parts2': { url: angelParts2Url, meta: angelParts2Meta },
 }
 
 export const BLOCKS = ' ░▒▓█'

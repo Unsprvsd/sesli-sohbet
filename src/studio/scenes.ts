@@ -10,7 +10,7 @@ import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
-import { FISH3, startFish3 } from '../ascii/scenes/fish3'
+import { FISH3, FISH3_ANGEL, startFish3 } from '../ascii/scenes/fish3'
 import { TANKVIEW, startTankView, tankSurfaceY } from '../ascii/scenes/tankview'
 import { DECOR } from '../ascii/scenes/decor'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
@@ -35,11 +35,11 @@ const pair = (key: string, label: string, min: number, max: number, step: number
 const color = (key: string, label: string, hint?: string): Knob => ({ key, label, kind: 'color', hint })
 
 /** tank view + fish v3 (the new clownfish) in front of it */
-function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
+function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clown' | 'angel'): Mounted {
   const stopTank = startTankView(canvas)
   const fishCv = document.createElement('canvas')
   stage.appendChild(fishCv)
-  const fish = startFish3(fishCv)
+  const fish = startFish3(fishCv, which)
   fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
   return {
     stop: () => {
@@ -78,6 +78,39 @@ function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
     },
   }
 }
+
+/** knobs of every fish v3 scene (same settings, own colours per fish) */
+const FISH3_KNOBS: Knob[] = [
+      color('orangeDark', 'main colour in the shadow'),
+      color('orange', 'main colour'),
+      color('orangeLight', 'main colour in the light'),
+      color('white', 'white parts'),
+      color('whiteShade', 'white parts in the shadow'),
+      color('edge', 'dark parts (edges / stripes)'),
+      n('bright', 'brightness', 0.3, 2, 0.05),
+      n('rim', 'outline light', 0, 1, 0.05),
+      n('glow', 'glow', 0, 20, 0.5, 'px, 0 = off'),
+      n('twinkle', 'flashing letters', 0, 1, 0.01),
+      n('twinkleSpeed', 'flash speed', 0.1, 4, 0.05),
+      color('lightColor', 'flash colour'),
+      n('solid', 'solid body', 0, 1, 0.05, '0 = see-through'),
+      n('whiteAt', 'white from', 0.05, 0.95, 0.01, 'white amount of a letter'),
+      n('darkAt', 'dark from', 0.05, 0.95, 0.01, 'dark amount of a letter'),
+      n('lightLo', 'light: full shadow at', 0, 1, 0.01),
+      n('lightHi', 'light: full light at', 0, 1, 0.01),
+      n('fontSize', 'letter size', 3, 10, 1),
+      n('contrast', 'picture contrast', 0.5, 3, 0.05, 'before the letters'),
+      n('edgeSharp', 'sharper letter edges', 1, 4, 0.1),
+      { key: 'letters', label: 'outline letters (picked by shape)', kind: 'text' },
+      { key: 'fillLetters', label: 'inside letters', kind: 'text', hint: 'dark -> bright, empty = shape letters everywhere' },
+      n('minInk', 'gaps', 0, 0.4, 0.01, 'less ink than this = empty'),
+      n('finDark', 'side fin darkness', 0.1, 1, 0.05, 'lower = darker'),
+      color('finLine', 'side fin frame colour'),
+      n('finLineFrom', 'frame starts from the root', 0, 1, 0.05, '0 = all around, higher = more fade at the root'),
+      color('eyeRing', 'eye ring colour'),
+      color('eyePupil', 'pupil colour'),
+      { key: 'eyeLetter', label: 'pupil letter', kind: 'text' },
+    ]
 
 export const SCENES: Scene[] = [
   {
@@ -204,38 +237,17 @@ export const SCENES: Scene[] = [
     where: 'studio only (fish v2 clownfish, coloured like the decor)',
     note: 'Shape, letters and movement = the fish v2 clownfish (video sheet). Colour = a second sheet made from the same 3D fish (clown3dp.webp, tools/fish3d.py --parts): it tells for every letter if it is a white band, a dark edge or orange, and how much light falls there. Every letter gets its own colour from a gradient (dark orange -> orange -> light orange, white -> blue-grey), soft glow, a few letters flash. Letters move with the fish, dark body behind them. Click the water = food.',
     settings: FISH3,
-    knobs: [
-      color('orangeDark', 'orange in the shadow'),
-      color('orange', 'orange'),
-      color('orangeLight', 'orange in the light'),
-      color('white', 'white bands'),
-      color('whiteShade', 'white bands in the shadow'),
-      color('edge', 'dark edges'),
-      n('bright', 'brightness', 0.3, 2, 0.05),
-      n('rim', 'outline light', 0, 1, 0.05),
-      n('glow', 'glow', 0, 20, 0.5, 'px, 0 = off'),
-      n('twinkle', 'flashing letters', 0, 1, 0.01),
-      n('twinkleSpeed', 'flash speed', 0.1, 4, 0.05),
-      color('lightColor', 'flash colour'),
-      n('solid', 'solid body', 0, 1, 0.05, '0 = see-through'),
-      n('whiteAt', 'white from', 0.05, 0.95, 0.01, 'white amount of a letter'),
-      n('darkAt', 'dark from', 0.05, 0.95, 0.01, 'dark amount of a letter'),
-      n('lightLo', 'light: full shadow at', 0, 1, 0.01),
-      n('lightHi', 'light: full light at', 0, 1, 0.01),
-      n('fontSize', 'letter size', 3, 10, 1),
-      n('contrast', 'picture contrast', 0.5, 3, 0.05, 'before the letters'),
-      n('edgeSharp', 'sharper letter edges', 1, 4, 0.1),
-      { key: 'letters', label: 'outline letters (picked by shape)', kind: 'text' },
-      { key: 'fillLetters', label: 'inside letters', kind: 'text', hint: 'dark -> bright, empty = shape letters everywhere' },
-      n('minInk', 'gaps', 0, 0.4, 0.01, 'less ink than this = empty'),
-      n('finDark', 'side fin darkness', 0.1, 1, 0.05, 'lower = darker orange'),
-      color('finLine', 'side fin frame colour'),
-      n('finLineFrom', 'frame starts from the root', 0, 1, 0.05, '0 = all around, higher = more fade at the root'),
-      color('eyeRing', 'eye ring colour'),
-      color('eyePupil', 'pupil colour'),
-      { key: 'eyeLetter', label: 'pupil letter', kind: 'text' },
-    ],
-    mount: mountTankV3,
+    knobs: FISH3_KNOBS,
+    mount: (canvas, stage) => mountTankV3(canvas, stage, 'clown'),
+  },
+  {
+    id: 'fish3angel',
+    name: 'fish v3 (angelfish, video shape + decor colours)',
+    where: 'studio only (fish v2 angelfish, coloured like the decor)',
+    note: 'Same as fish v3 clownfish, for the angelfish: shape, letters and movement = the fish v2 angelfish (video sheet), colour = its parts sheets (angel3dp / angel3dq.webp, tools/fish3d.py --parts). Silver body (blue-grey shadow -> silver -> white), dark slate stripes, pale gold flashes, glow, side fin with a frame, eye. Click the water = food.',
+    settings: FISH3_ANGEL,
+    knobs: FISH3_KNOBS,
+    mount: (canvas, stage) => mountTankV3(canvas, stage, 'angel'),
   },
   {
     id: 'fish2',

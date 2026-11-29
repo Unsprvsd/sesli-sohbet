@@ -8,13 +8,14 @@
 //     orange -> light orange by the light.
 //   - the letter grid moves WITH the fish (smooth, like the plant letters); a dark body behind
 //     the letters so the tank does not show through.
-// Settings: FISH3 below (final values: src/ascii/final.json, key "fish3").
+// Settings: FISH3 (clownfish, final.json key "fish3") and FISH3_ANGEL (angelfish, key
+// "fish3angel"): same knobs, own colours. "main" colour = orange (clown) / silver (angel).
 
 import { applyFinal } from '../tune'
 import { ShapeAscii } from '../shapeAscii'
 import { FISH2, Fish2 } from './fish2'
 
-export const FISH3 = {
+const base = () => ({
   fontSize: 5, // letter size (5 = the same as the decor / plants)
   lineHeight: 1.15,
   // letters (picked by shape): light letters like the plants (o e - ~ / \ |), no heavy # @ % $ &
@@ -52,8 +53,37 @@ export const FISH3 = {
   eyeRing: '#fff3dc', // the eye ring + the light patch behind the pupil
   eyePupil: '#000000', // the black pupil
   eyeLetter: '@', // the pupil letter
-}
+})
+export type Fish3Settings = ReturnType<typeof base>
+export const FISH3: Fish3Settings = base()
 applyFinal(FISH3, 'fish3')
+// angelfish: silver body (blue-grey shadow -> silver -> white), dark slate stripes,
+// pale gold flashes; its parts sheets: angel3dp / angel3dq (tools/fish3d.py --parts)
+export const FISH3_ANGEL: Fish3Settings = {
+  ...base(),
+  orangeDark: '#4f6b8a', // main colour in the shadow (blue-grey)
+  orange: '#b4c7da', // main colour (silver)
+  orangeLight: '#f2f9ff', // main colour in the light
+  white: '#ffffff',
+  whiteShade: '#c9d8e6',
+  edge: '#5d6f86', // the dark stripes (slate blue: darker than the body, but no hole)
+  whiteAt: 0.5,
+  darkAt: 0.5,
+  bright: 1.4,
+  lightLo: 0.34,
+  lightColor: '#fff3cf', // pale gold flashes
+  finDark: 0.7,
+  finLine: '#1a2230',
+  eyeRing: '#e9eef3',
+}
+applyFinal(FISH3_ANGEL, 'fish3angel')
+
+/** sheets of each fish: video (shape + motion) and the two parts sheets */
+export const FISH3_KINDS = {
+  clown: { video: 'clown-video', parts: 'clown-parts', parts2: 'clown-parts2' },
+  angel: { video: 'angel-video', parts: 'angel-parts', parts2: 'angel-parts2' },
+}
+type Kinds3 = (typeof FISH3_KINDS)['clown']
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
 const hash = (a: number, b: number, k = 0) => {
@@ -90,19 +120,19 @@ export class Fish3Layer {
   private font: string
   private key = ''
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(private canvas: HTMLCanvasElement, readonly S: Fish3Settings = FISH3, readonly kinds: Kinds3 = FISH3_KINDS.clown) {
     this.ctx = canvas.getContext('2d')!
     this.font = getComputedStyle(canvas).fontFamily || 'monospace'
     this.resize()
   }
 
   private settingsKey() {
-    const S = FISH3
+    const S = this.S
     return [S.fontSize, S.lineHeight, S.letters, S.minInk, document.fonts?.status].join('|')
   }
 
   resize() {
-    const S = FISH3
+    const S = this.S
     const { canvas, ctx } = this
     this.W = canvas.clientWidth
     this.H = canvas.clientHeight
@@ -139,7 +169,7 @@ export class Fish3Layer {
   }
 
   private toneTable() {
-    const S = FISH3
+    const S = this.S
     for (let v = 0; v < 256; v++) {
       const x = clamp01(((v / 255) * S.brightness - 0.5) * S.contrast + 0.5)
       this.lut[v] = x * 255
@@ -149,7 +179,7 @@ export class Fish3Layer {
   }
 
   draw(time: number) {
-    const S = FISH3
+    const S = this.S
     if (this.key !== this.settingsKey()) this.resize()
     const { ctx, hctx, pctx, cellW, lineH } = this
     const m = this.matcher!
@@ -204,7 +234,7 @@ export class Fish3Layer {
       pctx.clearRect(px0, py0, bw * sx, bh * sy)
       tf(pctx)
       const kindBefore = f.kind
-      f.kind = 'clown-parts'
+      f.kind = this.kinds.parts
       f.draw(pctx, this.H)
       // 3) side fin + eye picture (same pose)
       const qctx = this.qctx
@@ -212,7 +242,7 @@ export class Fish3Layer {
       qctx.globalCompositeOperation = 'source-over'
       qctx.clearRect(px0, py0, bw * sx, bh * sy)
       tf(qctx)
-      f.kind = 'clown-parts2'
+      f.kind = this.kinds.parts2
       f.draw(qctx, this.H)
       f.kind = kindBefore
       const pd = pctx.getImageData(px0, py0, bw * sx, bh * sy).data
@@ -261,8 +291,10 @@ export class Fish3Layer {
           if (as < 0.05) continue
           const cell: C = { i: y * bw + x, x: ox + (c0 + x) * cellW, y: oy + (r0 + y) * lineH, ch, g: gs / n / 255, wh: ws / as / 255, dk: ds / as / 255, li: ls / as / 255, ring, pup }
           if (pup > 0.3 && (!glint || pup > glint.pup)) glint = cell
-          // the eye is drawn even where the shape letter is empty
-          if (ch === ' ' && ring < 0.3 && pup < 0.3) continue
+          // empty shape letter: inside the body it still gets a letter (no holes in dark
+          // parts like the angelfish band); outside the body it stays empty (the eye always shows)
+          if (ch === ' ' && as / n < 0.3 && ring < 0.3 && pup < 0.3) continue
+          if (ch === ' ') cell.ch = (S.fillLetters || ':')[0]
           cells.push(cell)
         }
       }
@@ -379,12 +411,12 @@ export class Fish3Layer {
 
 // ============================ studio runner ==============================
 
-export function startFish3(canvas: HTMLCanvasElement) {
-  const layer = new Fish3Layer(canvas)
+export function startFish3(canvas: HTMLCanvasElement, which: keyof typeof FISH3_KINDS = 'clown') {
+  const layer = new Fish3Layer(canvas, which === 'angel' ? FISH3_ANGEL : FISH3, FISH3_KINDS[which])
   if (import.meta.env.DEV) (window as unknown as { __studioFish3: Fish3Layer }).__studioFish3 = layer
   let raf = 0, last = performance.now(), wait = 0.3
   const spawn = () => {
-    layer.fish = [new Fish2(layer.W, layer.H, 'clown-video')]
+    layer.fish = [new Fish2(layer.W, layer.H, layer.kinds.video)]
   }
   let food: { x: number; y: number; t: number } | null = null
   const feedStep = (dt: number) => {
