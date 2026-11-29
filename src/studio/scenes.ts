@@ -13,6 +13,7 @@ import { FISH2, startFish2 } from '../ascii/scenes/fish2'
 import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, startFish3 } from '../ascii/scenes/fish3'
 import { TANKVIEW, startTankView, tankSurfaceY } from '../ascii/scenes/tankview'
 import { DECOR } from '../ascii/scenes/decor'
+import { CARDS, startCards } from '../ascii/scenes/cards'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -122,6 +123,31 @@ const FISH3_KNOBS: Knob[] = [
     ]
 
 export const SCENES: Scene[] = [
+  {
+    id: 'cards',
+    name: 'UFO cards',
+    where: 'card table game room (not in the app yet)',
+    note: 'The cards of the UFO card game in living letters. Move the mouse over a card: it lifts. "show" = a few at real size or every card.',
+    settings: CARDS,
+    knobs: [
+      { key: 'show', label: 'show', kind: 'choice', options: { 'a few (real size)': 'some', 'every card (smaller)': 'all' } },
+      ...grp('colours', color('red', 'red'), color('blue', 'blue'), color('green', 'green'), color('pink', 'pink'), color('white', 'white (wild, back)'),
+        n('shadow', 'shadow depth', 0, 1, 0.05, 'dark + vivid end of each colour'), n('light', 'light end', 0, 1, 0.05, '1 = white'), color('body', 'card body')),
+      ...grp('size', n('cols', 'width (letters)', 20, 70, 1), n('rows', 'height (letters)', 20, 70, 1), n('fontSize', 'letter size', 4, 10, 1), n('radius', 'round corners', 0, 8, 0.5)),
+      ...grp('symbol', n('symbolSize', 'big symbol size', 0.2, 0.8, 0.01), n('cornerSize', 'corner symbol size', 0, 0.3, 0.01, '0 = no corner symbols'),
+        n('weight', 'line thickness', 0, 0.2, 0.005, 'thicker = more inside letters'),
+        n('minInk', 'gaps', 0.05, 0.6, 0.01, 'less cover than this = empty'),
+        { key: 'inside', label: 'inside letters', kind: 'text' }, { key: 'edge', label: 'edge letters', kind: 'text' }),
+      ...grp('border', { key: 'frame', label: 'border letters', kind: 'text' }, n('frameBright', 'border brightness', 0, 1, 0.05)),
+      ...grp('behind', n('halo', 'halo size', 0, 1.2, 0.02), n('haloBright', 'halo brightness', 0, 1, 0.02), { key: 'haloLetters', label: 'halo letters', kind: 'text' },
+        n('stars', 'stars', 0, 0.2, 0.005)),
+      ...grp('light', n('glow', 'glow', 0, 1.5, 0.05), n('glowSize', 'glow size', 0, 8, 0.5), n('glowFrom', 'glow from brightness', 0, 1, 0.02),
+        n('flashRate', 'flashing letters / s', 0, 6, 0.1)),
+    ],
+    mount(canvas) {
+      return { stop: startCards(canvas) }
+    },
+  },
   {
     id: 'tankview',
     name: 'aquarium tank (surface + floor)',
