@@ -218,7 +218,10 @@ Discord/
   `tools/fish3d.py --parts` (`clown3dp.webp`: white / dark / light; `clown3dq.webp`: side fin with
   distance from its root, eye ring, pupil). Side fin darker orange, black frame on the outer edge,
   fades at the root; eye = light patch + black `@`. Not in the app aquarium yet (still v2).
-  vault/Decisions/036.
+  vault/Decisions/036. Angelfish v3 too (studio "fish v3 (angelfish…)", `FISH3_ANGEL`, final.json
+  "fish3angel", eye 0.26,0.11, parts 0.78,0.9,0.22,0.32, 35 % smaller: sizeMul 0.65).
+  Parts sheets were SHRUNK after fish3d.py (5.4 → 1.3 MB): values in fewer steps (3dp 16/16/32,
+  3dq 32/8/8, alpha 32) + 3dp at half size (json w/h halved). Redo this after rebuilding a sheet.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
