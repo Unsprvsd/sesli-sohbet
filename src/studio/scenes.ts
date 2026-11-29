@@ -144,6 +144,7 @@ export const SCENES: Scene[] = [
       color('woodEdge', 'wood top edge colour'),
       n('woodBright', 'wood brightness', 0, 1.5, 0.05),
       n('woodThick', 'wood thickness', 0.3, 2.5, 0.05),
+      { key: 'woodLetters', label: 'wood letters', kind: 'text', hint: 'dark -> bright' },
       n('woodMoss', 'moss on the wood', 0, 1, 0.05, '0 = none'),
       { key: 'stoneLetters', label: 'stone letters', kind: 'text', hint: 'dark -> bright' },
       color('plantColor', 'plant colour'),

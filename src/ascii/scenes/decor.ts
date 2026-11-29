@@ -53,6 +53,7 @@ export const DECOR = {
   woodColor: '#a87d55',
   woodEdge: '#e2bd8c', // lit top edge
   woodBright: 1.3,
+  woodLetters: '.:;+*x%#', // dark -> bright (no direction, same look along the whole log)
   woodThick: 1, // thickness
   woodMoss: 0.55, // moss on the upper side (0 = none)
   // ---- moss (floor carpet) ----
@@ -381,7 +382,7 @@ const woodCache = new WeakMap<DecorItem, { key: string; cells: Cell[] }>()
 function wood(g: DecorGrid, it: DecorItem) {
   const S = DECOR
   const key = [g.cols, g.rows, g.cellW, g.lineH, g.L, g.R, g.FLOOR_Y, g.TOP, it.u, it.t, it.size, it.seed, it.flip,
-    S.woodBright, S.woodThick, S.woodMoss, S.mossLetters, S.mossBright, S.stoneMossDark, S.backDim].join('|')
+    S.woodBright, S.woodLetters, S.woodThick, S.woodMoss, S.mossLetters, S.mossBright, S.stoneMossDark, S.backDim].join('|')
   let c = woodCache.get(it)
   if (!c || c.key !== key) {
     c = { key, cells: woodCells(g, it) }
@@ -491,13 +492,11 @@ function woodCells(g: DecorGrid, it: DecorItem): Cell[] {
       const streak = 0.75 + 0.25 * Math.sin(across * 9 + hash(Math.floor(along / (g.cellW * 6)), 0, it.seed) * 2)
       let b = S.woodBright * (0.4 + 0.7 * lam) * streak * (0.6 + 0.4 * nz)
       b = clamp01(b) * df
-      const flat = Math.abs(q.ty) < 0.4 * Math.abs(q.tx)
-      let code: number
-      if (outline && up > 0) code = flat ? 95 /* _ */ : q.tx * q.ty < 0 ? 47 /* / */ : 92 /* \ */
-      else if (b < 0.22) code = hash(c, r, 2) < 0.5 ? 58 /* : */ : 46 /* . */
-      else if (flat) code = b > 0.55 ? 61 /* = */ : 45 /* - */
-      else code = q.tx * q.ty < 0 ? 47 /* / */ : 92 /* \ */
-      cells.push({ i, layer: outline && up > 0 ? D_WOOD_EDGE : D_WOOD, b: outline && up > 0 ? Math.min(1, b * 1.3 + 0.15) : b, code })
+      // one letter set for the whole log (by brightness only), so the texture is the same
+      // from end to end; the streaks along the wood come from the light / dark lines
+      const edge = outline && up > 0
+      const bb = edge ? Math.min(1, b * 1.3 + 0.15) : b
+      cells.push({ i, layer: edge ? D_WOOD_EDGE : D_WOOD, b: bb, code: letterAt(S.woodLetters || '#', bb) })
     }
   return cells
 }
