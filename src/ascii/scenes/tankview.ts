@@ -65,6 +65,11 @@ export const TANKVIEW = {
   bedPeak: 0.25, // where the brightest row is in it (0 = top, 1 = bottom)
   bedFade: 1.6, // how fast the rows below it fade (bigger = faster)
   caustics: 0.5, // moving light pattern on the pebbles / stones
+  // back light: faint light LETTERS in the water (beam colour + beam letters), densest just
+  // under the surface, thinning out downwards, slowly rippling — so the tank reads as water
+  backLight: 0.3, // strength (0 = off)
+  lightDepth: 0.75, // how far down it reaches (part of the water height)
+  lightRipples: 0.6, // slow ripples in it (0 = even)
   causticSize: 1,
   seed: 7, // another number = other surface / beam places
 }
@@ -405,6 +410,16 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     return c * c
   }
 
+  // ---- back light (letters): brightness of the faint light in the water at a cell
+  const backLightAt = (c: number, y: number, time: number) => {
+    if (S.backLight <= 0) return 0
+    const d = (y - surfBack) / Math.max(1, (FLOOR_Y - surfBack) * Math.max(0.05, S.lightDepth))
+    if (d < 0 || d >= 1) return 0
+    const fall = Math.pow(1 - d, 1.6)
+    const ripple = 0.35 + 0.65 * caustic(c / Math.max(1, cols), 0.1 + d * 0.6, time * 0.5)
+    return S.backLight * 0.5 * fall * (1 - S.lightRipples + S.lightRipples * ripple)
+  }
+
   const level = (b: number) => Math.min(LEVELS, Math.round(b * LEVELS))
   const put = (i: number, layer: number, b: number, code: number) => {
     const lv = level(b)
@@ -513,7 +528,9 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
           put(i, L_SURF, b, surfLetters.charCodeAt(Math.min(surfLetters.length - 1, Math.floor(f * surfLetters.length))))
         } else if (k === WATER) {
           if (y > FLOOR_Y + lineH) continue
-          const bb = beamAt((c + 0.5) * cellW, y, c) * S.beamBright
+          const beam = beamAt((c + 0.5) * cellW, y, c) * S.beamBright
+          const lt = backLightAt(c, y, time)
+          const bb = beam + lt * (1 - Math.min(1, beam)) // + the faint back light
           // dim layers just under the surface (one per text row, more broken lower down)
           const rr = (y - surfBack) / underH
           let ub = 0, uch = 32

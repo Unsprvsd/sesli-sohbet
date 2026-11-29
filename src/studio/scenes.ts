@@ -172,6 +172,9 @@ export const SCENES: Scene[] = [
     note: 'Buttons above = put that fish in; click the water = food. The 3D box of the aquarium in letters: layered water surface (own brightness per layer, white glints, dim layers under it), light beams coming down, pebbles = one round letter each in tight rows (bright row at the front, fading below), moving light (caustics) on them. Change "seed" for other beam places. Stones + plants: scene "aquarium decor".',
     settings: TANKVIEW,
     knobs: [
+      ...grp('back light', n('backLight', 'back light (0 = off)', 0, 1.5, 0.02, 'faint light letters in the water (beam colour)'),
+        n('lightDepth', 'how far down', 0.05, 1, 0.01, 'part of the water height'),
+        n('lightRipples', 'ripples', 0, 1, 0.02, '0 = even')),
       n('fontSize', 'letter size', 4, 14, 1),
       n('fps', 'frames per second (water, floor)', 10, 60, 1),
       n('plantFps', 'frames per second (plants)', 10, 120, 1),
