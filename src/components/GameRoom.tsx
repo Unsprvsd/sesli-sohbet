@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import CardView from './CardView'
 import { SUITS, type CardFace, type CardKind } from '../ascii/scenes/cards'
 import { viewFrom, type Seat } from '../games/seats'
+import { flyCard } from '../games/fly'
 
 /** Game tables: a table in the middle of the screen. You stay in your voice room.
  *  Anyone opens a table with + in the Games section (pick a game); it exists while
@@ -109,8 +110,13 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
   const playCard = (i: number, next: string) => {
     const c = hand[i]
     setPicking(null)
+    // fly the card from my hand to the pile; it becomes the top card when it lands
+    const el = handRef.current?.children[i] as HTMLElement | undefined
+    const target = discardRef.current
+    const flight =
+      el && target ? flyCard(el.querySelector('canvas'), el.getBoundingClientRect(), target.getBoundingClientRect()) : Promise.resolve()
     setHand((h) => h.filter((_, j) => j !== i))
-    setTop(c)
+    flight.then(() => setTop(c))
     setColor(next)
     if (c.kind === 'reverse') setDir((d) => (d === 1 ? -1 : 1))
     // demo: the turn walks along the arrow over the others, then comes back to me
@@ -122,9 +128,29 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
   }
   const draw = () => {
     if (turn !== -1 || drawLeft <= 0) return
+    flyIn.current = true
     setHand((h) => [...h, randomFace()])
     setDrawLeft((n) => n - 1)
   }
+
+  // --- card flights (src/games/fly.ts)
+  const handRef = useRef<HTMLDivElement>(null)
+  const drawRef = useRef<HTMLButtonElement>(null)
+  const discardRef = useRef<HTMLDivElement>(null)
+  const flyIn = useRef(false)
+  // after a draw: hide the new card, fly a card back from the pile to its place, then show it
+  useLayoutEffect(() => {
+    if (!flyIn.current) return
+    flyIn.current = false
+    const el = handRef.current?.lastElementChild as HTMLElement | null
+    const pile = drawRef.current
+    if (!el || !pile) return
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    el.style.visibility = 'hidden'
+    flyCard(pile.querySelector('canvas'), pile.getBoundingClientRect(), el.getBoundingClientRect(), 260).then(() => {
+      el.style.visibility = ''
+    })
+  }, [hand.length])
 
   const players = opponents.length + 1
   // the game only starts when EVERYONE at the table is in, so the prize = stake x all players
@@ -196,14 +222,16 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
         {phase === 'play' ? (
           <div className="piles">
             <div className="pile">
-              <button className="pile-stack" onClick={draw} disabled={turn !== -1} title="Draw a card">
+              <button ref={drawRef} className="pile-stack" onClick={draw} disabled={turn !== -1} title="Draw a card">
                 <CardView face={{ color: 'wild', kind: 'back' }} scale={0.62} />
               </button>
               <small className="muted">draw · {drawLeft}</small>
             </div>
             <div className="pile">
               <div className="pile-top">
-                <CardView face={top} scale={0.62} />
+                <div ref={discardRef}>
+                  <CardView face={top} scale={0.62} />
+                </div>
                 {/* wild / +4: the player who plays it picks the next colour, next to the card */}
                 {picking !== null && (
                   <div className="color-pick" aria-label="Pick a colour">
@@ -290,7 +318,7 @@ export default function GameRoom({ table, myName, seats, selfId, onLeave, myPoin
           </div>
           {phase === 'play' && finalCalled && <div className="stamp mine">final card</div>}
           {phase === 'bet' && <div className="hand-empty muted">your cards are dealt when the game starts</div>}
-          <div className="hand">
+          <div className="hand" ref={handRef}>
             {phase === 'play' && hand.map((c, i) => {
               const ok = phase === 'play' && turn === -1 && canPlay(c, top, color)
               return (
