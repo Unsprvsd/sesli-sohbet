@@ -15,6 +15,7 @@ export const DECOR = {
   showPlants: true,
   showRed: true,
   showMoss: true,
+  showWood: true,
   backDim: 0.45, // objects far back are darker (0 = no change)
   // ---- stones ----
   stoneColor: '#7b7f7a',
@@ -27,6 +28,7 @@ export const DECOR = {
   stoneGrain: 0.3, // rough surface
   stoneCaustic: 0.4, // moving light pattern on the top
   stoneMoss: 0.6, // moss patches on top of the stones (0 = none)
+  stoneMossDark: 0.6, // moss on stones / wood: brightness compared to the floor moss
   // ---- plants (green + red) ----
   plantColor: '#5fb047',
   plantTip: '#b9f27a', // bright leaf edges + young leaves at the top
@@ -47,6 +49,12 @@ export const DECOR = {
   branches: 0.5, // chance of a side branch per stem
   sway: 0.6, // how much the plants move with the water
   swaySpeed: 0.5,
+  // ---- driftwood ----
+  woodColor: '#a87d55',
+  woodEdge: '#e2bd8c', // lit top edge
+  woodBright: 1.3,
+  woodThick: 1, // thickness
+  woodMoss: 0.55, // moss on the upper side (0 = none)
   // ---- moss (floor carpet) ----
   mossColor: '#6cbb44',
   mossTip: '#bdf47c',
@@ -57,10 +65,11 @@ export const DECOR = {
 }
 applyFinal(DECOR, 'decor')
 
-export type DecorKind = 'stone' | 'plant' | 'red' | 'moss'
+export type DecorKind = 'stone' | 'plant' | 'red' | 'moss' | 'wood'
 /** One object. u = across the tank (0 left .. 1 right), t = depth (0 front glass ..
- *  1 back wall), size = width (stone / moss) or height (plants) as part of the tank. */
-export type DecorItem = { kind: DecorKind; u: number; t: number; size: number; seed: number }
+ *  1 back wall), size = width (stone / moss), height (plants) or length (wood) as part
+ *  of the tank. Wood: u, t = the low end on the floor; flip = rises to the right. */
+export type DecorItem = { kind: DecorKind; u: number; t: number; size: number; seed: number; flip?: boolean }
 
 // layout like the concept art: tall plants at the sides, red ones inside them,
 // stones low on the left and right, moss at the front, open water in the middle for the fish
@@ -81,6 +90,8 @@ export const DECOR_ITEMS: DecorItem[] = [
   { kind: 'stone', u: 0.33, t: 0.16, size: 0.12, seed: 43 },
   { kind: 'stone', u: 0.6, t: 0.1, size: 0.1, seed: 44 },
   { kind: 'stone', u: 0.87, t: 0.14, size: 0.09, seed: 45 },
+  // driftwood: low end on the floor in the middle, rising to the upper left (over the left stone)
+  { kind: 'wood', u: 0.47, t: 0.26, size: 0.4, seed: 61 },
   // small plant in the middle front
   { kind: 'plant', u: 0.48, t: 0.2, size: 0.22, seed: 15 },
   // moss at the front
@@ -94,15 +105,15 @@ export const DECOR_ITEMS: DecorItem[] = [
 ]
 
 // colour layers (the tank view adds its own offset)
-export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7
+export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_WOOD = 8, D_WOOD_EDGE = 9
 export const decorColors = () => {
   const S = DECOR
-  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip]
+  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge]
 }
 /** glow (px) per decor layer: plants glow softly */
 export const decorGlow = () => {
   const g = DECOR.plantGlow
-  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5]
+  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5, 0, 0]
 }
 
 /** What the tank view gives us to draw into. */
@@ -154,6 +165,7 @@ const shown = (it: DecorItem) => {
   if (it.kind === 'stone') return S.showStones
   if (it.kind === 'plant') return S.showPlants
   if (it.kind === 'red') return S.showRed
+  if (it.kind === 'wood') return S.showWood
   return S.showMoss
 }
 
@@ -166,6 +178,7 @@ export function paintDecor(g: DecorGrid, items: DecorItem[], time: number, which
     g.depth = it.t
     if (it.kind === 'stone') stone(g, it, time)
     else if (it.kind === 'moss') moss(g, it, time)
+    else if (it.kind === 'wood') wood(g, it)
     else plant(g, it, time, it.kind === 'red')
   }
 }
@@ -210,13 +223,14 @@ function stone(g: DecorGrid, it: DecorItem, time: number) {
       // moss on the top: soft uneven patches, more where the stone faces up and the light comes from
       const facesUp = yy - 0.15 * nx
       if (S.stoneMoss > 0 && facesUp > 0.35) {
-        const patch = noise2(((c + 0.5) * g.cellW) / (g.cellW * 6), ((r + 0.5) * g.lineH) / (g.lineH * 3), sd)
+        // big soft patches (few, whole pieces), no holes inside them
+        const patch = noise2(((c + 0.5) * g.cellW) / (g.cellW * 16), ((r + 0.5) * g.lineH) / (g.lineH * 6), sd)
         const need = 1 - S.stoneMoss * clamp01((facesUp - 0.35) * 2.2)
-        if (patch > need && hash(c, r, sd + 9) > S.mossGaps) {
+        if (patch > need) {
           const set = S.mossLetters || 'o'
           const top = shape(c, r - 1) > 1
-          const mb = S.mossBright * df * (0.5 + 0.5 * clamp01(lam)) * (top ? 1 : 0.8)
-          g.put(i, top || patch > need + 0.12 ? D_MOSS_TIP : D_MOSS, mb, set.charCodeAt(Math.floor(hash(c, r, sd + 4) * set.length)), true)
+          const mb = S.mossBright * S.stoneMossDark * df * (0.55 + 0.45 * clamp01(lam)) * (top ? 1 : 0.85)
+          g.put(i, top ? D_MOSS_TIP : D_MOSS, mb, set.charCodeAt(Math.floor(hash(c, r, sd + 4) * set.length)), true)
           continue
         }
       }
@@ -356,6 +370,136 @@ function plant(g: DecorGrid, it: DecorItem, time: number, red: boolean) {
       stem(bx, by, h * (1 - at) * bh, lean + bSide * 0.4, -bSide * 0.3, sd + 500, ph)
     }
   }
+}
+
+// ---------------------------------------------------------------- driftwood
+// The wood does not move, so its letters are worked out once and kept (until the size or
+// a wood setting changes).
+type Cell = { i: number; layer: number; b: number; code: number }
+const woodCache = new WeakMap<DecorItem, { key: string; cells: Cell[] }>()
+
+function wood(g: DecorGrid, it: DecorItem) {
+  const S = DECOR
+  const key = [g.cols, g.rows, g.cellW, g.lineH, g.L, g.R, g.FLOOR_Y, g.TOP, it.u, it.t, it.size, it.seed, it.flip,
+    S.woodBright, S.woodThick, S.woodMoss, S.mossLetters, S.mossBright, S.stoneMossDark, S.backDim].join('|')
+  let c = woodCache.get(it)
+  if (!c || c.key !== key) {
+    c = { key, cells: woodCells(g, it) }
+    woodCache.set(it, c)
+  }
+  for (const q of c.cells) g.put(q.i, q.layer, q.b, q.code, true)
+}
+
+function woodCells(g: DecorGrid, it: DecorItem): Cell[] {
+  const S = DECOR
+  const tw = g.R - g.L
+  const p = g.proj(g.L + it.u * tw, g.FLOOR_Y, it.t)
+  const rnd = rng(it.seed * 3301 + 7)
+  const side = it.flip ? 1 : -1 // which way it rises
+  const len = it.size * tw * p.s
+  const R0 = len * 0.075 * S.woodThick
+  const df = 1 - S.backDim * it.t
+  // limbs = lines of points with a radius; the shape is everything closer than that radius
+  type Pt = { x: number; y: number; r: number }
+  const limbs: Pt[][] = []
+  const limb = (x0: number, y0: number, dir: number, ang: number, bend: number, length: number, r0: number, r1: number) => {
+    const n = Math.max(6, Math.ceil(length / (g.cellW * 2)))
+    const pts: Pt[] = []
+    let x = x0, y = y0
+    for (let k = 0; k <= n; k++) {
+      const s = k / n
+      pts.push({ x, y, r: r0 + (r1 - r0) * s })
+      const a = ang + bend * s + Math.sin(s * 9 + it.seed) * 0.05 // a little knobbly
+      x += Math.cos(a) * dir * (length / n)
+      y -= Math.sin(a) * (length / n)
+    }
+    limbs.push(pts)
+    return pts
+  }
+  const a0 = 0.48 + rnd() * 0.12
+  // main log: starts a bit past the low end, lying on the floor, then rises
+  const main = limb(p.x - side * len * 0.08, p.y - R0 * 0.7, side, a0 * 0.35, a0 * 0.9, len, R0, R0 * 0.45)
+  const at = (s: number) => main[Math.round(s * (main.length - 1))]
+  // fork at the top end + a side branch, and a short stump at the low end
+  const f = at(0.72)
+  limb(f.x, f.y, side, a0 + 0.45, 0.15, len * 0.34, f.r * 0.85, f.r * 0.35)
+  const f2 = at(0.88)
+  limb(f2.x, f2.y, side, a0 - 0.35, -0.1, len * 0.2, f2.r * 0.8, f2.r * 0.35)
+  const s0 = at(0.12)
+  limb(s0.x, s0.y, side, 1.25 + rnd() * 0.2, -0.3, len * 0.12, s0.r * 0.7, s0.r * 0.35)
+
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9
+  for (const l of limbs)
+    for (const q of l) {
+      x0 = Math.min(x0, q.x - q.r); x1 = Math.max(x1, q.x + q.r)
+      y0 = Math.min(y0, q.y - q.r); y1 = Math.max(y1, q.y + q.r)
+    }
+  const c0 = Math.max(0, Math.floor(x0 / g.cellW)), c1 = Math.min(g.cols, Math.ceil(x1 / g.cellW))
+  const r0 = Math.max(0, Math.floor(y0 / g.lineH)), r1 = Math.min(g.rows, Math.ceil(y1 / g.lineH))
+  const lx = -0.35, ly = -0.85, lz = 0.4 // light from the top (screen y goes down)
+  const ll = Math.hypot(lx, ly, lz)
+  const mossSet = S.mossLetters || 'o'
+  /** nearest limb surface: v = 0 on the middle line .. 1 on the outline (> 1 outside) */
+  const near = (x: number, y: number) => {
+    let best = 9, nx = 0, ny = 0, tx = 1, ty = 0
+    for (const l of limbs)
+      for (let k = 0; k < l.length - 1; k++) {
+        const A = l[k], B = l[k + 1]
+        const dx = B.x - A.x, dy = B.y - A.y
+        const L2 = dx * dx + dy * dy || 1
+        const u = clamp01(((x - A.x) * dx + (y - A.y) * dy) / L2)
+        const px = A.x + dx * u, py = A.y + dy * u
+        const r = A.r + (B.r - A.r) * u
+        const d = Math.hypot(x - px, y - py)
+        const v = d / Math.max(0.5, r)
+        if (v < best) {
+          best = v
+          nx = d ? (x - px) / d : 0
+          ny = d ? (y - py) / d : -1
+          const dl = Math.sqrt(L2)
+          tx = dx / dl
+          ty = dy / dl
+        }
+      }
+    return { v: best, nx, ny, tx, ty }
+  }
+  const cells: Cell[] = []
+  for (let r = r0; r < r1; r++)
+    for (let c = c0; c < c1; c++) {
+      const i = r * g.cols + c
+      if (!g.inside(i)) continue
+      const x = (c + 0.5) * g.cellW, y = (r + 0.5) * g.lineH
+      if (y > p.y + g.lineH) continue // not below the floor
+      const q = near(x, y)
+      if (q.v > 1) continue
+      const nz = Math.sqrt(Math.max(0, 1 - q.v * q.v))
+      const lam = Math.max(0, (q.nx * q.v * lx + q.ny * q.v * ly + nz * lz) / ll)
+      const up = -q.ny * q.v // > 0 = upper side
+      const outline = near(x, y - g.lineH).v > 1 || near(x - g.cellW, y).v > 1 || near(x + g.cellW, y).v > 1
+      // moss on the upper side, in soft patches
+      if (S.woodMoss > 0 && up > 0.25) {
+        const patch = noise2(x / (g.cellW * 16), y / (g.lineH * 6), it.seed)
+        if (patch > 1 - S.woodMoss * clamp01((up - 0.25) * 2)) {
+          const mb = S.mossBright * S.stoneMossDark * df * (0.55 + 0.45 * lam) * (outline ? 1 : 0.85)
+          cells.push({ i, layer: outline ? D_MOSS_TIP : D_MOSS, b: mb, code: mossSet.charCodeAt(Math.floor(hash(c, r, it.seed + 5) * mossSet.length)) })
+          continue
+        }
+      }
+      // bark: letters follow the wood, with long streaks along it
+      const along = x * q.tx + y * q.ty
+      const across = (q.nx * q.ty - q.ny * q.tx) * q.v
+      const streak = 0.75 + 0.25 * Math.sin(across * 9 + hash(Math.floor(along / (g.cellW * 6)), 0, it.seed) * 2)
+      let b = S.woodBright * (0.4 + 0.7 * lam) * streak * (0.6 + 0.4 * nz)
+      b = clamp01(b) * df
+      const flat = Math.abs(q.ty) < 0.4 * Math.abs(q.tx)
+      let code: number
+      if (outline && up > 0) code = flat ? 95 /* _ */ : q.tx * q.ty < 0 ? 47 /* / */ : 92 /* \ */
+      else if (b < 0.22) code = hash(c, r, 2) < 0.5 ? 58 /* : */ : 46 /* . */
+      else if (flat) code = b > 0.55 ? 61 /* = */ : 45 /* - */
+      else code = q.tx * q.ty < 0 ? 47 /* / */ : 92 /* \ */
+      cells.push({ i, layer: outline && up > 0 ? D_WOOD_EDGE : D_WOOD, b: outline && up > 0 ? Math.min(1, b * 1.3 + 0.15) : b, code })
+    }
+  return cells
 }
 
 // ---------------------------------------------------------------- moss
