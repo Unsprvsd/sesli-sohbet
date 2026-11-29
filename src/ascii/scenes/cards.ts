@@ -45,7 +45,7 @@ export const CARDS = {
   // the big symbol
   symbolSize: 0.46, // part of the card height
   cornerSize: 0.16, // small symbol in two corners (0 = off)
-  weight: 0.05, // extra stroke around numbers + lines (thicker = more inside letters)
+  weight: 0.08, // extra stroke around numbers + lines (thicker = more inside letters)
   minInk: 0.2, // a cell needs this much cover to belong to a part
   // behind the symbol
   halo: 0.62, // halo size (part of the card width)
@@ -77,7 +77,8 @@ export const CARDS = {
     ringWidth: 1.7, // porthole line thickness (letter heights)
     symbolSize: 0.3, // big symbol, part of the card height
     heavy: '@#', // solid inside of the symbol
-    soft: '%&', // its edge
+    soft: '@#', // its edge (same as solid = clean)
+    solidFrom: 0.5, // a symbol cell needs this much cover (higher = clean edge, no thin outline)
     box: 0.19, // corner signs: height, part of the card height (0 = off)
     boxFrame: false, // a frame around the corner signs
     field: '@%#&*+=$0123456789ABCDEFGHKLMNPRSTUVXYZ', // letters that fill the card
@@ -659,7 +660,7 @@ function paintNeon(face: CardFace, font: string, dpr: number): CardPicture {
         const c = covers[i][y * C + x]
         if (c > bc) (bc = c), (best = i)
       }
-      if (best >= 0 && bc >= ink) {
+      if (best >= 0 && bc >= Math.max(ink, N.solidFrom)) {
         const t = 0.62 + 0.16 * r
         const col = neonGrad(parts[best].hex)(t)
         const c2 = pick(bc > 0.55 ? N.heavy : N.soft, rnd(x, y, 4))

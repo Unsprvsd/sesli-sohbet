@@ -139,7 +139,7 @@ export const SCENES: Scene[] = [
         n('neon.border', 'letter border thickness', 0.5, 4, 0.1), { key: 'neon.borderLetters', label: 'border / ring letters', kind: 'text' },
         n('neon.ring', 'porthole size', 0, 0.5, 0.01, '0 = no porthole'), n('neon.ringWidth', 'porthole line', 0.5, 4, 0.1),
         n('neon.box', 'corner signs', 0, 0.3, 0.01, '0 = none'), { key: 'neon.boxFrame', label: 'frame around corner signs', kind: 'bool' }),
-      ...grp('neon symbol', n('neon.symbolSize', 'symbol size', 0.15, 0.6, 0.01), { key: 'neon.heavy', label: 'solid letters', kind: 'text' }, { key: 'neon.soft', label: 'edge letters', kind: 'text' },
+      ...grp('neon symbol', n('neon.symbolSize', 'symbol size', 0.15, 0.6, 0.01), { key: 'neon.heavy', label: 'solid letters', kind: 'text' }, { key: 'neon.soft', label: 'edge letters', kind: 'text' }, n('neon.solidFrom', 'clean edge', 0.1, 0.9, 0.01, 'higher = less thin outline'),
         n('neon.dots', 'wild: coloured lights', 0, 16, 1)),
       ...grp('neon field', { key: 'neon.field', label: 'field letters', kind: 'text' }, n('neon.fieldDensity', 'how full', 0, 1, 0.02), n('neon.fieldBright', 'brightness', 0, 1, 0.02),
         n('neon.fieldInside', 'inside the porthole', 0, 1.5, 0.05), n('neon.patches', 'bright / dark patches', 0, 1, 0.05)),
