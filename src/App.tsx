@@ -1,12 +1,14 @@
 import { useCallback, useState } from 'react'
 import Login, { type LoginInfo } from './components/Login'
 import Lobby from './components/Lobby'
+import { releaseName } from './oneTab'
 
 export default function App() {
   const [session, setSession] = useState<LoginInfo | null>(null)
   const [loginError, setLoginError] = useState<string | null>(null)
   // Stable function, so the lobby's "not found" timer is not restarted.
   const fail = useCallback((msg: string) => {
+    releaseName()
     setLoginError(msg)
     setSession(null)
   }, [])
@@ -29,7 +31,10 @@ export default function App() {
       serverName={session.serverName}
       srv={session.srv}
       password={session.password}
-      onLogout={() => setSession(null)}
+      onLogout={() => {
+        releaseName()
+        setSession(null)
+      }}
       onFail={fail}
     />
   )

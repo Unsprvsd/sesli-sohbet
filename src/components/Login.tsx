@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { APP_NAME, LOGO_SMALL } from './Bits'
 import AsciiBackground from './AsciiBackground'
 import { MAX_SERVER_NAME, cleanName, createServer, serverKey } from '../server'
+import { claimName, releaseName } from '../oneTab'
 
 export type LoginInfo = { name: string; serverName: string; srv: string; password: string }
 
@@ -52,7 +53,12 @@ export default function Login({ onLogin, error: initialError = null }: Props) {
     setError(null)
     setBusy(true)
     try {
+      if (!(await claimName(n))) {
+        setError(`"${n}" is already logged in in another tab. Use that tab, or close it first.`)
+        return
+      }
       if (mode === 'create' && (await createServer(s, password)) === 'exists') {
+        releaseName()
         setError('This browser already has a server with this name. Use "Join" instead.')
         return
       }
@@ -60,6 +66,7 @@ export default function Login({ onLogin, error: initialError = null }: Props) {
       save(SERVER_KEY, s)
       onLogin({ name: n, serverName: s, srv: await serverKey(s), password })
     } catch {
+      releaseName()
       setError('Something went wrong. Reload the page and try again.')
     } finally {
       setBusy(false)
