@@ -9,7 +9,10 @@ import { MAX_PLAYERS, canPlay, type Action, type Card, type Suit, type UfoView }
  *  Anyone opens a table with + in the Games section (pick a game); it exists while
  *  someone sits at it (presence `game` / `gameKind` / `gameName`, no server).
  *  The game itself runs in the browser of whoever opened the table (src/games/). */
-export const GAMES = [{ kind: 'ufo', name: 'UFO', note: 'card game · 2–6 players' }] as const
+export const GAMES = [
+  { kind: 'ufo', name: 'UFO', note: 'card game · 2–6 players' },
+  { kind: 'blackjack', name: 'Blackjack', note: 'against the house · 1–6 players' },
+] as const
 
 export type GameKind = (typeof GAMES)[number]['kind']
 

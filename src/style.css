@@ -2150,3 +2150,113 @@ button.shop-item:disabled {
     margin-bottom: 47px; /* the bar + its top line */
   }
 }
+
+/* ---- Blackjack table: the dealer on top, the players in a row, my bet / buttons at the bottom ---- */
+.deck-card {
+  position: relative;
+  flex: none;
+}
+.deck-card canvas {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+.bj-board {
+  align-items: center;
+}
+.bj-dealer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.bj-label {
+  font-size: 13px;
+  color: var(--strong);
+}
+.bj-hand {
+  display: flex;
+  justify-content: center;
+  min-height: 20px;
+}
+.bj-hand .deck-card + .deck-card {
+  margin-left: -30px;
+}
+.bj-hand.small .deck-card + .deck-card {
+  margin-left: var(--ov, -36px);
+}
+.bj-slot-empty {
+  width: 83px;
+  height: 123px;
+  border: 1px dashed var(--line);
+}
+.bj-message {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  min-height: 18px;
+}
+.bj-seats {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 100%;
+}
+.bj-seat {
+  min-width: 100px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+/* my own hand: "you" on top and a very thin white line around it */
+.bj-seat.me {
+  border: 1px solid var(--strong);
+}
+.bj-you {
+  color: var(--strong);
+  font-weight: 600;
+}
+.bj-seat.out {
+  opacity: 0.7;
+}
+.win-text {
+  color: var(--strong);
+}
+.bj-controls {
+  align-self: center;
+  border: 1px solid var(--line-2);
+  padding: 14px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.bj-controls.turn {
+  border-color: var(--strong);
+}
+.bj-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.bj-chips .chip {
+  padding: 2px 12px;
+}
+.bj-actions {
+  display: flex;
+  gap: 10px;
+}
+.bj-full {
+  align-self: center;
+}
+/* the numbers that matter (my total, my points) are bright */
+.bj-num {
+  color: var(--strong);
+  font-weight: 600;
+}

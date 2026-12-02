@@ -1,0 +1,53 @@
+import { useLayoutEffect, useRef } from 'react'
+import { DeckPainter, type DeckFace } from '../ascii/scenes/deck'
+
+/** One painter for the whole app: card pictures are cached in it. */
+let painter: DeckPainter | null = null
+const getPainter = () => {
+  if (!painter) painter = new DeckPainter(getComputedStyle(document.body).fontFamily || 'monospace')
+  painter.sync()
+  return painter
+}
+
+/** room around the card for the glow (css px) */
+const PAD = 6
+
+type Props = {
+  face: DeckFace
+  /** 1 = real size (about 138 x 205 px) */
+  scale?: number
+  className?: string
+  title?: string
+}
+
+/** A playing card (src/ascii/scenes/deck.ts) as a small canvas, with the line glow. */
+export default function DeckCardView({ face, scale = 1, className = '', title }: Props) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const p = getPainter().picture(face)
+  const w = Math.round(p.w * scale), h = Math.round(p.h * scale)
+
+  // draw BEFORE the screen updates (layout effect), so a changed face never shows the old picture
+  useLayoutEffect(() => {
+    const c = ref.current
+    if (!c) return
+    const dpr = window.devicePixelRatio || 1
+    c.width = Math.round((w + PAD * 2) * dpr)
+    c.height = Math.round((h + PAD * 2) * dpr)
+    const g = c.getContext('2d')!
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    g.clearRect(0, 0, w + PAD * 2, h + PAD * 2)
+    getPainter().draw(g, face, PAD, PAD, w / p.w)
+  }, [p, w, h, face.suit, face.rank])
+
+  return (
+    <div className={`deck-card ${className}`} data-card={`${face.rank}:${face.suit}`} title={title} style={{ width: w, height: h }}>
+      <canvas ref={ref} style={{ width: w + PAD * 2, height: h + PAD * 2, left: -PAD, top: -PAD }} />
+    </div>
+  )
+}
+
+/** size of a card on the screen at this scale (css px) */
+export function deckCardSize(scale = 1) {
+  const p = getPainter().picture({ suit: 'spades', rank: 'back' })
+  return { w: Math.round(p.w * scale), h: Math.round(p.h * scale) }
+}

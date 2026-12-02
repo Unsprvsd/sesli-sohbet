@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLobby } from '../lobby'
 import { useTank } from '../aquarium/useTank'
 import { ufoPid, useUfo } from '../games/useUfo'
+import { useBlackjack } from '../games/useBlackjack'
 import { MAX_FISH, fishPrice } from '../aquarium/tank'
 import {
   MAX_CHANNEL_NAME,
@@ -32,6 +33,7 @@ import {
 } from '../voice'
 import { APP_NAME, CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
 import GameRoom, { GAMES, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
+import BlackjackRoom from './BlackjackRoom'
 import Environment, { ENVIRONMENTS, isEnvId, type EnvId } from './Environment'
 import Chat from './Chat'
 import ScreenView from './ScreenView'
@@ -117,6 +119,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onAqua,
     sendUfo,
     onUfo,
+    sendBj,
+    onBj,
   } = useLobby(name, password, srv, lobbyEpoch)
 
   // --- environments (aquarium) ------------------------------------------
@@ -232,12 +236,25 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   // --- the card game at my table (src/games/useUfo.ts) -------------------
   const ufo = useUfo({
     srv,
-    table: game?.id ?? null,
+    table: game?.kind === 'ufo' ? game.id : null,
     selfId,
     pid,
-    seated: game ? rawUsers.filter((u) => u.game === game.id) : [],
+    seated: game?.kind === 'ufo' ? rawUsers.filter((u) => u.game === game.id) : [],
     send: sendUfo,
     listen: onUfo,
+    points: gullScore,
+    addScore,
+    setHosting,
+  })
+  // --- blackjack at my table (src/games/useBlackjack.ts): same idea, the opener is the house
+  const bj = useBlackjack({
+    srv,
+    table: game?.kind === 'blackjack' ? game.id : null,
+    selfId,
+    pid,
+    seated: game?.kind === 'blackjack' ? rawUsers.filter((u) => u.game === game.id) : [],
+    send: sendBj,
+    listen: onBj,
     points: gullScore,
     addScore,
     setHosting,
@@ -1145,7 +1162,20 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             />
           )}
 
-          {game && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+          {game?.kind === 'blackjack' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+            <BlackjackRoom
+              table={game}
+              myName={name}
+              pid={pid}
+              view={bj.view}
+              viewAt={bj.viewAt}
+              onAction={bj.doAction}
+              onLeave={() => setGame(null)}
+              myPoints={gullScore}
+            />
+          )}
+
+          {game?.kind === 'ufo' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
             <GameRoom
               table={game}
               myName={name}

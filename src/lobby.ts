@@ -11,6 +11,7 @@ import {
 } from './server'
 import type { SignedTank } from './aquarium/tank'
 import { isUfoMsg, type UfoListener, type UfoMsg } from './games/useUfo'
+import { isBjMsg, type BjListener, type BjMsg } from './games/useBlackjack'
 
 // What every user shares with everyone else.
 export type Presence = {
@@ -215,6 +216,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
   const aquaListenersRef = useRef(new Set<AquaListener>())
   const ufoActionRef = useRef<MessageAction<UfoMsg> | null>(null)
   const ufoListenersRef = useRef(new Set<UfoListener>())
+  const bjActionRef = useRef<MessageAction<BjMsg> | null>(null)
+  const bjListenersRef = useRef(new Set<BjListener>())
   const refreshRef = useRef<() => void>(() => {})
   const messagesRef = useRef<ChatMessage[]>([])
   // Survives reconnects, so my state is restored after rejoining.
@@ -289,6 +292,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     aquaActionRef.current = aquaAction
     const ufoAction = room.makeAction<UfoMsg>('ufo')
     ufoActionRef.current = ufoAction
+    const bjAction = room.makeAction<BjMsg>('bj')
+    bjActionRef.current = bjAction
     presenceRef.current = presence
     chatRef.current = chat
     configActionRef.current = configAction
@@ -340,6 +345,10 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
       ufoAction.onMessage((data, ctx) => {
         if (!isUfoMsg(data)) return
         for (const fn of ufoListenersRef.current) fn(data, ctx.userId)
+      }),
+      bjAction.onMessage((data, ctx) => {
+        if (!isBjMsg(data)) return
+        for (const fn of bjListenersRef.current) fn(data, ctx.userId)
       }),
       room.onError((e) => {
         if (e.code === 'decrypt-failed') {
@@ -451,9 +460,24 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     }
   }, [])
 
+  /** Blackjack: send a message (to everyone; views name their receiver). */
+  const sendBj = useCallback((msg: BjMsg) => {
+    bjActionRef.current?.send(msg).catch(() => {})
+  }, [])
+
+  /** Blackjack: listen for messages from others. Returns "stop listening". */
+  const onBj = useCallback((fn: BjListener) => {
+    bjListenersRef.current.add(fn)
+    return () => {
+      bjListenersRef.current.delete(fn)
+    }
+  }, [])
+
   return {
     sendUfo,
     onUfo,
+    sendBj,
+    onBj,
     sendAqua,
     onAqua,
     users,

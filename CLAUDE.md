@@ -250,6 +250,16 @@ Discord/
   on top of the tank; UFO no final card penalty when the turn comes straight back (2 players).
 - One tab per name (2026-12-01, LIVE 1aae19a): the same username can be logged in in only
   one tab of a browser (Web Locks, `src/oneTab.ts`). Two-tab tests need two different names.
+- Playing card deck (2026-12-02, local, studio only, user pressed Final): 52 cards + 2 jokers + back,
+  `src/ascii/scenes/deck.ts`, studio "playing cards (52 + jokers)" (final.json "deck"). Same neon look as the
+  UFO cards (reads `CARDS.neon`): thin EMPTY outline suit signs, letter field behind, J/Q/K + joker letter-art
+  portraits, neon lattice back, line glow on signs / corner numbers / portraits. Not in a game yet.
+  vault/Decisions/043.
+- Blackjack (2026-12-02, local, not pushed, tested with 2 panes on localhost): game kind `blackjack` at the game
+  tables, you vs the house (the table opener's browser is the dealer). Basic rules: hit / stand only, win 1:1,
+  blackjack 3:2, dealer stands on 17; everyone picks their own bet (chips); players in turn. Rules
+  `src/games/blackjack.ts`, network `src/games/useBlackjack.ts` (lobby action `bj`), screen
+  `src/components/BlackjackRoom.tsx`, cards `DeckCardView.tsx` (the new deck). vault/Decisions/044.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
