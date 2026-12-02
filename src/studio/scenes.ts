@@ -14,6 +14,7 @@ import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, startFish3 } from '../ascii/scenes/f
 import { TANKVIEW, startTankView, tankSurfaceY } from '../ascii/scenes/tankview'
 import { DECOR } from '../ascii/scenes/decor'
 import { CARDS, startCards } from '../ascii/scenes/cards'
+import { DECK, startDeck } from '../ascii/scenes/deck'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -163,6 +164,33 @@ export const SCENES: Scene[] = [
     ],
     mount(canvas) {
       return { stop: startCards(canvas) }
+    },
+  },
+  {
+    id: 'deck',
+    name: 'playing cards (52 + jokers)',
+    where: 'not in the app yet (a normal card deck for future games)',
+    note: 'A normal playing-card deck in the same neon look as the UFO cards. Card size, body colour, fade and line width come from the "UFO cards" scene. Hearts + diamonds red, clubs + spades white. J / Q / K = letter-art portraits, joker = jester, back = neon diamond lattice. "show" = a few or the whole deck.',
+    settings: DECK,
+    knobs: [
+      { key: 'show', label: 'show', kind: 'choice', options: { 'a few (real size)': 'some', 'whole deck (smaller)': 'all' } },
+      { key: 'labels', label: 'names under cards', kind: 'bool' },
+      ...grp('colours', color('red', 'red suits'), color('white', 'white suits'), color('accent', 'gold (crowns, emblems)')),
+      { key: 'field', label: 'letters fill the card (like UFO)', kind: 'bool' },
+      ...grp('number cards', { key: 'pipStyle', label: 'suit signs', kind: 'choice', options: { 'thin empty outline (like UFO)': 'outline', 'filled with letters': 'letters' } }, n('pip', 'suit sign size', 0.08, 0.22, 0.005), n('aceSize', 'ace sign size (x)', 1, 3, 0.1),
+        { key: 'fill', label: 'letters inside', kind: 'text' },
+        n('fillBright', 'letter brightness', 0.3, 1, 0.02),
+        n('clubHole', 'club: hole size', 0, 0.2, 0.005), n('clubOpen', 'club: letters left out', 0, 0.8, 0.05, 'higher = airier inside'), n('minInk', 'clean edge', 0.1, 0.9, 0.01, 'higher = smoother edge')),
+      ...grp('corner signs', n('index', 'rank size', 0.04, 0.12, 0.005), n('cornerSuit', 'small suit size', 0.02, 0.09, 0.005)),
+      ...grp('J Q K + joker', { key: 'inside', label: 'letters', kind: 'text' },
+        n('faceBright', 'brightness', 0.3, 1, 0.02), { key: 'frame', label: 'frame around portraits', kind: 'bool' }),
+      ...grp('sign line glow', n('lineGlow', 'glow strength', 0, 4, 0.1, '0 = off. Only the thin lines of the suit signs glow'), n('lineGlowSize', 'glow size (px)', 0, 10, 0.5)),
+      ...grp('back', color('backA', 'colour A'), color('backB', 'colour B'), n('backStep', 'lattice size (letters)', 4, 24, 2),
+        n('backBright', 'brightness', 0.3, 1, 0.02), n('medallion', 'medallion size', 0.1, 0.4, 0.01)),
+      ...grp('light', n('glow', 'glow', 0, 1.5, 0.05), n('glowSize', 'glow size', 0, 8, 0.5), n('glowFrom', 'glow from brightness', 0, 1, 0.02)),
+    ],
+    mount(canvas) {
+      return { stop: startDeck(canvas) }
     },
   },
   {
