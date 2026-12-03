@@ -2311,21 +2311,22 @@ button.shop-item:disabled {
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 /* room around the oval for the seats on its edge */
 .pk-table-wrap {
   flex: 1;
-  min-height: 360px;
+  min-height: 460px;
   width: 100%;
-  max-width: 860px;
-  padding: 64px 90px 40px;
+  max-width: 1200px;
+  padding: 72px 110px 46px;
   display: flex;
 }
 .pk-table {
   position: relative;
   flex: 1;
-  min-height: 230px;
+  min-height: 320px;
   border: 1px solid var(--line-2);
   border-radius: 50%;
   /* a second, fainter line inside: the edge of the felt */
@@ -2343,11 +2344,9 @@ button.shop-item:disabled {
 }
 .pk-board-cards {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 .pk-slot {
-  width: 55px;
-  height: 82px;
   border: 1px dashed var(--line);
 }
 .pk-slot.big {
@@ -2355,7 +2354,7 @@ button.shop-item:disabled {
   height: 127px;
 }
 .pk-pot {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--muted);
 }
 /* a point on the table's edge; the seat box and its bet hang around it */
@@ -2434,13 +2433,62 @@ button.shop-item:disabled {
   transform: translateY(-4px);
 }
 /* me at the bottom: my cards on the left, my buttons on the right */
-.pk-me {
+/* wide screen: my cards + buttons in a column against the left side, the table fills the rest */
+.pk-board {
+  flex-direction: row;
+  align-items: stretch;
+}
+.pk-main {
+  flex: 1;
+  min-width: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 24px;
+  gap: 6px;
+}
+.pk-me {
+  order: -1;
+  flex-shrink: 0;
+  width: 300px;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
   border: 1px solid var(--line-2);
-  padding: 12px 20px;
-  max-width: 100%;
+  padding: 16px 14px;
+}
+.pk-me .pk-actions {
+  min-width: 0;
+  width: 100%;
+}
+.pk-board > .bj-full {
+  order: -1;
+  align-self: center;
+}
+/* the layout follows the width of the game area itself (not the whole window) */
+.game-view:has(> .pk-board) {
+  container-type: inline-size;
+}
+@container (max-width: 980px) {
+  .pk-board {
+    flex-direction: column;
+    align-items: center;
+  }
+  .pk-me {
+    order: 0;
+    width: auto;
+    max-width: 100%;
+    flex-direction: row;
+    gap: 24px;
+    padding: 12px 20px;
+  }
+  .pk-me .pk-actions {
+    min-width: 300px;
+  }
+  .pk-main {
+    width: 100%;
+  }
 }
 .pk-me.turn {
   border-color: var(--strong);

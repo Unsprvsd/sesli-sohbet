@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import DeckCardView from './DeckCardView'
+import { useEffect, useRef, useState } from 'react'
+import DeckCardView, { deckCardSize } from './DeckCardView'
 import { BIG_BLIND, BUY_MAX, BUY_MIN, SMALL_BLIND, STREET_NAMES, type Action, type PkView, type PlayerView } from '../games/poker'
 import type { TableInfo } from './GameRoom'
 
@@ -108,7 +108,9 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
       ? seatedCount < 2
         ? 'waiting for players · 2–6 needed'
         : `next hand in ${left}s`
-      : phase === 'play'
+      : phase === 'play' && view.runout
+        ? `all-in · ${view.street === 0 ? 'the flop is coming…' : view.street === 1 ? 'the turn is coming…' : view.street === 2 ? 'the river is coming…' : 'showdown…'}`
+        : phase === 'play'
         ? `${STREET_NAMES[view.street]} · ${view.turn === pid ? 'your turn' : `${nameOf(view.turn)}'s turn`}${left ? ` · ${left}s` : ''}`
         : winners.length
           ? winners.map((w) => `${w.pid === pid ? 'you' : w.name} ${w.pid === pid ? 'win' : 'wins'} ${w.won}${w.best ? ` · ${w.best}` : ''}`).join(' · ')
@@ -117,6 +119,20 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
   const best = new Set(phase === 'end' && view?.showdown ? winners.flatMap((w) => w.bestCards) : [])
   /** board cards: the winning five stay bright, the rest fade; players' own cards never fade */
   const cardClass = (uid: number, board = false) => (best.size ? (best.has(uid) ? 'pk-best' : board ? 'pk-dim' : '') : '')
+
+  // ---- the middle cards grow with the table: as big as fits (5 cards across ~60 % of its width)
+  const tableRef = useRef<HTMLDivElement>(null)
+  const [tableSize, setTableSize] = useState({ w: 700, h: 360 })
+  useEffect(() => {
+    const el = tableRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setTableSize({ w: el.clientWidth, h: el.clientHeight }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [!!view])
+  const one = deckCardSize(1)
+  const boardScale = Math.max(0.3, Math.min(0.85, (tableSize.w * 0.62 - 40) / (5 * one.w), (tableSize.h * 0.46) / one.h))
+  const slot = deckCardSize(boardScale)
 
   return (
     <div className="env-view game-view">
@@ -140,9 +156,10 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
           <div className="hand-empty muted">connecting to the table…</div>
         ) : (
           <>
+            <div className="pk-main">
             {/* the table: an oval with the seats on its edge */}
             <div className="pk-table-wrap">
-              <div className="pk-table">
+              <div className="pk-table" ref={tableRef}>
                 <div className="pk-center">
                   <div className="pk-board-cards">
                     {Array.from({ length: 5 }, (_, i) => {
@@ -151,12 +168,12 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
                         <DeckCardView
                           key={c.uid}
                           face={c}
-                          scale={0.4}
+                          scale={boardScale}
                           className={`deal-in ${cardClass(c.uid, true)}`}
-                          style={{ ['--d' as string]: `${i < 3 ? i * 120 : 0}ms` }}
+                          style={{ ['--d' as string]: `${i < 3 ? i * 260 : 0}ms` }}
                         />
                       ) : (
-                        <div key={`e${i}`} className="pk-slot" />
+                        <div key={`e${i}`} className="pk-slot" style={{ width: slot.w, height: slot.h }} />
                       )
                     })}
                   </div>
@@ -200,7 +217,7 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
                               <DeckCardView
                                 key={c ? c.uid : `b${view.hand}${i}`}
                                 face={c ?? BACK}
-                                scale={0.24}
+                                scale={0.3}
                                 className={c ? `flip-in ${cardClass(c.uid)}` : 'deal-in'}
                                 style={{ ['--d' as string]: `${(i * ring.length + k) * 90}ms` }}
                               />
@@ -218,6 +235,7 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
             </div>
 
             <div className="bj-message">{message}</div>
+            </div>
 
             {/* me: my two cards + the buttons next to them */}
             {me ? (
