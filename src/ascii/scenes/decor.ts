@@ -206,31 +206,41 @@ export type DecorGrid = {
 /** a fish as the decor sees it: X, Y on the front-glass plane (px), t = depth 0..1, r = radius (px) */
 export type FishNear = { X: number; Y: number; t: number; r: number }
 
-/** Plants / anemone bend away from fish: a spring per object (push -1..1, moves smoothly,
- *  swings back after the fish has gone). Kept per object, works in the worker too. */
-const springs = new WeakMap<DecorItem, { p: number; v: number; last: number }>()
-function pushOf(g: DecorGrid, it: DecorItem, time: number, baseX: number, width: number, height: number) {
+/** Plants / anemone bend away from fish, EVERY PART ON ITS OWN: each stem, each leaf, each
+ *  tentacle has its own spring (push -1..1: moves smoothly, overshoots a little, swings back
+ *  after the fish has gone) with its own stiffness, so they all go their own way.
+ *  Kept per object + part key; works in the worker too. */
+type Spring = { p: number; v: number; last: number }
+const springs = new WeakMap<DecorItem, Map<number, Spring>>()
+/** how hard the fish push at a point (front-glass px X / Y), away from them: -1..1.
+ *  rx / ry = how far the push reaches from that point (without the fish size) */
+function fishPush(g: DecorGrid, it: DecorItem, X: number, Y: number, rx: number, ry: number) {
   const S = DECOR
-  let st = springs.get(it)
-  if (!st) springs.set(it, (st = { p: 0, v: 0, last: time }))
+  if (S.plantPush <= 0 || !g.fish.length) return 0
+  let goal = 0
+  const zr = 0.12 * S.pushReach
+  for (const f of g.fish) {
+    const dz = Math.abs(f.t - it.t)
+    if (dz > zr) continue
+    const ax = (rx + f.r * 1.2) * S.pushReach, ay = (ry + f.r) * S.pushReach
+    const dx = X - f.X, dy = Y - f.Y
+    const d = Math.hypot(dx / ax, dy / ay)
+    if (d >= 1) continue
+    goal += (dx >= 0 ? 1 : -1) * (1 - d) * (1 - dz / zr) // away from the fish
+  }
+  return Math.max(-1, Math.min(1, goal))
+}
+/** the spring of one part (key) of an object: follows `goal`; `stiff` = this part's own speed */
+function spring(it: DecorItem, key: number, time: number, goal: number, stiff: number) {
+  const S = DECOR
+  let m = springs.get(it)
+  if (!m) springs.set(it, (m = new Map()))
+  let st = m.get(key)
+  if (!st) m.set(key, (st = { p: 0, v: 0, last: time }))
   const dt = Math.min(0.1, Math.max(0, time - st.last))
   st.last = time
-  let goal = 0
-  if (S.plantPush > 0)
-    for (const f of g.fish) {
-      // near in depth, inside the plant's height, near it sideways
-      const dz = Math.abs(f.t - it.t)
-      if (dz > 0.12 * S.pushReach) continue
-      if (f.Y < g.FLOOR_Y - height - f.r || f.Y > g.FLOOR_Y + f.r) continue
-      const reach = (width + f.r * 1.5) * S.pushReach
-      const dx = baseX - f.X
-      if (Math.abs(dx) > reach) continue
-      const k = (1 - Math.abs(dx) / reach) * (1 - dz / (0.12 * S.pushReach))
-      goal += (dx >= 0 ? 1 : -1) * k // away from the fish
-    }
-  goal = Math.max(-1, Math.min(1, goal))
-  // spring: follows the push, overshoots a little, swings back
-  const kS = 18 * S.pushSpring, damp = 5 * Math.sqrt(S.pushSpring)
+  if (goal === 0 && Math.abs(st.p) < 1e-4 && Math.abs(st.v) < 1e-4) return 0 // at rest
+  const kS = 18 * S.pushSpring * stiff, damp = 5 * Math.sqrt(S.pushSpring * stiff)
   st.v += ((goal - st.p) * kS - st.v * damp) * dt
   st.p += st.v * dt
   return st.p * S.plantPush
@@ -425,11 +435,11 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
   // slow water current: pushes the whole plant one way, then the other, never quite repeating
   const current = 0.6 * Math.sin(T * 0.37 + it.u * 2.1) + 0.4 * Math.sin(T * 0.23 + it.seed)
   const amp = S.sway * g.lineH * 3
-  // a fish passing through: the plant bends away from it (front-glass px -> this depth: * p.s)
-  const push = pushOf(g, it, time, X, (spread / p.s) + g.cellW * 2, H0 / p.s) * H0 * 0.35
+  // screen px at this depth -> front-glass px (where the fish are given)
+  const fX = (x: number) => X + (x - p.x) / p.s, fY = (y: number) => g.FLOOR_Y + (y - p.y) / p.s
   /** sideways push at height y: the current bends the stem, and a wave runs up it
    *  (the tip follows later than the bottom); ph = this stem's own small delay */
-  const swayX = (y: number, ph: number) => {
+  const swayX = (y: number, ph: number, push = 0) => {
     const hh = clamp01((p.y - y) / H0)
     const w = 0.55 * Math.sin(T - hh * 2.2 + ph) + 0.25 * Math.sin(T * 1.73 - hh * 3.1 + ph * 1.3)
     return amp * Math.pow(hh, 1.6) * (0.8 * current + w) + push * Math.pow(hh, 1.2)
@@ -468,16 +478,22 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
       }
   }
 
-  const stem = (x0: number, y0: number, h: number, lean: number, curve: number, sd: number, ph: number) => {
+  /** own push of one stem: the fish near its middle bend it away (px at this depth) */
+  const stemPush = (x0: number, y0: number, h: number, lean: number, sd: number) => {
+    const mx = x0 + lean * h * 0.5, my = y0 - h * 0.5
+    const goal = fishPush(g, it, fX(mx), fY(my), (g.cellW * 3 + leafLen) / p.s, (h * 0.55) / p.s)
+    return spring(it, sd, time, goal, 0.6 + 0.8 * hash(sd, 9)) * h * 0.45
+  }
+  const stem = (x0: number, y0: number, h: number, lean: number, curve: number, sd: number, ph: number, push: number) => {
     const steps = Math.max(2, Math.ceil(h / g.lineH))
-    const base = swayX(y0, ph)
+    const base = swayX(y0, ph, push)
     let prevX = x0
     let side = hash(sd, 1) < 0.5 ? -1 : 1
     for (let k = 0; k <= steps; k++) {
       const s = k / steps
       const y = y0 - s * h
       if (y < topY) break
-      const x = x0 + (lean * s + curve * s * s) * h + swayX(y, ph) - base
+      const x = x0 + (lean * s + curve * s * s) * h + swayX(y, ph, push) - base
       const dx = x - prevX
       prevX = x
       const sCode = Math.abs(dx) < g.cellW * 0.45 ? 124 /* | */ : dx > 0 ? 47 /* / */ : 92 /* \ */
@@ -492,7 +508,11 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
       for (const sg of both ? [-1, 1] : [side]) {
         const len = leafLen * (0.7 + 0.45 * hash(k, sd, 4 + sg)) * (1 - 0.35 * s)
         // leaves on the side the water pushes to lie flatter; each one flutters a bit
-        const ang = 0.25 + P.up * (0.6 + 0.9 * s) - sg * bend * 0.6
+        // each leaf also has its own spring: the fish right next to it flick it aside
+        const lk = sd * 1000 + k * 2 + (sg > 0 ? 1 : 0)
+        const lGoal = fishPush(g, it, fX(x + sg * len * 0.5), fY(y), (len * 0.6) / p.s, (len * 0.5) / p.s)
+        const lPush = spring(it, lk, time, lGoal, 0.8 + 1.4 * hash(lk, 3))
+        const ang = 0.25 + P.up * (0.6 + 0.9 * s) - sg * bend * 0.6 - sg * lPush * 0.8
           + Math.sin(time * 1.3 + k * 0.9 + sd) * 0.1 * S.flutter
           + Math.sin(time * 2.9 + k * 2.3) * 0.04 * S.flutter
         leaf(x, y, sg, Math.max(0.05, Math.min(1.45, ang)), len, b, atTop, sd * 31 + k * 2 + (sg > 0 ? 1 : 0))
@@ -516,12 +536,14 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
     const hasBranch = rnd() < S.branches
     const at = 0.25 + rnd() * 0.35, bSide = rnd() < 0.5 ? -1 : 1, bh = 0.5 + rnd() * 0.3
     const ph = rnd() * 0.9 // stems move almost together, not exactly
-    stem(x0, p.y, h, lean, curve, sd, ph)
+    const push = stemPush(x0, p.y, h, lean, sd)
+    stem(x0, p.y, h, lean, curve, sd, ph, push)
     if (hasBranch) {
-      // side branch from a point on the stem, bending back up
+      // side branch from a point on the stem, bending back up; it gets its own push on top
       const by = p.y - at * h
-      const bx = x0 + (lean * at + curve * at * at) * h + swayX(by, ph)
-      stem(bx, by, h * (1 - at) * bh, lean + bSide * 0.4, -bSide * 0.3, sd + 500, ph)
+      const bx = x0 + (lean * at + curve * at * at) * h + swayX(by, ph, push) - swayX(p.y, ph, push)
+      const bH = h * (1 - at) * bh
+      stem(bx, by, bH, lean + bSide * 0.4, -bSide * 0.3, sd + 500, ph, stemPush(bx, by, bH, lean + bSide * 0.4, sd + 500))
     }
   }
 }
@@ -545,8 +567,6 @@ function anemone(g: DecorGrid, it: DecorItem, time: number) {
   const cx = p.x, cy = p.y - colH // centre of the ring
   const T = time * S.anemSpeed
   const current = 0.6 * Math.sin(T * 0.37 + it.u * 2.1) + 0.4 * Math.sin(T * 0.23 + it.seed)
-  // a fish passing through: the tentacles bend away from it
-  const push = pushOf(g, it, time, X, (R * 2.2) / p.s, H0 / p.s) * 1.2
   const inSet = S.anemLetters || '='
   const edgeSet = S.anemEdge || 'o'
   const tipSet = S.anemTips || 'O'
@@ -572,6 +592,10 @@ function anemone(g: DecorGrid, it: DecorItem, time: number) {
     const x0 = cx + R * tn.rr * ca, y0 = cy + R * 0.28 * tn.rr * sa // disc seen a bit from above
     // start direction: up, opened to the side by where the root sits on the disc
     const open = ca * tn.rr * 1.2 * S.anemFan + tn.curl * 0.3
+    // this tentacle's own push: a fish near its middle bends it away (own spring speed)
+    const mx = x0 + Math.sin(open) * tn.len * 0.5, my = y0 - Math.cos(open) * tn.len * 0.5
+    const goal = fishPush(g, it, X + (mx - p.x) / p.s, g.FLOOR_Y + (my - p.y) / p.s, (g.cellW * 2) / p.s, (tn.len * 0.5) / p.s)
+    const push = spring(it, tn.sd, time, goal, 0.6 + 0.9 * hash(tn.sd, 5)) * 1.2
     const steps = Math.max(4, Math.ceil(tn.len / (g.lineH * 0.55)))
     const thick0 = g.cellW * 1.5 * S.anemThick
     let x = x0, y = y0, ang = open, px = x0, py = y0
