@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import DeckCardView, { deckCardSize } from './DeckCardView'
-import { BIG_BLIND, BUY_MAX, BUY_MIN, SMALL_BLIND, STREET_NAMES, type Action, type PkView, type PlayerView } from '../games/poker'
+import { BIG_BLIND, BUY_MAX, BUY_MIN, SMALL_BLIND, STREET_NAMES, madeCards, type Action, type Card, type PkView, type PlayerView } from '../games/poker'
 import type { TableInfo } from './GameRoom'
 
 /** Poker table (Texas Hold'em): everyone around an oval table, the shared cards and the pot
@@ -118,7 +118,26 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
 
   const best = new Set(phase === 'end' && view?.showdown ? winners.flatMap((w) => w.bestCards) : [])
   /** board cards: the winning five stay bright, the rest fade; players' own cards never fade */
-  const cardClass = (uid: number, board = false) => (best.size ? (best.has(uid) ? 'pk-best' : board ? 'pk-dim' : '') : '')
+  // my hand so far: the cards that make it (my two + the board) get a yellow outline
+  const myHole = (me?.cards ?? []).filter((c): c is Card => !!c)
+  const made = me && me.inHand && !me.folded && myHole.length ? madeCards(myHole, view?.board ?? []) : { name: '', uids: [], onBoard: false }
+  const mine = new Set(made.uids)
+  // the mouse is on one of my cards: it lifts (CSS), and so do the middle cards that go with it
+  // (the same pair / trips, or the whole straight / flush / full house)
+  const [hoverUid, setHoverUid] = useState<number | null>(null)
+  const FIVE = ['straight', 'flush', 'full house', 'straight flush', 'royal flush']
+  const rankOf = new Map([...myHole, ...(view?.board ?? [])].map((c) => [c.uid, c.rank]))
+  const lifted = new Set(
+    hoverUid !== null && mine.has(hoverUid)
+      ? made.uids.filter((u) => FIVE.includes(made.name) || rankOf.get(u) === rankOf.get(hoverUid))
+      : [],
+  )
+  const cardClass = (uid: number, board = false) =>
+    [
+      mine.has(uid) ? 'pk-mine' : '',
+      board && lifted.has(uid) ? 'pk-lift' : '',
+      best.size ? (best.has(uid) ? 'pk-best' : board ? 'pk-dim' : '') : '',
+    ].join(' ')
 
   // ---- the middle cards grow with the table: as big as fits (5 cards across ~60 % of its width)
   const tableRef = useRef<HTMLDivElement>(null)
@@ -240,19 +259,25 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
             {/* me: my two cards + the buttons next to them */}
             {me ? (
               <div className={`pk-me ${myTurn ? 'turn' : ''}`}>
-                <div className="pk-hole">
-                  {me.cards.length > 0 ? (
-                    me.cards.map((c, i) =>
-                      c ? (
-                        <DeckCardView key={c.uid} face={c} scale={0.62} className={`deal-in ${cardClass(c.uid)}`} style={{ ['--d' as string]: `${i * 200}ms` }} />
-                      ) : null,
-                    )
-                  ) : (
-                    <>
-                      <div className="pk-slot big" />
-                      <div className="pk-slot big" />
-                    </>
-                  )}
+                <div className="pk-hand">
+                  <div className="pk-hole">
+                    {me.cards.length > 0 ? (
+                      me.cards.map((c, i) =>
+                        c ? (
+                          <div key={c.uid} className="pk-hole-slot" onMouseEnter={() => setHoverUid(c.uid)} onMouseLeave={() => setHoverUid(null)}>
+                            <DeckCardView face={c} scale={0.62} className={`deal-in ${cardClass(c.uid)}`} style={{ ['--d' as string]: `${i * 200}ms` }} />
+                          </div>
+                        ) : null,
+                      )
+                    ) : (
+                      <>
+                        <div className="pk-slot big" />
+                        <div className="pk-slot big" />
+                      </>
+                    )}
+                  </div>
+                  {/* what I have right now, in the same yellow as the outlines */}
+                  <div className={`pk-made ${made.onBoard ? 'muted' : ''}`}>{made.name && (made.onBoard ? `${made.name} (on the board)` : made.name)}</div>
                 </div>
 
                 <div className="pk-actions">

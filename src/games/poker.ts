@@ -182,6 +182,29 @@ export function bestHand(cards: Card[]): Ranked {
   return best
 }
 
+/** the cards that MAKE my hand right now, from my 2 cards + the board so far: the pair / two
+ *  pair / trips / quads, or all five of a straight / flush / full house. Only groups that use
+ *  at least one of MY cards count (a pair lying on the board belongs to everyone). Side cards
+ *  (kickers) and a bare high card are left out. Works before the flop too (a pocket pair).
+ *  `onBoard` = my best hand is only on the board (nothing of mine in it). */
+export function madeCards(hole: Card[], board: Card[]): { name: string; uids: number[]; onBoard: boolean } {
+  const cards = [...hole, ...board]
+  const mine = new Set(hole.map((c) => c.uid))
+  const pool = cards.length >= 5 ? bestHand(cards) : null
+  const five = pool ? cards.filter((c) => pool.cards.includes(c.uid)) : cards
+  const name = pool ? pool.name : ''
+  if (pool && ['straight', 'flush', 'full house', 'straight flush', 'royal flush'].includes(name)) {
+    const uses = pool.cards.some((u) => mine.has(u))
+    return { name, uids: uses ? pool.cards : [], onBoard: !uses }
+  }
+  const groups = new Map<Rank, Card[]>()
+  for (const c of five) groups.set(c.rank, [...(groups.get(c.rank) ?? []), c])
+  const made = [...groups.values()].filter((g) => g.length >= 2)
+  const minePart = made.filter((g) => g.some((c) => mine.has(c.uid)))
+  const label = name || (made.length ? 'pair' : '')
+  return { name: made.length ? label : '', uids: minePart.flat().map((c) => c.uid), onBoard: made.length > 0 && !minePart.length }
+}
+
 // ---------------------------------------------------------------- seats
 
 /** keep the player list in step with the people at the table (join / leave) */

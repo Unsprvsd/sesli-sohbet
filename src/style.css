@@ -2429,8 +2429,45 @@ button.shop-item:disabled {
 .deck-card.pk-dim {
   opacity: 0.35;
 }
+/* (translate, not transform: the deal animation owns transform) */
 .deck-card.pk-best {
-  transform: translateY(-4px);
+  translate: 0 -4px;
+}
+/* the cards that make MY hand (my two + the related board cards): thin yellow outline + soft glow */
+.deck-card.pk-mine {
+  border-radius: 5px;
+  box-shadow: 0 0 0 1.5px #f2c94c, 0 0 12px rgba(242, 201, 76, 0.45);
+  transition: box-shadow 0.3s ease;
+}
+.pk-hand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.pk-made {
+  min-height: 18px;
+  font-size: 13px;
+  color: #f2c94c;
+}
+.pk-made.muted {
+  color: var(--muted);
+}
+/* my own cards lift a little under the mouse */
+.pk-hole .deck-card {
+  transition: translate 0.18s ease, box-shadow 0.3s ease, filter 0.18s ease;
+}
+.pk-hole .deck-card:hover {
+  translate: 0 -10px;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.7));
+}
+/* ...and the middle cards that go with the card under the mouse lift with it */
+.pk-board-cards .deck-card {
+  transition: translate 0.18s ease, box-shadow 0.3s ease, opacity 0.3s ease;
+}
+.pk-board-cards .deck-card.pk-lift {
+  translate: 0 -8px;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.7));
 }
 /* me at the bottom: my cards on the left, my buttons on the right */
 /* wide screen: my cards + buttons in a column against the left side, the table fills the rest */
