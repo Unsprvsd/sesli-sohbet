@@ -63,6 +63,11 @@ const base = () => ({
   tailLight: '#ffd682',
   tailFrom: 0.15, // the tail colour starts behind this point (-1 tail .. +1 head)
   tailSoft: 0.6, // how long the colour change is
+  // ---- light dots (like the anemone): a few float up from the fish and fade ----
+  dots: 0.5, // new dots per second per fish (0 = off)
+  dotRise: 0.1, // how high they float (part of the screen height)
+  dotLife: 3, // seconds one dot lives
+  dotLetters: ".'*+o", // small -> big; colour = the flash colour (lightColor)
 })
 export type Fish3Settings = ReturnType<typeof base>
 export const FISH3: Fish3Settings = base()
@@ -195,6 +200,8 @@ export class Fish3Layer {
   private glowCv = document.createElement('canvas')
   private gx = this.glowCv.getContext('2d')!
   private matcher: ShapeAscii | null = null
+  /** light dots floating up from the fish (canvas px, depth zn for hiding behind decor) */
+  private dots: { x: number; y: number; zn: number; age: number; life: number; seed: number; col: string; letters: string; rise: number }[] = []
   private lut = new Uint8ClampedArray(256)
   private font: string
   private key = ''
@@ -246,7 +253,39 @@ export class Fish3Layer {
       f.boxAt = this.boxAt
       f.geo = this.geoAt?.() ?? null
       f.update(dt, this.W, this.H)
+      // now and then a light dot leaves the body
+      const S = (FISH3_BY_VIDEO[f.k] ?? { S: this.S }).S
+      if (S.dots > 0 && Math.random() < S.dots * dt) {
+        const half = (FISH2.size * this.H * f.scale()) / 2
+        this.dots.push({
+          x: f.x + (Math.random() - 0.5) * half * 1.2, y: f.y + (Math.random() - 0.6) * half * 0.4, zn: f.zn,
+          age: 0, life: S.dotLife * (0.7 + 0.6 * Math.random()), seed: Math.random(),
+          col: S.lightColor, letters: S.dotLetters || '.', rise: S.dotRise * this.H * (0.7 + 0.6 * Math.random()),
+        })
+      }
     }
+    for (const d of this.dots) d.age += dt
+    this.dots = this.dots.filter((d) => d.age < d.life)
+  }
+
+  /** the light dots: rise with a little wobble, light up quickly, fade slowly (+ glow) */
+  private drawDots() {
+    const { ctx, gx, cellW } = this
+    for (const d of this.dots) {
+      const ph = d.age / d.life
+      const fade = Math.sin(Math.PI * Math.min(1, ph * 1.4)) * (1 - ph)
+      if (fade < 0.04) continue
+      const x = d.x + Math.sin(ph * 5 + d.seed * 20) * cellW * 1.5
+      const y = d.y - ph * d.rise
+      if (this.occlusion && behindDecor(this.occlusion, x, y, this.W, this.H, d.zn)) continue
+      const a = Math.min(1, fade * 1.5) * (1 - 0.5 * FISH2.depth * d.zn)
+      const ch = d.letters[Math.min(d.letters.length - 1, Math.floor(fade * d.letters.length * (0.6 + 0.6 * d.seed)))]
+      ctx.fillStyle = gx.fillStyle = d.col
+      ctx.globalAlpha = gx.globalAlpha = a
+      ctx.fillText(ch, x, y)
+      gx.fillText(ch, x, y)
+    }
+    ctx.globalAlpha = gx.globalAlpha = 1
   }
 
   private toneTable() {
@@ -469,6 +508,7 @@ export class Fish3Layer {
       }
       ctx.globalAlpha = 1
     }
+    this.drawDots()
     // glow: the bright letters drawn small, stretched back up, added as light
     if (S.glow > 0) {
       ctx.save()
