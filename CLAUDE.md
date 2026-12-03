@@ -282,8 +282,8 @@ Discord/
   1.2 s pause after each betting round; all-in = board street by street (2.2 s); yellow outline on
   the cards that make my hand, hover lifts my card + its board cards; my panel left on wide screens.
 - Gifts (2026-12-04, local, not pushed): click someone's name in the online list → send them points
-  (1/5/10/20/50 or typed). Lobby `gull` types `gift` / `gift-ok`, resent until answered, paid once
-  per id, back after 30 s. `src/useGifts.ts`, `src/components/GiftBox.tsx`. vault/Decisions/047.
+  (1/5/10/20/50 or typed). Lobby `gull` type `gift`, straight across (paid once per id), everyone
+  sees "<giver> sent <receiver> N ~v~" bottom-right. `src/useGifts.ts`, `src/components/GiftBox.tsx`. vault/Decisions/047.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
