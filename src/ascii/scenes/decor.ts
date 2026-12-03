@@ -210,7 +210,7 @@ export type FishNear = { X: number; Y: number; t: number; r: number }
  *  tentacle has its own spring (push -1..1: moves smoothly, overshoots a little, swings back
  *  after the fish has gone) with its own stiffness, so they all go their own way.
  *  Kept per object + part key; works in the worker too. */
-type Spring = { p: number; v: number; last: number }
+type Spring = { g: number; p: number; v: number; last: number }
 const springs = new WeakMap<DecorItem, Map<number, Spring>>()
 /** how hard the fish push at a point (front-glass px X / Y), away from them: -1..1.
  *  rx / ry = how far the push reaches from that point (without the fish size) */
@@ -226,7 +226,9 @@ function fishPush(g: DecorGrid, it: DecorItem, X: number, Y: number, rx: number,
     const dx = X - f.X, dy = Y - f.Y
     const d = Math.hypot(dx / ax, dy / ay)
     if (d >= 1) continue
-    goal += (dx >= 0 ? 1 : -1) * (1 - d) * (1 - dz / zr) // away from the fish
+    // smooth falloff (smoothstep): the push grows and fades softly, no sudden start
+    const w = 1 - d, wz = 1 - dz / zr
+    goal += (dx >= 0 ? 1 : -1) * w * w * (3 - 2 * w) * wz * wz * (3 - 2 * wz) // away from the fish
   }
   return Math.max(-1, Math.min(1, goal))
 }
@@ -236,13 +238,22 @@ function spring(it: DecorItem, key: number, time: number, goal: number, stiff: n
   let m = springs.get(it)
   if (!m) springs.set(it, (m = new Map()))
   let st = m.get(key)
-  if (!st) m.set(key, (st = { p: 0, v: 0, last: time }))
+  if (!st) m.set(key, (st = { g: 0, p: 0, v: 0, last: time }))
   const dt = Math.min(0.1, Math.max(0, time - st.last))
   st.last = time
-  if (goal === 0 && Math.abs(st.p) < 1e-4 && Math.abs(st.v) < 1e-4) return 0 // at rest
-  const kS = 18 * S.pushSpring * stiff, damp = 5 * Math.sqrt(S.pushSpring * stiff)
-  st.v += ((goal - st.p) * kS - st.v * damp) * dt
-  st.p += st.v * dt
+  if (goal === 0 && Math.abs(st.g) < 1e-4 && Math.abs(st.p) < 1e-4 && Math.abs(st.v) < 1e-4) return 0 // at rest
+  // ease in / ease out, like water: 1) the goal itself glides (no jumps), 2) a critically
+  // damped spring follows it: starts with no speed, slows down at the end, no bouncing
+  const sp = S.pushSpring * stiff
+  st.g += (goal - st.g) * (1 - Math.exp(-dt * 2.5 * sp))
+  const kS = 9 * sp, damp = 2 * Math.sqrt(kS)
+  // small steps keep it smooth at low frame rates
+  const n = Math.max(1, Math.ceil(dt / (1 / 120)))
+  for (let i = 0; i < n; i++) {
+    const h = dt / n
+    st.v += ((st.g - st.p) * kS - st.v * damp) * h
+    st.p += st.v * h
+  }
   return st.p * S.plantPush
 }
 
