@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
-import { DeckPainter, deckColor, type DeckFace } from '../ascii/scenes/deck'
+import { DECK, DeckPainter, type DeckFace } from '../ascii/scenes/deck'
 
 const SUIT_SIGN = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' } as const
 
@@ -46,25 +46,34 @@ export default function DeckCardView({ face, scale = 1, className = '', title, s
     // shrinking a big picture a lot: the better (slower) smoothing keeps it from turning to noise
     g.imageSmoothingEnabled = true
     g.imageSmoothingQuality = 'high'
-    getPainter().draw(g, face, PAD, PAD, w / p.w)
     if (sharp && face.rank !== 'back' && face.rank !== 'joker') {
-      // dim the letters, then a crisp rank (top left) and a big suit sign (lower right)
-      g.globalCompositeOperation = 'source-over'
-      g.globalAlpha = 1
-      g.fillStyle = 'rgba(0, 0, 0, 0.62)'
-      g.fillRect(PAD + 2, PAD + 2, w - 4, h - 4)
-      const col = deckColor(face)
+      // small face-up card, in the deck's neon look: a thin outline in the suit colour, an empty
+      // black inside, a crisp rank (top left) and suit sign (lower right), everything softly glowing
+      // the deck's own red / white, unfaded: the small sign needs the full brightness to read
+      const col = face.suit === 'hearts' || face.suit === 'diamonds' ? DECK.red : DECK.white
       const font = getComputedStyle(document.body).fontFamily || 'monospace'
+      const x = PAD + 0.5, y = PAD + 0.5, cw = w - 1, ch = h - 1, r = Math.max(2, w * 0.07)
+      g.beginPath()
+      g.roundRect(x, y, cw, ch, r)
+      g.fillStyle = '#000'
+      g.fill()
+      g.shadowColor = col
+      g.shadowBlur = 6
+      g.strokeStyle = col
+      g.lineWidth = 1
+      g.stroke()
       g.fillStyle = col
+      g.shadowBlur = 5
       g.textBaseline = 'top'
       g.textAlign = 'left'
       g.font = `700 ${Math.round(h * 0.34)}px ${font}`
-      g.fillText(face.rank, PAD + w * 0.1, PAD + h * 0.07)
+      g.fillText(face.rank, PAD + w * 0.12, PAD + h * 0.08)
       g.textBaseline = 'alphabetic'
       g.textAlign = 'right'
       g.font = `${Math.round(h * 0.46)}px ${font}`
-      g.fillText(SUIT_SIGN[face.suit], PAD + w * 0.92, PAD + h * 0.9)
-    }
+      g.fillText(SUIT_SIGN[face.suit], PAD + w * 0.9, PAD + h * 0.9)
+      g.shadowBlur = 0
+    } else getPainter().draw(g, face, PAD, PAD, w / p.w)
   }, [p, w, h, face.suit, face.rank, sharp])
 
   return (
