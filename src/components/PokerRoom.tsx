@@ -108,8 +108,8 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
       ? seatedCount < 2
         ? 'waiting for players · 2–6 needed'
         : `next hand in ${left}s`
-      : phase === 'play' && view.runout
-        ? `all-in · ${view.street === 0 ? 'the flop is coming…' : view.street === 1 ? 'the turn is coming…' : view.street === 2 ? 'the river is coming…' : 'showdown…'}`
+      : phase === 'play' && (view.runout || view.pause)
+        ? `${view.runout ? 'all-in · ' : ''}${view.street === 0 ? 'the flop is coming…' : view.street === 1 ? 'the turn is coming…' : view.street === 2 ? 'the river is coming…' : 'showdown…'}`
         : phase === 'play'
         ? `${STREET_NAMES[view.street]} · ${view.turn === pid ? 'your turn' : `${nameOf(view.turn)}'s turn`}${left ? ` · ${left}s` : ''}`
         : winners.length

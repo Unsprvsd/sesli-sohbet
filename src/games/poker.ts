@@ -28,6 +28,8 @@ export const TURN_MS = 30000
 export const END_MS = 8000
 /** everyone is all-in: the cards are turned over, then flop, turn, river come one by one this far apart */
 export const RUN_MS = 2200
+/** a betting round is over: a short break before the next card(s) open (or the showdown) */
+export const PAUSE_MS = 1200
 
 export type Street = 0 | 1 | 2 | 3 // preflop, flop, turn, river
 export const STREET_NAMES = ['pre-flop', 'flop', 'turn', 'river'] as const
@@ -89,6 +91,8 @@ export type PkState = {
   showdown: boolean
   /** no more betting (all-in): the rest of the board comes one street at a time */
   runout?: boolean
+  /** a betting round just ended: the next street opens after PAUSE_MS (tick) */
+  pause?: boolean
 }
 
 export type Action =
@@ -297,6 +301,7 @@ function start(s: PkState, now: number, rand: Rand) {
   s.street = 0
   s.showdown = false
   s.runout = false
+  s.pause = false
   for (const p of s.players) {
     p.inHand = canPlay(p)
     p.folded = false
@@ -349,7 +354,7 @@ function advance(s: PkState, now: number, rand: Rand) {
     finish(s, now, false)
     return
   }
-  if (s.runout) return // the clock deals the rest (tick)
+  if (s.runout || s.pause) return // the clock deals the rest (tick)
   const needs = needsToAct(s)
   if (needs.length) {
     const nxt = nextAfter(s, s.turn, (p) => needs.includes(p))!
@@ -365,23 +370,32 @@ function advance(s: PkState, now: number, rand: Rand) {
   s.toCall = 0
   s.minRaise = BIG_BLIND
   const canStillBet = live.filter((p) => !p.allIn).length
+  if (s.street === 3 || canStillBet > 1) {
+    // a short break: the next street (or the showdown after the river) comes from the clock
+    s.pause = true
+    s.turn = null
+    s.since = now
+    return
+  }
+  // everyone is all-in: the hands are turned over, then the board comes street by street (tick)
+  s.runout = true
+  s.turn = null
+  s.since = now
+  for (const p of live) {
+    p.shown = true
+    p.last = p.allIn ? 'all-in' : p.last
+  }
+}
+
+/** the pause after a betting round is over: open the next street (or go to the showdown) */
+function afterPause(s: PkState, now: number) {
+  s.pause = false
   if (s.street === 3) {
     finish(s, now, true)
     return
   }
-  if (canStillBet <= 1) {
-    // everyone is all-in: the hands are turned over, then the board comes street by street (tick)
-    s.runout = true
-    s.turn = null
-    s.since = now
-    for (const p of live) {
-      p.shown = true
-      p.last = p.allIn ? 'all-in' : p.last
-    }
-    return
-  }
   nextStreet(s)
-  for (const p of live) p.last = p.allIn ? 'all-in' : ''
+  for (const p of livePlayers(s)) p.last = p.allIn ? 'all-in' : ''
   const first = nextAfter(s, s.button, (p) => p.inHand && !p.folded && !p.allIn)
   s.turn = first?.pid ?? null
   s.since = now
@@ -421,6 +435,7 @@ function finish(s: PkState, now: number, showdown: boolean) {
   s.phase = 'end'
   s.since = now
   s.runout = false
+  s.pause = false
   const live = livePlayers(s)
   for (const p of s.players) p.bet = 0
   s.showdown = showdown && live.length > 1
@@ -467,6 +482,7 @@ function toWait(s: PkState, now: number) {
   s.since = now
   s.showdown = false
   s.runout = false
+  s.pause = false
   s.players = s.players.filter((p) => !p.gone)
   if (s.button && !s.players.some((p) => p.pid === s.button)) s.button = null
   for (const p of s.players) {
@@ -578,6 +594,12 @@ export function tick(s: PkState, now: number, rand: Rand = Math.random): boolean
       return true
     }
   } else if (s.phase === 'play') {
+    if (s.pause) {
+      if (now - s.since <= PAUSE_MS) return false
+      if (livePlayers(s).length <= 1) finish(s, now, false)
+      else afterPause(s, now)
+      return true
+    }
     if (s.runout) {
       if (now - s.since <= RUN_MS) return false
       if (livePlayers(s).length <= 1) finish(s, now, false)
@@ -640,6 +662,8 @@ export type PkView = {
   showdown: boolean
   /** everyone is all-in: the board is coming street by street */
   runout: boolean
+  /** a betting round just ended: the next card(s) open in a moment */
+  pause: boolean
   /** milliseconds left of the start wait / the turn / the result (counted from now) */
   waitMs: number
 }
@@ -679,6 +703,7 @@ export function viewFor(s: PkState, me: string, now: number = Date.now()): PkVie
     minRaise: s.minRaise,
     showdown: s.showdown,
     runout: !!s.runout,
+    pause: !!s.pause,
     waitMs: Math.max(0, waitMs),
   }
 }
