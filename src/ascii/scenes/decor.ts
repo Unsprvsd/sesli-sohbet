@@ -455,15 +455,22 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
   const fX = (x: number) => X + (x - p.x) / p.s, fY = (y: number) => g.FLOOR_Y + (y - p.y) / p.s
   /** sideways push at height y: the current bends the stem, and a wave runs up it
    *  (the tip follows later than the bottom); ph = this stem's own small delay */
-  const swayX = (y: number, ph: number, push = 0) => {
+  // gusts: the current gets stronger and weaker now and then (slow, smooth noise)
+  const gust = 0.55 + 0.9 * noise2(T * 0.09 + it.seed * 0.7, it.u * 3, 31)
+  /** sideways push at height y: the current bends the stem, a wave runs up it (the tip
+   *  follows later than the bottom) and a little smooth noise makes it never look like a
+   *  machine. ph = this stem's own delay, fm = its own speed (stems are not in step) */
+  const swayX = (y: number, ph: number, push = 0, fm = 1) => {
     const hh = clamp01((p.y - y) / H0)
-    const w = 0.55 * Math.sin(T - hh * 2.2 + ph) + 0.25 * Math.sin(T * 1.73 - hh * 3.1 + ph * 1.3)
-    return amp * Math.pow(hh, 1.6) * (0.8 * current + w) + push * Math.pow(hh, 1.2)
+    const Tw = T * fm
+    const w = 0.5 * Math.sin(Tw - hh * 2.4 + ph) + 0.22 * Math.sin(Tw * 1.73 - hh * 3.3 + ph * 1.3)
+      + 0.45 * (noise2(Tw * 0.55 + ph * 7, hh * 1.4, it.seed) - 0.5)
+    return amp * Math.pow(hh, 1.6) * (0.8 * current * gust + w) + push * Math.pow(hh, 1.2)
   }
 
   /** one leaf: a pointed oval from (x0, y0) going out to `side`, tilted up by `ang`.
    *  Its letters sit on a small grid fixed to the leaf, so the leaf moves smoothly. */
-  const leaf = (x0: number, y0: number, side: number, ang: number, len: number, b0: number, top: boolean, sd: number) => {
+  const leaf = (x0: number, y0: number, side: number, ang: number, _ang0: number, len: number, b0: number, top: boolean, sd: number) => {
     const dx = side * Math.cos(ang), dy = -Math.sin(ang) // along the leaf
     const px = -dy, py = dx // across the leaf
     const wid = len * P.width * 0.5
@@ -502,14 +509,18 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
   }
   const stem = (x0: number, y0: number, h: number, lean: number, curve: number, sd: number, ph: number, push: number) => {
     const steps = Math.max(2, Math.ceil(h / g.lineH))
-    const base = swayX(y0, ph, push)
+    const fm = 0.8 + 0.45 * hash(sd, 11) // this stem's own speed
+    const base = swayX(y0, ph, push, fm)
     let prevX = x0
     let side = hash(sd, 1) < 0.5 ? -1 : 1
     for (let k = 0; k <= steps; k++) {
       const s = k / steps
-      const y = y0 - s * h
-      if (y < topY) break
-      const x = x0 + (lean * s + curve * s * s) * h + swayX(y, ph, push) - base
+      const yRest = y0 - s * h
+      if (yRest < topY) break
+      const off = swayX(yRest, ph, push, fm) - base
+      // a bent stem keeps its length: the more it leans out, the lower its top
+      const y = yRest + Math.min(s * h * 0.3, (off * off) / (2 * Math.max(g.lineH * 4, s * h)))
+      const x = x0 + (lean * s + curve * s * s) * h + off
       const dx = x - prevX
       prevX = x
       const sCode = Math.abs(dx) < g.cellW * 0.45 ? 124 /* | */ : dx > 0 ? 47 /* / */ : 92 /* \ */
@@ -528,10 +539,13 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
         const lk = sd * 1000 + k * 2 + (sg > 0 ? 1 : 0)
         const lGoal = fishPush(g, it, fX(x + sg * len * 0.5), fY(y), (len * 0.6) / p.s, (len * 0.5) / p.s)
         const lPush = spring(it, lk, time, lGoal, 0.8 + 1.4 * hash(lk, 3))
-        const ang = 0.25 + P.up * (0.6 + 0.9 * s) - sg * bend * 0.6 - sg * lPush * 0.8
-          + Math.sin(time * 1.3 + k * 0.9 + sd) * 0.1 * S.flutter
-          + Math.sin(time * 2.9 + k * 2.3) * 0.04 * S.flutter
-        leaf(x, y, sg, Math.max(0.05, Math.min(1.45, ang)), len, b, atTop, sd * 31 + k * 2 + (sg > 0 ? 1 : 0))
+        const ang0 = 0.25 + P.up * (0.6 + 0.9 * s)
+        // flutter: each leaf its own rhythm, smooth noise + a slow wave (never in step)
+        const lf = 0.75 + 0.6 * hash(lk, 7)
+        const flut = ((noise2(time * 0.9 * lf + lk * 0.37, k * 0.3, sd) - 0.5) * 0.24
+          + Math.sin(time * 1.3 * lf + k * 0.9 + sd) * 0.06) * S.flutter
+        const ang = ang0 - sg * bend * 0.6 - sg * lPush * 0.8 + flut
+        leaf(x, y, sg, Math.max(0.05, Math.min(1.45, ang)), Math.max(0.05, Math.min(1.45, ang0)), len, b, atTop, sd * 31 + k * 2 + (sg > 0 ? 1 : 0))
       }
     }
   }
@@ -557,7 +571,8 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
     if (hasBranch) {
       // side branch from a point on the stem, bending back up; it gets its own push on top
       const by = p.y - at * h
-      const bx = x0 + (lean * at + curve * at * at) * h + swayX(by, ph, push) - swayX(p.y, ph, push)
+      const fmS = 0.8 + 0.45 * hash(sd, 11)
+      const bx = x0 + (lean * at + curve * at * at) * h + swayX(by, ph, push, fmS) - swayX(p.y, ph, push, fmS)
       const bH = h * (1 - at) * bh
       stem(bx, by, bH, lean + bSide * 0.4, -bSide * 0.3, sd + 500, ph, stemPush(bx, by, bH, lean + bSide * 0.4, sd + 500))
     }
