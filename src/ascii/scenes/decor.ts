@@ -62,6 +62,7 @@ export const DECOR = {
   redLeafWidth: 0.32,
   redLeafEvery: 3,
   redLeafUp: 0.45,
+  redBright: 1, // brightness of the red plants (x the plant brightness)
   // dark navy (back of the middle)
   navyColor: '#24407f',
   navyTip: '#5577c8',
@@ -71,6 +72,7 @@ export const DECOR = {
   navyLeafWidth: 0.32,
   navyLeafEvery: 3,
   navyLeafUp: 0.45,
+  navyBright: 1, // brightness of the dark navy plants (x the plant brightness)
   // all plants
   plantBright: 1.1,
   plantGlow: 6, // soft glow around the plant letters (px, 0 = off)
@@ -422,10 +424,10 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
   const S = DECOR
   // this colour's own look
   const P = kind === 'red'
-    ? { body: D_RED, tip: D_RED_TIP, height: S.redHeight, stems: S.redStems, leaf: S.redLeaf, width: S.redLeafWidth, every: S.redLeafEvery, up: S.redLeafUp }
+    ? { body: D_RED, tip: D_RED_TIP, height: S.redHeight, stems: S.redStems, leaf: S.redLeaf, width: S.redLeafWidth, every: S.redLeafEvery, up: S.redLeafUp, bright: S.redBright }
     : kind === 'navy'
-      ? { body: D_NAVY, tip: D_NAVY_TIP, height: S.navyHeight, stems: S.navyStems, leaf: S.navyLeaf, width: S.navyLeafWidth, every: S.navyLeafEvery, up: S.navyLeafUp }
-      : { body: D_PLANT, tip: D_TIP, height: S.plantHeight, stems: S.stems, leaf: S.leafSize, width: S.leafWidth, every: S.leafEvery, up: S.leafUp }
+      ? { body: D_NAVY, tip: D_NAVY_TIP, height: S.navyHeight, stems: S.navyStems, leaf: S.navyLeaf, width: S.navyLeafWidth, every: S.navyLeafEvery, up: S.navyLeafUp, bright: S.navyBright }
+      : { body: D_PLANT, tip: D_TIP, height: S.plantHeight, stems: S.stems, leaf: S.leafSize, width: S.leafWidth, every: S.leafEvery, up: S.leafUp, bright: 1 }
   const tw = g.R - g.L
   const X = g.L + it.u * tw
   const p = g.proj(X, g.FLOOR_Y, it.t)
@@ -509,7 +511,7 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
       prevX = x
       const sCode = Math.abs(dx) < g.cellW * 0.45 ? 124 /* | */ : dx > 0 ? 47 /* / */ : 92 /* \ */
       const atTop = s > 0.78
-      const b = S.plantBright * df * (0.55 + 0.45 * s) * (0.88 + 0.12 * hash(k, sd, 2))
+      const b = S.plantBright * P.bright * df * (0.55 + 0.45 * s) * (0.88 + 0.12 * hash(k, sd, 2))
       g.putAt(x, y, atTop ? tipL : body, b * 0.85, sCode)
       // leaves at the nodes (alternate sides, sometimes a pair)
       if (k < 2 || (k + Math.floor(hash(sd, 5) * every)) % every) continue
