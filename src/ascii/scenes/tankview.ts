@@ -255,45 +255,6 @@ export type TankHost = {
   fish?: () => FishNear[]
 }
 
-/** The water colour as its OWN layer at the very back: a plain box with a colour gradient,
- *  put as the first child of the tank's parent (under every canvas: tank, plants, fish).
- *  Follows the glass box (TANKVIEW topY / bottomY / margin) and the water knobs. Returns stop(). */
-export function startWaterLayer(place: HTMLElement): () => void {
-  const parent = place.parentElement
-  if (!parent) return () => {}
-  const div = document.createElement('div')
-  div.setAttribute('aria-hidden', 'true')
-  div.className = 'tank-water'
-  Object.assign(div.style, { position: 'absolute', pointerEvents: 'none' })
-  parent.insertBefore(div, parent.firstChild)
-  let key = ''
-  let raf = 0
-  const tick = () => {
-    raf = requestAnimationFrame(tick)
-    const S = TANKVIEW
-    const W = place.clientWidth, H = place.clientHeight
-    const k = [W, H, place.offsetLeft, place.offsetTop, S.margin, S.topY, S.bottomY, S.waterTop, S.waterMid, S.waterBottom, S.waterMidAt, S.waterAlpha].join('|')
-    if (k === key) return
-    key = k
-    if (div !== parent.firstChild) parent.insertBefore(div, parent.firstChild) // stay at the back
-    const L = S.margin * W, TOP = S.topY * H, BOT = S.bottomY * H
-    const mid = Math.round(Math.max(0.01, Math.min(0.99, S.waterMidAt)) * 100)
-    Object.assign(div.style, {
-      left: `${place.offsetLeft + L}px`,
-      top: `${place.offsetTop + TOP}px`,
-      width: `${Math.max(0, W - 2 * L)}px`,
-      height: `${Math.max(0, BOT - TOP)}px`,
-      opacity: String(Math.max(0, Math.min(1, S.waterAlpha))),
-      background: `linear-gradient(to bottom, ${S.waterTop} 0%, ${S.waterMid} ${mid}%, ${S.waterBottom} 100%)`,
-    })
-  }
-  tick()
-  return () => {
-    cancelAnimationFrame(raf)
-    div.remove()
-  }
-}
-
 /** Runs the tank view on a canvas in the page (sized by CSS). Returns stop().
  *  `items` = the decor objects to show (default: DECOR_ITEMS). */
 export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[] = () => DECOR_ITEMS, onDepth?: (m: DepthMap) => void, fish?: () => FishNear[]) {
@@ -301,7 +262,6 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
   // (the browser stacks the two for free) — no copying it into `canvas` every frame.
   const bgCv = document.createElement('canvas')
   bgCv.setAttribute('aria-hidden', 'true')
-  const stopWater = startWaterLayer(canvas)
   return runTankView(
     {
       canvas,
@@ -329,10 +289,7 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
           pointerEvents: 'none',
         })
       },
-      cleanup: () => {
-        bgCv.remove()
-        stopWater()
-      },
+      cleanup: () => bgCv.remove(),
       onDepth,
       fish,
     },
@@ -756,9 +713,16 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     ctx.clearRect(0, 0, W, H)
     // water colour per band (letters use it so they never get darker than the water)
     updateWater()
-    // (the water colour itself is NOT drawn here: it is its own layer at the very back of the
-    // page, see startWaterLayer; nothing of the tank is under it)
+    // water colour inside the front glass (dark green-blue, lighter near the surface)
     if (S.waterAlpha > 0) {
+      const wg = ctx.createLinearGradient(0, TOP, 0, BOT)
+      wg.addColorStop(0, S.waterTop)
+      wg.addColorStop(Math.max(0.01, Math.min(0.99, S.waterMidAt)), S.waterMid)
+      wg.addColorStop(1, S.waterBottom)
+      ctx.globalAlpha = Math.min(1, S.waterAlpha)
+      ctx.fillStyle = wg
+      ctx.fillRect(L, TOP, R - L, BOT - TOP)
+      ctx.globalAlpha = 1
       // stones / wood stay solid: their cells get a dark back (row by row, in runs)
       ctx.fillStyle = S.solidBack
       for (let r = 0; r < rows; r++) {
