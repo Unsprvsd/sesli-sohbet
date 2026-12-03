@@ -260,6 +260,8 @@ Discord/
   blackjack 3:2, dealer stands on 17; everyone picks their own bet (chips); players in turn. Rules
   `src/games/blackjack.ts`, network `src/games/useBlackjack.ts` (lobby action `bj`), screen
   `src/components/BlackjackRoom.tsx`, cards `DeckCardView.tsx` (the new deck). vault/Decisions/044.
+- Deck J / Q / K (2026-12-03, LIVE 6593a16): small busts replaced by ONE big letter, thin outline + letters
+  inside (`courtStyle` knob: outline / letters / both). Joker unchanged. vault/Decisions/045.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

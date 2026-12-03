@@ -2024,8 +2024,25 @@ button.shop-item:disabled {
 .bet-amount {
   font-size: 18px;
   color: var(--strong);
-  min-width: 80px;
   text-align: center;
+}
+.bet-input {
+  width: 80px;
+  font: inherit;
+  font-size: 18px;
+  text-align: center;
+  color: var(--strong);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  outline: none;
+  padding: 2px 0;
+}
+.bet-input:focus {
+  border-bottom-color: var(--strong);
+}
+.bet-input:disabled {
+  opacity: 0.6;
 }
 
 /* my hand, at the bottom */
@@ -2160,6 +2177,34 @@ button.shop-item:disabled {
   position: absolute;
   display: block;
   pointer-events: none;
+}
+/* a dealt card flies in from the dealer's side (players: from above, dealer: from the right) and settles */
+.deal-in {
+  animation: deal-in 0.4s cubic-bezier(0.2, 0.8, 0.3, 1) var(--d, 0ms) both;
+}
+.deal-in.dealer-in {
+  animation-name: deal-in-dealer;
+}
+@keyframes deal-in {
+  from { opacity: 0; transform: translate(40px, -190px) rotate(-14deg) scale(0.6); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes deal-in-dealer {
+  from { opacity: 0; transform: translate(180px, -30px) rotate(12deg) scale(0.6); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+/* the face-down card is turned over */
+.flip-in {
+  animation: flip-in 0.45s ease-out both;
+}
+@keyframes flip-in {
+  from { transform: perspective(600px) rotateY(90deg); }
+  to { transform: perspective(600px) rotateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deal-in, .flip-in { animation: none; }
 }
 .bj-board {
   align-items: center;

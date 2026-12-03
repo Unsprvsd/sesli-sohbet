@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { DeckPainter, type DeckFace } from '../ascii/scenes/deck'
 
 /** One painter for the whole app: card pictures are cached in it. */
@@ -18,10 +18,12 @@ type Props = {
   scale?: number
   className?: string
   title?: string
+  /** CSS custom properties etc. for the wrapper (used for the deal animation delay) */
+  style?: CSSProperties
 }
 
 /** A playing card (src/ascii/scenes/deck.ts) as a small canvas, with the line glow. */
-export default function DeckCardView({ face, scale = 1, className = '', title }: Props) {
+export default function DeckCardView({ face, scale = 1, className = '', title, style }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const p = getPainter().picture(face)
   const w = Math.round(p.w * scale), h = Math.round(p.h * scale)
@@ -40,7 +42,7 @@ export default function DeckCardView({ face, scale = 1, className = '', title }:
   }, [p, w, h, face.suit, face.rank])
 
   return (
-    <div className={`deck-card ${className}`} data-card={`${face.rank}:${face.suit}`} title={title} style={{ width: w, height: h }}>
+    <div className={`deck-card ${className}`} data-card={`${face.rank}:${face.suit}`} title={title} style={{ ...style, width: w, height: h }}>
       <canvas ref={ref} style={{ width: w + PAD * 2, height: h + PAD * 2, left: -PAD, top: -PAD }} />
     </div>
   )

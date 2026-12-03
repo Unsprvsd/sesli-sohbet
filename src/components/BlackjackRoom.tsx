@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import DeckCardView, { deckCardSize } from './DeckCardView'
-import { MAX_BET, MIN_BET, type Action, type BjView, type PlayerView } from '../games/blackjack'
+import { MAX_BET, MIN_BET, total, type Action, type Card, type BjView, type PlayerView } from '../games/blackjack'
 import type { TableInfo } from './GameRoom'
 
 /** Blackjack table: you against the house (the dealer). You stay in your voice room.
@@ -22,6 +22,9 @@ type Props = {
 }
 
 const CHIPS = [1, 5, 10, 25, 50]
+/** time between two dealt cards (ms), and the pause before a dealer blackjack is turned over */
+const DEAL_STEP = 260
+const HOLD_MS = 900
 const BACK = { suit: 'spades', rank: 'back' } as const
 
 /** what the player won or lost on this hand (points, + or -) */
@@ -71,6 +74,35 @@ export default function BlackjackRoom({ table, myName, pid, view, viewAt, onActi
   const short = !!me && myPoints < bet
   const setBet = (n: number) => onAction({ a: 'bet', amount: Math.max(MIN_BET, Math.min(MAX_BET, n)) })
   const readyCount = players.filter((p) => p.ready).length
+  // the typed text of the bet box (so it can be empty while typing); follows the real bet when that changes
+  const [betText, setBetText] = useState(String(bet))
+  useEffect(() => setBetText(String(bet)), [bet])
+  const canBet = Math.min(MAX_BET, Math.max(myPoints, MIN_BET))
+
+  // ---- dealing animation: the first two cards fly in one by one (players in turn, then the dealer, twice)
+  const dealt = players.filter((p) => p.inRound)
+  const dealDelay = (seat: number, cardIndex: number) => (cardIndex < 2 ? (cardIndex * (dealt.length + 1) + seat) * DEAL_STEP : 0)
+  const dealMs = 2 * (dealt.length + 1) * DEAL_STEP + 400
+
+  // dealer blackjack ends the hand at once: keep the second card face down until the dealing is over, then turn it
+  const seenRound = useRef('')
+  const hold = useRef({ round: '', until: 0 })
+  if (view && view.round !== seenRound.current) {
+    seenRound.current = view.round
+    if (view.phase === 'end' && view.dealer.length === 2 && view.dealer.every((c) => c !== null)) {
+      hold.current = { round: view.round, until: Date.now() + dealMs + HOLD_MS }
+    }
+  }
+  const [, setTick] = useState(0)
+  const holdUntil = view && hold.current.round === view.round ? hold.current.until : 0
+  useEffect(() => {
+    if (!holdUntil) return
+    const wait = holdUntil - Date.now()
+    if (wait <= 0) return
+    const t = window.setTimeout(() => setTick((n) => n + 1), wait + 20)
+    return () => window.clearTimeout(t)
+  }, [holdUntil])
+  const holding = holdUntil > Date.now()
 
   const message = !view
     ? ''
@@ -82,7 +114,9 @@ export default function BlackjackRoom({ table, myName, pid, view, viewAt, onActi
         ? view.turn
           ? `${players.find((p) => p.pid === view.turn)?.name ?? ''}'s turn${left ? ` · ${left}s` : ''}`
           : 'dealer plays…'
-        : `next bets in ${left}s`
+        : holding
+          ? 'dealer turns the card…'
+          : `next bets in ${left}s`
 
   return (
     <div className="env-view game-view">
@@ -113,8 +147,8 @@ export default function BlackjackRoom({ table, myName, pid, view, viewAt, onActi
                 {view.dealer.length > 0 && (
                   <small className="muted">
                     {' · '}
-                    <b className="bj-num">{view.dealerTotal}</b>
-                    {view.dealer.some((c) => c === null) && ' + ?'}
+                    <b className="bj-num">{holding ? total(view.dealer.slice(0, 1) as Card[]) : view.dealerTotal}</b>
+                    {(holding || view.dealer.some((c) => c === null)) && ' + ?'}
                   </small>
                 )}
               </div>
@@ -122,7 +156,20 @@ export default function BlackjackRoom({ table, myName, pid, view, viewAt, onActi
                 {view.dealer.length === 0 ? (
                   <div className="bj-slot-empty" />
                 ) : (
-                  view.dealer.map((c, i) => <DeckCardView key={c ? c.uid : `h${i}`} face={c ?? BACK} scale={0.6} />)
+                  view.dealer.map((c0, i) => {
+                    const c = holding && i === 1 ? null : c0 // held back: still face down
+                    // a card that is turned over (2nd card) flips, every other new card flies in
+                    const flip = !!c && i === 1
+                    return (
+                      <DeckCardView
+                        key={c ? c.uid : `h${i}`}
+                        face={c ?? BACK}
+                        scale={0.6}
+                        className={flip ? 'flip-in' : 'deal-in dealer-in'}
+                        style={{ ['--d' as string]: `${flip ? 0 : dealDelay(dealt.length, i)}ms` }}
+                      />
+                    )
+                  })
                 )}
               </div>
             </div>
@@ -136,17 +183,32 @@ export default function BlackjackRoom({ table, myName, pid, view, viewAt, onActi
                   <>
                     <div className="bet-title">your bet</div>
                     <div className="bet-row">
-                      <span className="bet-amount">{bet} ~v~</span>
+                      <input
+                        className="bet-input"
+                        inputMode="numeric"
+                        value={betText}
+                        disabled={me.ready}
+                        aria-label="bet amount"
+                        onChange={(e) => {
+                          const t = e.target.value.replace(/\D/g, '').slice(0, 4)
+                          setBetText(t)
+                          if (t) setBet(Number(t))
+                        }}
+                        onBlur={() => setBetText(String(bet))}
+                      />
+                      <span className="bet-amount">~v~</span>
                     </div>
                     <div className="bj-chips">
                       {CHIPS.map((c) => (
-                        <button key={c} className="btn ghost chip" onClick={() => setBet(bet + c)} disabled={me.ready || bet + c > Math.min(MAX_BET, Math.max(myPoints, MIN_BET))}>
-                          +{c}
+                        <button key={c} className="btn ghost chip" onClick={() => setBet(c)} disabled={me.ready || c > canBet || bet === c}>
+                          {c}
                         </button>
                       ))}
-                      <button className="btn ghost chip" onClick={() => setBet(MIN_BET)} disabled={me.ready || bet === MIN_BET}>
-                        clear
-                      </button>
+                      {myPoints >= MIN_BET && (
+                        <button className="btn ghost chip" onClick={() => setBet(canBet)} disabled={me.ready || bet === canBet}>
+                          max
+                        </button>
+                      )}
                     </div>
                     <small className="muted">
                       you have <b className="bj-num">{myPoints}</b> ~v~ · a win pays 1:1, blackjack 3:2
@@ -187,7 +249,7 @@ export default function BlackjackRoom({ table, myName, pid, view, viewAt, onActi
                     )}
                   </>
                 )}
-                {phase === 'end' && (
+                {phase === 'end' && !holding && (
                   <>
                     {me.inRound ? (
                       <div className={net(me) > 0 ? 'win-amount' : net(me) < 0 ? 'lose-amount' : 'bet-title'}>
@@ -209,7 +271,8 @@ export default function BlackjackRoom({ table, myName, pid, view, viewAt, onActi
             {/* the players */}
             <div className="bj-seats">
               {players.map((p) => {
-                const st = statusOf(p, view)
+                const st = holding && p.inRound ? { text: 'waiting', tone: 'muted' as const } : statusOf(p, view)
+                const seat = dealt.findIndex((d) => d.pid === p.pid)
                 return (
                   <div
                     key={p.pid}
@@ -221,7 +284,16 @@ export default function BlackjackRoom({ table, myName, pid, view, viewAt, onActi
                       {p.inRound && p.hand.length > 0 && <small className="muted"> · {p.total}</small>}
                     </div>
                     <div className="bj-hand small" style={{ ['--ov' as string]: `${seatOverlap}px` }}>
-                      {p.inRound && p.hand.map((c) => <DeckCardView key={c.uid} face={c} scale={seatScale} />)}
+                      {p.inRound &&
+                        p.hand.map((c, i) => (
+                          <DeckCardView
+                            key={c.uid}
+                            face={c}
+                            scale={seatScale}
+                            className="deal-in"
+                            style={{ ['--d' as string]: `${dealDelay(seat, i)}ms` }}
+                          />
+                        ))}
                     </div>
                     <small className={st.tone === 'win' ? 'win-text' : st.tone === 'lose' ? 'lose-text' : st.tone === 'muted' ? 'muted' : ''}>{st.text}</small>
                   </div>
