@@ -1360,8 +1360,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         <div className="mini-dock">
           {/* gifts: sent / received / given back */}
           {gifts.notes.map((n) => (
-            <div key={n.id} className={`toast gift-toast ${n.tone}`} role="status">
-              <small>{n.text}</small>
+            <div key={n.id} className="toast gift-toast" role="status">
+              <span>
+                <b>{n.from}</b> sent <b>{n.to}</b> {n.amount} ~v~
+              </span>
             </div>
           ))}
           {notices.map((n) => (

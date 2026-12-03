@@ -1086,10 +1086,7 @@ button.shop-item:disabled {
 .gift-send {
   padding: 3px 12px;
 }
-.gift-toast.back {
-  border-left-color: var(--danger);
-}
-.gift-toast.in {
+.gift-toast {
   border-left-color: #f2c94c;
 }
 

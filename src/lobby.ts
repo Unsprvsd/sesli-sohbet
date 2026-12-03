@@ -48,8 +48,7 @@ export type Presence = {
  * bf-spawn / bf-hit / bf-caught - the same for the ASCII butterfly
  * flock  - someone bought a seagull flock (id + seed; can't be caught, only to watch)
  * shut   - someone spent points to shut `uid`'s mic for a minute (sender = who paid)
- * gift   - the sender gives `amount` points to `uid` (sent again until answered)
- * gift-ok - `uid` = the giver: the receiver got gift `id` (answered every time, paid once)
+ * gift   - the sender gives `amount` points to `uid` (everyone shows a notice; `uid` adds them)
  */
 export type GullMsg =
   | { t: 'spawn' | 'sp-spawn' | 'bf-spawn' | 'flock'; id: string; seed: number }
@@ -57,7 +56,6 @@ export type GullMsg =
   | { t: 'caught' | 'sp-caught' | 'bf-caught'; id: string; uid: string; x: number; y: number }
   | { t: 'shut'; id: string; uid: string }
   | { t: 'gift'; id: string; uid: string; amount: number }
-  | { t: 'gift-ok'; id: string; uid: string }
 
 export type GullListener = (msg: GullMsg, fromUserId: string) => void
 
@@ -68,7 +66,7 @@ function isGullMsg(m: unknown): m is GullMsg {
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
   if (x.t === 'spawn' || x.t === 'sp-spawn' || x.t === 'bf-spawn' || x.t === 'flock') return num(x.seed)
   if (x.t === 'hit' || x.t === 'sp-hit' || x.t === 'bf-hit') return num(x.x) && num(x.y)
-  if (x.t === 'shut' || x.t === 'gift-ok') return typeof x.uid === 'string' && x.uid.length <= 128
+  if (x.t === 'shut') return typeof x.uid === 'string' && x.uid.length <= 128
   if (x.t === 'gift')
     return typeof x.uid === 'string' && x.uid.length <= 128 && Number.isInteger(x.amount) && (x.amount as number) >= 1 && (x.amount as number) <= 100000
   if (x.t === 'caught' || x.t === 'sp-caught' || x.t === 'bf-caught') return typeof x.uid === 'string' && x.uid.length <= 128 && num(x.x) && num(x.y)
