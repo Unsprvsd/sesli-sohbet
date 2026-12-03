@@ -275,10 +275,12 @@ Discord/
   0 front .. 1 back scale. Also new: sea anemone decor kind (`anemone`, violet tubes + bulb tips,
   rising light dots), stone volume / light line / ridge line knobs. Studio knobs always in folders.
 - Poker (2026-12-04, local, not pushed): game kind `poker`, Texas Hold'em no limit, 2–6 players,
-  blinds 1/2, buy-in 20–500 (chips = points, settled per hand: won − put in). Rules
+  blinds 1/2, buy-in 1–500 (buttons 1/5/10/20/50/max) (chips = points, settled per hand: won − put in). Rules
   `src/games/poker.ts`, network `src/games/usePoker.ts` (lobby action `pk`, each view sent ONLY to
   its player via `sendPk(msg, toUserId)`), screen `src/components/PokerRoom.tsx` (oval table, my
   cards + fold / check / call / raise at the bottom). vault/Decisions/046.
+  1.2 s pause after each betting round; all-in = board street by street (2.2 s); yellow outline on
+  the cards that make my hand, hover lifts my card + its board cards; my panel left on wide screens.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
