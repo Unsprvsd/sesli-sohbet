@@ -11,6 +11,7 @@
 // Settings: FISH3 (clownfish, final.json key "fish3") and FISH3_ANGEL (angelfish, key
 // "fish3angel"): same knobs, own colours. "main" colour = orange (clown) / silver (angel).
 
+import type { TankGeo } from './tankview'
 import { behindDecor, type DepthMap } from './depthmap'
 import { applyFinal } from '../tune'
 import { ShapeAscii } from '../shapeAscii'
@@ -176,6 +177,8 @@ export class Fish3Layer {
   occlusion: DepthMap | null = null
   marks: { x: number; y: number; ch: string }[] = []
   surfaceAt: ((z: number) => number) | null = null
+  /** the tank's 3D shape (set by the tank, asked every frame): hard objects to swim around */
+  geoAt: (() => TankGeo | null) | null = null
   /** the tank box at a depth 0..1 (set by the tank) */
   boxAt: ((z: number) => { top: number; floor: number; left: number; right: number }) | null = null
   W = 0
@@ -241,6 +244,7 @@ export class Fish3Layer {
     for (const f of this.fish) {
       f.surfaceAt = this.surfaceAt
       f.boxAt = this.boxAt
+      f.geo = this.geoAt?.() ?? null
       f.update(dt, this.W, this.H)
     }
   }

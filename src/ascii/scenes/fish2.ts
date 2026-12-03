@@ -14,6 +14,7 @@
 // and slowly turns its heading towards the next point — also towards / away from us.
 // Letters: the picture -> hidden canvas -> letters by shape (+ optional block layer).
 
+import type { TankGeo } from './tankview'
 import { clearBehind, type DepthMap } from './depthmap'
 import { applyFinal } from '../tune'
 import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
@@ -158,6 +159,8 @@ export class Fish2 {
   /** the tank box at a depth 0..1 (set by the tank): the fish stays inside it, so deep fish
    *  stay higher on the screen (3D: it never swims over the front floor while far back) */
   boxAt: ((z: number) => { top: number; floor: number; left: number; right: number }) | null = null
+  /** the tank's 3D shape (set by the tank): hard objects to swim around */
+  geo: TankGeo | null = null
   /** 1 = normal; lower = slower (hungry fish). The studio never changes it. */
   speedMul = 1
   /** 1 = adult; smaller = baby. The studio never changes it. */
@@ -220,14 +223,84 @@ export class Fish2 {
   private pickTarget(W: number, H: number) {
     const S = FISH2
     const m = S.size * H * 0.75
-    this.tz = rand(0, 1) * S.tankDepth * H
-    // the target lies inside the tank box at the target depth
-    const bx = this.boxAt?.(this.tz / Math.max(1, S.tankDepth * H))
-    const x0 = bx ? bx.left + m : m, x1 = bx ? bx.right - m : W - m
-    const y0 = bx ? bx.top + m * 0.7 : m * 0.7, y1 = bx ? bx.floor - m * 0.35 : H - m * 0.7
-    this.tx = rand(x0, Math.max(x0, x1))
-    const wantY = this.sad ? y0 + rand(0.65, 0.85) * (y1 - y0) : this.y + rand(-1, 1) * S.wander * H
-    this.ty = Math.max(y0, Math.min(Math.max(y0, y1), wantY))
+    // a few tries: the target must not be inside a stone / the wood
+    for (let tries = 0; tries < 8; tries++) {
+      this.tz = rand(0, 1) * S.tankDepth * H
+      // the target lies inside the tank box at the target depth
+      const bx = this.boxAt?.(this.tz / Math.max(1, S.tankDepth * H))
+      const x0 = bx ? bx.left + m : m, x1 = bx ? bx.right - m : W - m
+      const y0 = bx ? bx.top + m * 0.7 : m * 0.7, y1 = bx ? bx.floor - m * 0.35 : H - m * 0.7
+      this.tx = rand(x0, Math.max(x0, x1))
+      const wantY = this.sad ? y0 + rand(0.65, 0.85) * (y1 - y0) : this.y + rand(-1, 1) * S.wander * H
+      this.ty = Math.max(y0, Math.min(Math.max(y0, y1), wantY))
+      if (!this.insideHard(this.tx, this.ty, this.tz, H, 1.2)) break
+    }
+  }
+
+  /** world radius of this fish (front-glass px) */
+  private radius(H: number) {
+    return FISH2.size * H * 0.25 * this.sizeMul
+  }
+
+  /** is a point (screen x, y at depth px z) inside a hard object (grown by the fish size * grow)? */
+  private insideHard(x: number, y: number, z: number, H: number, grow = 1) {
+    const geo = this.geo
+    if (!geo) return false
+    const zn = z / Math.max(1, geo.depthPx)
+    const P = geo.toWorld(x, y, zn)
+    const rf = this.radius(H) * grow
+    return geo.obstacles.some((o) => Math.hypot((P.X - o.X) / (o.rx + rf), (P.Y - o.Y) / (o.ry + rf), (z - o.Z) / (o.rz + rf)) < 1)
+  }
+
+  /** Look ahead along the heading: a hard object in the way -> how much to turn (radians,
+   *  away from the object's middle) and whether to go over it. */
+  private avoidance(H: number, len: number) {
+    const geo = this.geo
+    if (!geo || !geo.obstacles.length) return { turn: 0, over: false }
+    const P = geo.toWorld(this.x, this.y, this.zn)
+    const Z = this.zPos
+    const hx = Math.cos(this.yaw), hz = -Math.sin(this.yaw) // heading in (x, depth)
+    const rf = this.radius(H)
+    let turn = 0, over = false
+    for (const look of [0.6, 1.2, 1.9]) {
+      const ax = P.X + hx * len * look, az = Z + hz * len * look
+      for (const o of geo.obstacles) {
+        const d = Math.hypot((ax - o.X) / (o.rx + rf), (P.Y - o.Y) / (o.ry + rf), (az - o.Z) / (o.rz + rf))
+        if (d >= 1.1) continue
+        // the object's middle is on which side of my heading? turn to the other side
+        const cx = o.X - P.X, cz = o.Z - Z
+        const side = hx * cz - hz * cx > 0 ? 1 : -1
+        const w = ((1.1 - d) / 1.1) * (2.2 - look) // nearer = stronger
+        turn += side * w
+        if (P.Y < o.Y - o.ry * 0.35) over = true // already high: go over the top
+      }
+    }
+    return { turn: Math.max(-1.4, Math.min(1.4, turn)), over }
+  }
+
+  /** inside a hard object (after moving): push the fish out to its surface */
+  private collide(H: number) {
+    const geo = this.geo
+    if (!geo) return
+    const rf = this.radius(H)
+    for (let pass = 0; pass < 2; pass++)
+      for (const o of geo.obstacles) {
+        const P = geo.toWorld(this.x, this.y, this.zn)
+        const ex = (P.X - o.X) / (o.rx + rf), ey = (P.Y - o.Y) / (o.ry + rf), ez = (this.zPos - o.Z) / (o.rz + rf)
+        const d = Math.hypot(ex, ey, ez)
+        if (d >= 1) continue
+        let X = P.X, Y = P.Y, Z = this.zPos
+        if (d < 1e-3) Y = o.Y - (o.ry + rf) // right in the middle: up and out
+        else {
+          X = o.X + (P.X - o.X) / d
+          Y = o.Y + (P.Y - o.Y) / d
+          Z = o.Z + (this.zPos - o.Z) / d
+        }
+        this.zPos = Math.max(0, Math.min(geo.depthPx, Z))
+        const q = geo.toScreen(X, Y, this.zn)
+        this.x = q.x
+        this.y = q.y
+      }
   }
 
   update(dt: number, W: number, H: number) {
@@ -267,9 +340,11 @@ export class Fish2 {
     this.speedNow += (want - this.speedNow) * Math.min(1, dt * 0.8)
 
     // steer slowly towards the point (also in depth); towards us = +π/2
-    const goal = Math.atan2(-dz, dx)
+    // hard objects in the way: turn aside (around it) or go over it
+    const av = this.avoidance(H, len)
+    const goal = Math.atan2(-dz, dx) + av.turn
     const diff = wrapAngle(goal - this.yaw)
-    const max = S.turnRate * DEG * (chasing ? 2 : 1)
+    const max = S.turnRate * DEG * (chasing ? 2 : 1) * (1 + Math.abs(av.turn) * 1.5)
     const rateWant = Math.max(-max, Math.min(max, diff * 1.2))
     this.yawRate += (rateWant - this.yawRate) * Math.min(1, dt * 1.5)
     this.yaw = wrapAngle(this.yaw + this.yawRate * dt)
@@ -282,6 +357,7 @@ export class Fish2 {
     const yTop = box ? box.top + len * 0.3 * sc : len * 0.3, yBot = box ? Math.max(yTop, box.floor - len * 0.2 * sc) : H - len * 0.3
     const maxPitch = (chasing ? S.climbChase : S.climb) * DEG
     let pitchGoal = Math.atan2(-dy, Math.max(Math.hypot(dx, dz), len * 0.4))
+    if (av.over) pitchGoal = Math.max(pitchGoal, maxPitch * 0.8) // over the top of it
     pitchGoal = Math.max(-maxPitch, Math.min(maxPitch, pitchGoal))
     if ((this.y <= yTop + 1 && pitchGoal > 0) || (this.y >= yBot - 1 && pitchGoal < 0)) pitchGoal = 0
     const pMax = S.pitchRate * DEG * (chasing ? 1.5 : 1)
@@ -300,6 +376,8 @@ export class Fish2 {
     const xL = box ? box.left + m : m, xR = box ? Math.max(xL, box.right - m) : W - m
     this.x = Math.max(xL, Math.min(xR, this.x))
     this.y = Math.max(yTop, Math.min(yBot, this.y))
+    // never inside a stone / the wood
+    this.collide(H)
 
     // swim cycle: faster when it swims fast or turns
     const sp = this.speedNow / Math.max(1, S.speed * H)
@@ -425,6 +503,8 @@ export class Fish2Layer {
   surfaceAt: ((z: number) => number) | null = null
   /** the tank box at a depth 0..1 (set by the tank) */
   boxAt: ((z: number) => { top: number; floor: number; left: number; right: number }) | null = null
+  /** the tank's 3D shape (set by the tank, asked every frame): hard objects to swim around */
+  geoAt: (() => TankGeo | null) | null = null
   /** decor depth map from the tank: fish parts behind the decor are cut out */
   occlusion: DepthMap | null = null
   private ctx: CanvasRenderingContext2D
@@ -594,6 +674,7 @@ export class Fish2Layer {
     for (const f of this.fish) {
       f.surfaceAt = this.surfaceAt
       f.boxAt = this.boxAt
+      f.geo = this.geoAt?.() ?? null
       f.update(dt, this.W, this.H)
     }
   }

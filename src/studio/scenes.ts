@@ -11,7 +11,8 @@ import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
 import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, startFish3 } from '../ascii/scenes/fish3'
-import { TANKVIEW, startTankView, tankBoxAt, tankSurfaceY } from '../ascii/scenes/tankview'
+import { TANKVIEW, startTankView, tankBoxAt, tankGeo, tankSurfaceY } from '../ascii/scenes/tankview'
+import { fishNearOf } from '../ascii/scenes/aquarium'
 import { DECOR } from '../ascii/scenes/decor'
 import { CARDS, startCards } from '../ascii/scenes/cards'
 import { DECK, startDeck } from '../ascii/scenes/deck'
@@ -41,13 +42,14 @@ const grp = (group: string, ...knobs: Knob[]): Knob[] => knobs.map((k) => ({ ...
 /** tank view + fish v3 (the new clownfish) in front of it */
 function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clown' | 'angel' | 'rainbow'): Mounted {
   let fish: ReturnType<typeof startFish3> | null = null
-  const stopTank = startTankView(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m })
+  const stopTank = startTankView(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? fishNearOf(fish.layer) : []))
   const fishCv = document.createElement('canvas')
   stage.appendChild(fishCv)
   fish = startFish3(fishCv, which)
   fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
   const fl = fish.layer
   fl.boxAt = (z) => tankBoxAt(fl.W, fl.H, z)
+  fl.geoAt = () => (fl.W > 0 && fl.H > 0 ? tankGeo(fl.W, fl.H, FISH2.tankDepth * fl.H) : null)
   return {
     stop: () => {
       fish.stop()
@@ -62,7 +64,7 @@ function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clow
 function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
   let fish: ReturnType<typeof startFish2> | null = null
   // fish swim behind the decor: the tank gives its depth map to the fish layer
-  const stopTank = startTankView(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m })
+  const stopTank = startTankView(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? fishNearOf(fish.layer) : []))
   // a fish v2 swims in front of the tank (its own canvas on top; click = food)
   const fishCv = document.createElement('canvas')
   stage.appendChild(fishCv)
@@ -70,6 +72,7 @@ function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
   fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
   const fl = fish.layer
   fl.boxAt = (z) => tankBoxAt(fl.W, fl.H, z)
+  fl.geoAt = () => (fl.W > 0 && fl.H > 0 ? tankGeo(fl.W, fl.H, FISH2.tankDepth * fl.H) : null)
   const kindBefore = FISH2.kind
   const pick = (kind: string) => () => {
     FISH2.kind = kind
@@ -337,6 +340,10 @@ export const SCENES: Scene[] = [
         n('navyLeafWidth', 'leaf width', 0.1, 0.8, 0.01, 'compared to its length'),
         n('navyLeafEvery', 'leaf every N rows', 1, 8, 1, 'smaller = more leaves'),
         n('navyLeafUp', 'leaf angle up', 0, 1, 0.05)),
+      ...grp('fish vs plants',
+        n('plantPush', 'plants bend away from fish', 0, 3, 0.05, '0 = off'),
+        n('pushReach', 'how close the fish must be', 0.3, 3, 0.05),
+        n('pushSpring', 'swing back speed', 0.2, 3, 0.05)),
       ...grp('anemone: colours',
         color('anemBase', 'root + body colour'),
         color('anemMid', 'middle colour'),

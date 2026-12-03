@@ -103,6 +103,10 @@ export const DECOR = {
   anemDotRise: 0.6, // how high they go (part of the anemone height)
   anemDotLife: 4, // seconds one dot lives
   anemDotLetters: ".'*+o", // small -> big
+  // ---- fish vs decor ----
+  plantPush: 1, // plants / anemone bend away from a fish passing through (0 = off)
+  pushReach: 1, // how close a fish must be (1 = about its own size)
+  pushSpring: 1, // how fast they swing back (spring)
   // ---- driftwood ----
   woodColor: '#a87d55',
   woodEdge: '#e2bd8c', // lit top edge
@@ -196,6 +200,40 @@ export type DecorGrid = {
   /** depth (t) of the object being drawn now (plants behind a stone stay hidden) */
   depth: number
   caustic: (u: number, t: number, time: number) => number
+  /** fish in the tank (front-glass px X / Y, depth t 0..1, radius px): plants bend away */
+  fish: FishNear[]
+}
+/** a fish as the decor sees it: X, Y on the front-glass plane (px), t = depth 0..1, r = radius (px) */
+export type FishNear = { X: number; Y: number; t: number; r: number }
+
+/** Plants / anemone bend away from fish: a spring per object (push -1..1, moves smoothly,
+ *  swings back after the fish has gone). Kept per object, works in the worker too. */
+const springs = new WeakMap<DecorItem, { p: number; v: number; last: number }>()
+function pushOf(g: DecorGrid, it: DecorItem, time: number, baseX: number, width: number, height: number) {
+  const S = DECOR
+  let st = springs.get(it)
+  if (!st) springs.set(it, (st = { p: 0, v: 0, last: time }))
+  const dt = Math.min(0.1, Math.max(0, time - st.last))
+  st.last = time
+  let goal = 0
+  if (S.plantPush > 0)
+    for (const f of g.fish) {
+      // near in depth, inside the plant's height, near it sideways
+      const dz = Math.abs(f.t - it.t)
+      if (dz > 0.12 * S.pushReach) continue
+      if (f.Y < g.FLOOR_Y - height - f.r || f.Y > g.FLOOR_Y + f.r) continue
+      const reach = (width + f.r * 1.5) * S.pushReach
+      const dx = baseX - f.X
+      if (Math.abs(dx) > reach) continue
+      const k = (1 - Math.abs(dx) / reach) * (1 - dz / (0.12 * S.pushReach))
+      goal += (dx >= 0 ? 1 : -1) * k // away from the fish
+    }
+  goal = Math.max(-1, Math.min(1, goal))
+  // spring: follows the push, overshoots a little, swings back
+  const kS = 18 * S.pushSpring, damp = 5 * Math.sqrt(S.pushSpring)
+  st.v += ((goal - st.p) * kS - st.v * damp) * dt
+  st.p += st.v * dt
+  return st.p * S.plantPush
 }
 
 const hash = (a: number, b: number, k = 0) => {
@@ -387,12 +425,14 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
   // slow water current: pushes the whole plant one way, then the other, never quite repeating
   const current = 0.6 * Math.sin(T * 0.37 + it.u * 2.1) + 0.4 * Math.sin(T * 0.23 + it.seed)
   const amp = S.sway * g.lineH * 3
+  // a fish passing through: the plant bends away from it (front-glass px -> this depth: * p.s)
+  const push = pushOf(g, it, time, X, (spread / p.s) + g.cellW * 2, H0 / p.s) * H0 * 0.35
   /** sideways push at height y: the current bends the stem, and a wave runs up it
    *  (the tip follows later than the bottom); ph = this stem's own small delay */
   const swayX = (y: number, ph: number) => {
     const hh = clamp01((p.y - y) / H0)
     const w = 0.55 * Math.sin(T - hh * 2.2 + ph) + 0.25 * Math.sin(T * 1.73 - hh * 3.1 + ph * 1.3)
-    return amp * Math.pow(hh, 1.6) * (0.8 * current + w)
+    return amp * Math.pow(hh, 1.6) * (0.8 * current + w) + push * Math.pow(hh, 1.2)
   }
 
   /** one leaf: a pointed oval from (x0, y0) going out to `side`, tilted up by `ang`.
@@ -505,6 +545,8 @@ function anemone(g: DecorGrid, it: DecorItem, time: number) {
   const cx = p.x, cy = p.y - colH // centre of the ring
   const T = time * S.anemSpeed
   const current = 0.6 * Math.sin(T * 0.37 + it.u * 2.1) + 0.4 * Math.sin(T * 0.23 + it.seed)
+  // a fish passing through: the tentacles bend away from it
+  const push = pushOf(g, it, time, X, (R * 2.2) / p.s, H0 / p.s) * 1.2
   const inSet = S.anemLetters || '='
   const edgeSet = S.anemEdge || 'o'
   const tipSet = S.anemTips || 'O'
@@ -537,7 +579,7 @@ function anemone(g: DecorGrid, it: DecorItem, time: number) {
       const s = k / steps
       // wave running up the tentacle + the slow current, more at the tip
       const w = Math.sin(T * 2 - s * 4.2 + tn.ph) * 0.55 + Math.sin(T * 1.3 - s * 2.6 + tn.ph * 1.7) * 0.3
-      ang = open * (1 - 0.35 * s) + tn.curl * s + (w * 0.5 + current * 0.35) * S.anemWave * s
+      ang = open * (1 - 0.35 * s) + tn.curl * s + (w * 0.5 + current * 0.35) * S.anemWave * s + push * s
       if (k > 0) {
         const step = tn.len / steps
         x += Math.sin(ang) * step
@@ -642,7 +684,10 @@ function wood(g: DecorGrid, it: DecorItem, time: number) {
   }
 }
 
-function woodCells(g: DecorGrid, it: DecorItem): Cell[] {
+/** The log's shape in screen px: limbs = lines of points with a radius (shared by the
+ *  drawing and the fish collision). `g` only needs proj / L / R / FLOOR_Y / cellW. */
+export type WoodPt = { x: number; y: number; r: number }
+export function woodLimbs(g: Pick<DecorGrid, 'proj' | 'L' | 'R' | 'FLOOR_Y' | 'cellW'>, it: DecorItem): WoodPt[][] {
   const S = DECOR
   const tw = g.R - g.L
   const p = g.proj(g.L + it.u * tw, g.FLOOR_Y, it.t)
@@ -650,9 +695,7 @@ function woodCells(g: DecorGrid, it: DecorItem): Cell[] {
   const side = it.flip ? 1 : -1 // which way it rises
   const len = it.size * tw * p.s
   const R0 = len * 0.075 * S.woodThick
-  const df = 1 - S.backDim * it.t
-  // limbs = lines of points with a radius; the shape is everything closer than that radius
-  type Pt = { x: number; y: number; r: number }
+  type Pt = WoodPt
   const limbs: Pt[][] = []
   const limb = (x0: number, y0: number, dir: number, ang: number, bend: number, length: number, r0: number, r1: number) => {
     const n = Math.max(6, Math.ceil(length / (g.cellW * 2)))
@@ -679,6 +722,14 @@ function woodCells(g: DecorGrid, it: DecorItem): Cell[] {
   limb(f2.x, f2.y, side, a0 - 0.35, -0.1, len * 0.2, f2.r * 0.8, f2.r * 0.35)
   const s0 = at(0.12)
   limb(s0.x, s0.y, side, 1.25 + rnd() * 0.2, -0.3, len * 0.12, s0.r * 0.7, s0.r * 0.35)
+  return limbs
+}
+
+function woodCells(g: DecorGrid, it: DecorItem): Cell[] {
+  const S = DECOR
+  const df = 1 - S.backDim * it.t
+  const limbs = woodLimbs(g, it)
+  const p = g.proj(g.L + it.u * (g.R - g.L), g.FLOOR_Y, it.t)
 
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9
   for (const l of limbs)

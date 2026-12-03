@@ -6,11 +6,13 @@
 import { startTankView } from '../ascii/scenes/tankview'
 import { DECOR_ITEMS } from '../ascii/scenes/decor'
 import type { DepthMap } from '../ascii/scenes/depthmap'
+import type { FishNear } from '../ascii/scenes/decor'
 
-/** `onDepth` gets the decor depth map (fish swim behind the decor) */
-export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthMap) => void): () => void {
+/** `onDepth` gets the decor depth map (fish swim behind the decor);
+ *  `fish` = where the fish are now (plants bend away from them) */
+export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthMap) => void, fish?: () => FishNear[]): () => void {
   const parent = place.parentElement
-  if (!parent || typeof OffscreenCanvas === 'undefined' || !('transferControlToOffscreen' in place)) return startTankView(place, () => DECOR_ITEMS, onDepth)
+  if (!parent || typeof OffscreenCanvas === 'undefined' || !('transferControlToOffscreen' in place)) return startTankView(place, () => DECOR_ITEMS, onDepth, fish)
 
   // fresh canvases each time (a canvas can be handed to a worker only once)
   const bg = document.createElement('canvas')
@@ -44,12 +46,20 @@ export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthM
   } catch {
     bg.remove()
     front.remove()
-    return startTankView(place, () => DECOR_ITEMS, onDepth)
+    return startTankView(place, () => DECOR_ITEMS, onDepth, fish)
   }
 
   worker.onmessage = (e: MessageEvent) => {
     if (e.data?.type === 'depth') onDepth?.(e.data.map as DepthMap)
   }
+
+  // the fish positions go to the worker every frame (a few numbers per fish)
+  let raf = 0
+  const sendFish = () => {
+    raf = requestAnimationFrame(sendFish)
+    if (fish) worker.postMessage({ type: 'fish', list: fish() })
+  }
+  if (fish) raf = requestAnimationFrame(sendFish)
 
   const ro = new ResizeObserver(() => {
     fit()
@@ -58,6 +68,7 @@ export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthM
   ro.observe(place)
   return () => {
     ro.disconnect()
+    cancelAnimationFrame(raf)
     worker.postMessage({ type: 'stop' })
     window.setTimeout(() => worker.terminate(), 200)
     bg.remove()

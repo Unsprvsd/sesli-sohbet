@@ -13,7 +13,7 @@
 
 import { applyFinal } from '../tune'
 import { NO_DECOR, type DepthMap } from './depthmap'
-import { DECOR, DECOR_ITEMS, D_MOSS_LIT, decorColors, decorGlow, paintDecor, type DecorGrid, type DecorItem } from './decor'
+import { DECOR, DECOR_ITEMS, D_MOSS_LIT, decorColors, decorGlow, paintDecor, woodLimbs, type DecorGrid, type DecorItem, type FishNear } from './decor'
 
 export const TANKVIEW = {
   fontSize: 5, // letter size (small = quiet background, the fish stand out)
@@ -94,6 +94,74 @@ export function tankBoxAt(W: number, H: number, z: number) {
 }
 export type TankBox = ReturnType<typeof tankBoxAt>
 
+/** A hard object (stone, wood piece) the fish cannot swim through: an ellipsoid in "world"
+ *  units: X / Y = px on the front-glass plane, Z = depth px (the fish's zPos scale). */
+export type Obstacle = { X: number; Y: number; Z: number; rx: number; ry: number; rz: number }
+export type TankGeo = {
+  /** fish canvas px at depth zn -> front-glass px (and back) */
+  toWorld: (x: number, y: number, zn: number) => { X: number; Y: number }
+  toScreen: (X: number, Y: number, zn: number) => { x: number; y: number }
+  obstacles: Obstacle[]
+  depthPx: number
+}
+let geoCache: { key: string; geo: TankGeo } | null = null
+/** The tank's 3D geometry for the fish: conversions + the hard objects (stones, wood).
+ *  depthPx = how deep the tank is in the fish's units (FISH2.tankDepth * H). */
+export function tankGeo(W: number, H: number, depthPx: number, items: DecorItem[] = DECOR_ITEMS): TankGeo {
+  const S = TANKVIEW, D = DECOR
+  const key = [W, H, depthPx, S.backScale, S.horizon, S.margin, S.topY, S.bottomY, S.bedHeight, D.showStones, D.showWood, D.woodThick, items.length].join('|')
+  if (geoCache && geoCache.key === key) return geoCache.geo
+  const a = 1 / Math.max(0.2, Math.min(0.99, S.backScale)) - 1
+  const vx = W / 2, vy = S.horizon * H
+  const sAt = (z: number) => 1 / (1 + a * Math.max(0, Math.min(1, z)))
+  const L = S.margin * W, R = W - L
+  const FLOOR_Y = (S.bottomY - S.bedHeight) * H
+  const proj = (X: number, Y: number, t: number) => {
+    const s = sAt(t)
+    return { x: vx + (X - vx) * s, y: vy + (Y - vy) * s, s }
+  }
+  const obstacles: Obstacle[] = []
+  for (const it of items) {
+    if (it.kind === 'stone' && D.showStones) {
+      // same numbers as the drawing (decor.ts stone): width, height
+      let st = (it.seed * 7919 + 3) >>> 0 || 1
+      const rnd = () => {
+        st = (st + 0x6d2b79f5) >>> 0
+        let t = st
+        t = Math.imul(t ^ (t >>> 15), t | 1)
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+      }
+      const rx = (it.size * (R - L)) / 2
+      const ry = rx * (0.75 + rnd() * 0.35)
+      obstacles.push({ X: L + it.u * (R - L), Y: FLOOR_Y, Z: it.t * depthPx, rx, ry, rz: rx * 0.45 })
+    } else if (it.kind === 'wood' && D.showWood) {
+      // the log = a chain of balls along its limbs
+      const s = sAt(it.t)
+      for (const limb of woodLimbs({ proj, L, R, FLOOR_Y, cellW: 6 }, it))
+        for (let k = 0; k < limb.length; k += 2) {
+          const q = limb[k]
+          const r = q.r / s
+          obstacles.push({ X: vx + (q.x - vx) / s, Y: vy + (q.y - vy) / s, Z: it.t * depthPx, rx: r, ry: r, rz: Math.max(r, depthPx * 0.04) })
+        }
+    }
+  }
+  const geo: TankGeo = {
+    toWorld: (x, y, zn) => {
+      const s = sAt(zn)
+      return { X: vx + (x - vx) / s, Y: vy + (y - vy) / s }
+    },
+    toScreen: (X, Y, zn) => {
+      const s = sAt(zn)
+      return { x: vx + (X - vx) * s, y: vy + (Y - vy) * s }
+    },
+    obstacles,
+    depthPx,
+  }
+  geoCache = { key, geo }
+  return geo
+}
+
 // ---- small helpers ----
 const hash = (a: number, b: number, k = 0) => {
   const s = Math.sin(a * 127.1 + b * 311.7 + k * 74.7) * 43758.5453
@@ -145,11 +213,13 @@ export type TankHost = {
   cleanup?: () => void
   /** gets the decor depth map after every plants frame (fish swim behind the decor) */
   onDepth?: (m: DepthMap) => void
+  /** where the fish are now (plants bend away from them) */
+  fish?: () => FishNear[]
 }
 
 /** Runs the tank view on a canvas in the page (sized by CSS). Returns stop().
  *  `items` = the decor objects to show (default: DECOR_ITEMS). */
-export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[] = () => DECOR_ITEMS, onDepth?: (m: DepthMap) => void) {
+export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[] = () => DECOR_ITEMS, onDepth?: (m: DepthMap) => void, fish?: () => FishNear[]) {
   // Speed: the background canvas is its own layer in the page, right UNDER `canvas`
   // (the browser stacks the two for free) — no copying it into `canvas` every frame.
   const bgCv = document.createElement('canvas')
@@ -183,6 +253,7 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
       },
       cleanup: () => bgCv.remove(),
       onDepth,
+      fish,
     },
     items,
   )
@@ -442,6 +513,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     proj: (X, Y, t) => proj(X, Y, t),
     inside: (i) => kind[i] === WATER || kind[i] === FLOOR,
     depth: 0,
+    get fish() { return host.fish?.() ?? [] },
     put: (i, layer, b, code, isSolid) => {
       if (isSolid) {
         solid[i] = 1

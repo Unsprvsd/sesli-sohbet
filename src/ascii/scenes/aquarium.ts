@@ -6,7 +6,8 @@
 
 import { FISH2, Fish2 } from './fish2'
 import { Fish3Layer, fish3Size } from './fish3'
-import { tankBoxAt, tankSurfaceY } from './tankview'
+import { tankBoxAt, tankGeo, tankSurfaceY } from './tankview'
+import type { FishNear } from './decor'
 import type { DepthMap } from './depthmap'
 import { fullness, growth, sizeOfGrowth } from '../../aquarium/tank'
 
@@ -19,6 +20,16 @@ const FULL_ENOUGH = 0.9
 /** how close the mouth must be to the food (part of the fish length) */
 const BITE_REACH = 0.25
 
+/** the fish of a layer as the decor sees them: front-glass X / Y, depth t, radius */
+export function fishNearOf(layer: { fish: Fish2[]; W: number; H: number; geoAt: (() => ReturnType<typeof tankGeo> | null) | null }): FishNear[] {
+  const geo = layer.geoAt?.()
+  if (!geo) return []
+  return layer.fish.map((f) => {
+    const P = geo.toWorld(f.x, f.y, f.zn)
+    return { X: P.X, Y: P.Y, t: f.zn, r: FISH2.size * layer.H * 0.3 * f.sizeMul }
+  })
+}
+
 /** `onAte` = a fish reached MY food first */
 export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: string, fishId: string) => void) {
   const layer = new Fish3Layer(canvas)
@@ -26,6 +37,8 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
   layer.surfaceAt = (z) => tankSurfaceY(layer.H, z)
   // fish stay inside the tank box at their depth (3D: far fish never swim over the front floor)
   layer.boxAt = (z) => tankBoxAt(layer.W, layer.H, z)
+  // stones / wood are hard: the fish swim around them
+  layer.geoAt = () => (layer.W > 0 && layer.H > 0 ? tankGeo(layer.W, layer.H, FISH2.tankDepth * layer.H) : null)
   const fishById = new Map<string, Fish2>()
   // wanted fish; applied once the stage has a size
   let wanted: TankFishInfo[] = []
@@ -170,6 +183,8 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
     setLure: (x: number | null, y = 0) => {
       lure = x === null ? null : { x, y }
     },
+    /** Where the fish are now, as the decor sees them (plants bend away from them). */
+    fishNear: (): FishNear[] => fishNearOf(layer),
     /** The decor depth map from the tank (fish swim behind stones / plants). */
     setOcclusion: (m: DepthMap) => {
       layer.occlusion = m

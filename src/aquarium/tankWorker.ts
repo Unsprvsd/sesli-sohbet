@@ -2,11 +2,12 @@
 // on its own thread with OffscreenCanvas, so the page's main thread stays free for the
 // fish, the animals, clicks and the rest of the app. Started by tankInWorker.ts.
 // Messages in:  { type: 'start', canvas, bg, size, font }  (canvas + bg = OffscreenCanvas)
-//               { type: 'size', size }   { type: 'stop' }
+//               { type: 'size', size }   { type: 'stop' }   { type: 'fish', list }  (FishNear[])
 // Messages out: { type: 'depth', map }  (DepthMap, see depthmap.ts)
 
 /// <reference lib="webworker" />
 import { runTankView } from '../ascii/scenes/tankview'
+import type { FishNear } from '../ascii/scenes/decor'
 import fontUrl from '../assets/fonts/JetBrainsMono-Regular.woff2?url'
 
 type Size = { W: number; H: number; dpr: number }
@@ -15,6 +16,8 @@ let size: Size = { W: 0, H: 0, dpr: 1 }
 let fonts = 'loading'
 const onResize: (() => void)[] = []
 let stop: (() => void) | null = null
+/** the fish positions from the page (plants bend away from them) */
+let fish: FishNear[] = []
 
 self.onmessage = async (e: MessageEvent) => {
   const m = e.data
@@ -40,12 +43,15 @@ self.onmessage = async (e: MessageEvent) => {
         onResize.push(cb)
         return () => {}
       },
+      fish: () => fish,
       // the decor depth map goes to the page (fish swim behind the decor), a copy each time
       onDepth: (dm) => {
         const d = dm.d.slice()
         self.postMessage({ type: 'depth', map: { ...dm, d } }, [d.buffer])
       },
     })
+  } else if (m.type === 'fish') {
+    fish = m.list
   } else if (m.type === 'size') {
     size = m.size
     for (const cb of onResize) cb()
