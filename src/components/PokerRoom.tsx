@@ -23,7 +23,7 @@ type Props = {
 }
 
 const BACK = { suit: 'spades', rank: 'back' } as const
-const BUY_CHIPS = [20, 50, 100, 200]
+const BUY_CHIPS = [1, 5, 10, 20, 50]
 
 /** where a seat sits on the oval: me at the bottom, the others clockwise after me.
  *  dx / dy = where its bet lies: a little way from the seat, towards the middle (px) */
@@ -93,7 +93,7 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
 
   // ---- buy-in box
   const canBuy = Math.min(BUY_MAX, myPoints)
-  const [buy, setBuy] = useState(() => Math.max(BUY_MIN, Math.min(100, canBuy)))
+  const [buy, setBuy] = useState(() => Math.max(BUY_MIN, Math.min(20, canBuy)))
   useEffect(() => {
     if (buy > canBuy && canBuy >= BUY_MIN) setBuy(canBuy)
   }, [buy, canBuy])

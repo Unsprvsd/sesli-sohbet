@@ -18,7 +18,7 @@ export type { Card } from './blackjack'
 export const PK_MAX_PLAYERS = 6
 export const SMALL_BLIND = 1
 export const BIG_BLIND = 2
-export const BUY_MIN = 20
+export const BUY_MIN = 1
 export const BUY_MAX = 500
 /** a hand starts this long after two players are ready */
 export const START_MS = 3000
