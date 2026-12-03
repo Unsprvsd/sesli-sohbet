@@ -262,7 +262,14 @@ Discord/
   `src/components/BlackjackRoom.tsx`, cards `DeckCardView.tsx` (the new deck). vault/Decisions/044.
 - Deck J / Q / K (2026-12-03, LIVE 6593a16): small busts replaced by ONE big letter, thin outline + letters
   inside (`courtStyle` knob: outline / letters / both). Joker unchanged. vault/Decisions/045.
-- Aquarium depth (2026-12-03, local 186430f, not pushed): fish swim BEHIND nearer decor. Tank view
+- Aquarium 3D + collision (2026-12-04, LIVE 82a1e49): fish stay in the tank box at their depth
+  (`tankBoxAt`); stones / wood are hard (`tankGeo` obstacles: stone = half ellipsoid, wood = balls
+  along `woodLimbs`; fish look ahead, turn aside / go over, pushed out); plants + anemone bend away
+  from fish, every stem / leaf / tentacle its own critically damped spring (ease in/out, studio
+  "fish vs plants"); organic sway (own speed per stem, gusts, noise); fish v3 light dots (`dots`);
+  red / navy plants own brightness + glow knobs. Leaf letters on the leaf's own axes was TRIED and
+  rejected (no less popping, thinner leaves).
+- Aquarium depth (2026-12-03, LIVE): fish swim BEHIND nearer decor. Tank view
   writes a per-cell depth map of the nearest decor (`src/ascii/scenes/depthmap.ts`, worker message
   `depth`); fish v3 skip letters there, fish v2 (studio) are cut out. Fish zn and decor t = same
   0 front .. 1 back scale. Also new: sea anemone decor kind (`anemone`, violet tubes + bulb tips,
