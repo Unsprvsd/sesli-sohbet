@@ -36,6 +36,8 @@ import { APP_NAME, CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } fro
 import GameRoom, { GAMES, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
 import BlackjackRoom from './BlackjackRoom'
 import PokerRoom from './PokerRoom'
+import GiftBox from './GiftBox'
+import { useGifts } from '../useGifts'
 import Environment, { ENVIRONMENTS, isEnvId, type EnvId } from './Environment'
 import Chat from './Chat'
 import ScreenView from './ScreenView'
@@ -354,6 +356,11 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     sendGull({ t: 'flock', id, seed })
     releaseFlockRef.current?.(id, seed)
   }
+
+  // --- gifts: click a name in the online list, send them some of my points (src/useGifts.ts)
+  const gifts = useGifts({ srv, me: name, selfId, nameOf, onGull, sendGull, addScore })
+  const [giftTo, setGiftTo] = useState<string | null>(null)
+  const closeGift = useCallback(() => setGiftTo(null), [])
 
   const shutSomeone = (uid: string) => {
     if (gullScore < SHUT_COST || !uid || uid === selfId) return
@@ -1269,13 +1276,38 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           <h2>Online · {users.length}</h2>
           <ul className="online">
             {users.map((u) => (
-              <li key={u.id}>
-                {u.admin ? <Crown /> : <span className="dot online" />}
-                <UserName user={u} hideYou />
-                {typeof u.score === 'number' && Number.isFinite(u.score) && u.score > 0 && (
-                  <span className="score" title="Points: seagulls, spiders and butterflies caught">
-                    ~v~ {Math.min(99999, Math.floor(u.score))}
-                  </span>
+              <li key={u.id} className={giftTo === u.id ? 'gifting' : ''}>
+                <div className="online-row">
+                  {u.admin ? <Crown /> : <span className="dot online" />}
+                  {u.self ? (
+                    <UserName user={u} hideYou />
+                  ) : (
+                    // someone else: click the name to send them points
+                    <button
+                      className="gift-name"
+                      title={`Send points to ${u.name}`}
+                      onClick={() => setGiftTo((v) => (v === u.id ? null : u.id))}
+                      aria-expanded={giftTo === u.id}
+                    >
+                      <UserName user={u} hideYou />
+                    </button>
+                  )}
+                  {typeof u.score === 'number' && Number.isFinite(u.score) && u.score > 0 && (
+                    <span className="score" title="Points: seagulls, spiders and butterflies caught">
+                      ~v~ {Math.min(99999, Math.floor(u.score))}
+                    </span>
+                  )}
+                </div>
+                {giftTo === u.id && (
+                  <GiftBox
+                    name={u.name}
+                    points={gullScore}
+                    onClose={closeGift}
+                    onSend={(amount) => {
+                      if (amount > gullScore) return
+                      if (gifts.give(u.id, amount)) setGiftTo(null)
+                    }}
+                  />
                 )}
               </li>
             ))}
@@ -1324,8 +1356,14 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       </aside>
 
       {/* bottom-right: "shut" notices, then small screen windows (stacked) */}
-      {((previewView && previewMini) || (watchView && watchMini) || notices.length > 0) && (
+      {((previewView && previewMini) || (watchView && watchMini) || notices.length > 0 || gifts.notes.length > 0) && (
         <div className="mini-dock">
+          {/* gifts: sent / received / given back */}
+          {gifts.notes.map((n) => (
+            <div key={n.id} className={`toast gift-toast ${n.tone}`} role="status">
+              <small>{n.text}</small>
+            </div>
+          ))}
           {notices.map((n) => (
             <div key={n.uid} className="toast" role="status">
               <div className="toast-head">

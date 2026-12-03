@@ -1020,10 +1020,12 @@ button.shop-item:disabled {
 }
 
 .online li {
+  padding: 3px 0;
+}
+.online-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 3px 0;
 }
 
 /* seagulls caught, right side of the online list */
@@ -1034,7 +1036,64 @@ button.shop-item:disabled {
   white-space: nowrap;
 }
 
-.online li small {
+/* someone else's name: click it to send them points */
+.gift-name {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+.gift-name:hover,
+.gifting .gift-name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.gift-box {
+  margin: 6px 0 4px 16px;
+  border: 1px solid var(--line-2);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.gift-to {
+  color: var(--strong);
+}
+.gift-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.gift-input {
+  width: 64px;
+  font-size: 15px;
+  text-align: left;
+}
+.gift-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.gift-chips .chip {
+  padding: 1px 8px;
+  font-size: 12px;
+}
+.gift-send {
+  padding: 3px 12px;
+}
+.gift-toast.back {
+  border-left-color: var(--danger);
+}
+.gift-toast.in {
+  border-left-color: #f2c94c;
+}
+
+.online-row small {
   margin-left: auto;
   font-size: 11px;
   color: var(--muted);
@@ -2537,6 +2596,17 @@ button.shop-item:disabled {
   }
   .pk-main {
     width: 100%;
+  }
+}
+/* very narrow game area: my cards above my buttons, nothing cut off at the sides */
+@container (max-width: 640px) {
+  .pk-me {
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+  }
+  .pk-me .pk-actions {
+    min-width: 0;
   }
 }
 .pk-me.turn {
