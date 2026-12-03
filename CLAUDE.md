@@ -262,6 +262,11 @@ Discord/
   `src/components/BlackjackRoom.tsx`, cards `DeckCardView.tsx` (the new deck). vault/Decisions/044.
 - Deck J / Q / K (2026-12-03, LIVE 6593a16): small busts replaced by ONE big letter, thin outline + letters
   inside (`courtStyle` knob: outline / letters / both). Joker unchanged. vault/Decisions/045.
+- Aquarium depth (2026-12-03, local 186430f, not pushed): fish swim BEHIND nearer decor. Tank view
+  writes a per-cell depth map of the nearest decor (`src/ascii/scenes/depthmap.ts`, worker message
+  `depth`); fish v3 skip letters there, fish v2 (studio) are cut out. Fish zn and decor t = same
+  0 front .. 1 back scale. Also new: sea anemone decor kind (`anemone`, violet tubes + bulb tips,
+  rising light dots), stone volume / light line / ridge line knobs. Studio knobs always in folders.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
