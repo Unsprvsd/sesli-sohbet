@@ -705,6 +705,50 @@ export const deckLabel = (f: DeckFace) =>
 
 export const deckColor = (f: DeckFace) => (f.rank === 'back' ? DECK.backA : fadeHex(suitHex(f.suit)))
 
+/** A SMALL face-up card (e.g. an opponent's cards at the poker table), drawn straight at its real
+ *  size so it stays sharp, in the same look as the big cards: the same thin frame in the suit's
+ *  colour, black body, and only the number (top left) + ONE minimal suit sign as a thin empty
+ *  outline (lower right), with the same soft line glow. */
+export function paintSmallDeckCard(g: CanvasRenderingContext2D, face: DeckFace, x: number, y: number, w: number, h: number, font: string) {
+  const N = CARDS.neon
+  const grad = neonGrad(fadeHex(suitHex(face.suit)))
+  const glow = DECK.lineGlow > 0
+  g.save()
+  g.fillStyle = N.body
+  g.fillRect(x, y, w, h)
+  g.lineWidth = 1
+  g.strokeStyle = grad(0.66)
+  g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
+  if (glow) {
+    g.shadowColor = grad(0.7)
+    g.shadowBlur = Math.min(4, DECK.lineGlowSize)
+  }
+  if (face.rank !== 'back' && face.rank !== 'joker') {
+    g.fillStyle = grad(0.7)
+    g.textAlign = 'left'
+    g.textBaseline = 'top'
+    const size = Math.round(h * 0.3)
+    g.font = `${N.thin ? 400 : 800} ${size}px ${font}`
+    const fit = Math.min(1, (w * 0.62) / Math.max(1, g.measureText(face.rank).width))
+    g.save()
+    g.translate(x + w * 0.14, y + h * 0.1)
+    g.scale(fit, 1)
+    g.fillText(face.rank, 0, 0)
+    g.restore()
+    // a thin EMPTY outline, like the big cards: stroke twice as thick, then fill the inside with the
+    // body colour (hides the inner lines where the parts of ♣ / ♠ / ♥ overlap)
+    suitPath(g, face.suit, x + w * 0.64, y + h * 0.7, h * 0.3)
+    g.strokeStyle = grad(0.7)
+    g.lineWidth = 2
+    g.lineJoin = 'round'
+    g.stroke()
+    g.shadowBlur = 0
+    g.fillStyle = N.body
+    g.fill()
+  }
+  g.restore()
+}
+
 /** Paints card pictures on demand and keeps them until the settings change. */
 export class DeckPainter {
   private cache = new Map<string, DeckPicture>()

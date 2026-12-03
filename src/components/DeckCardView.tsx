@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
-import { DECK, DeckPainter, type DeckFace } from '../ascii/scenes/deck'
-
-const SUIT_SIGN = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' } as const
+import { DeckPainter, paintSmallDeckCard, type DeckFace } from '../ascii/scenes/deck'
 
 /** One painter for the whole app: card pictures are cached in it. */
 let painter: DeckPainter | null = null
@@ -22,8 +20,8 @@ type Props = {
   title?: string
   /** CSS custom properties etc. for the wrapper (used for the deal animation delay) */
   style?: CSSProperties
-  /** a SMALL card: the letter picture is too fine to read when shrunk, so a sharp rank + suit
-   *  sign is drawn on top at the real size (the letters behind are dimmed) */
+  /** a SMALL card: the letter picture is too fine to read when shrunk, so it is drawn at its
+   *  real size instead: frame + number + one outlined suit sign, in the deck's colours */
   sharp?: boolean
 }
 
@@ -47,32 +45,9 @@ export default function DeckCardView({ face, scale = 1, className = '', title, s
     g.imageSmoothingEnabled = true
     g.imageSmoothingQuality = 'high'
     if (sharp && face.rank !== 'back' && face.rank !== 'joker') {
-      // small face-up card, in the deck's neon look: a thin outline in the suit colour, an empty
-      // black inside, a crisp rank (top left) and suit sign (lower right), everything softly glowing
-      // the deck's own red / white, unfaded: the small sign needs the full brightness to read
-      const col = face.suit === 'hearts' || face.suit === 'diamonds' ? DECK.red : DECK.white
-      const font = getComputedStyle(document.body).fontFamily || 'monospace'
-      const x = PAD + 0.5, y = PAD + 0.5, cw = w - 1, ch = h - 1, r = Math.max(2, w * 0.07)
-      g.beginPath()
-      g.roundRect(x, y, cw, ch, r)
-      g.fillStyle = '#000'
-      g.fill()
-      g.shadowColor = col
-      g.shadowBlur = 6
-      g.strokeStyle = col
-      g.lineWidth = 1
-      g.stroke()
-      g.fillStyle = col
-      g.shadowBlur = 5
-      g.textBaseline = 'top'
-      g.textAlign = 'left'
-      g.font = `700 ${Math.round(h * 0.34)}px ${font}`
-      g.fillText(face.rank, PAD + w * 0.12, PAD + h * 0.08)
-      g.textBaseline = 'alphabetic'
-      g.textAlign = 'right'
-      g.font = `${Math.round(h * 0.46)}px ${font}`
-      g.fillText(SUIT_SIGN[face.suit], PAD + w * 0.9, PAD + h * 0.9)
-      g.shadowBlur = 0
+      // small face-up card: drawn at its real size in the deck's own look (only the number + one
+      // minimal suit sign), so it stays sharp — see paintSmallDeckCard in deck.ts
+      paintSmallDeckCard(g, face, PAD, PAD, w, h, getComputedStyle(document.body).fontFamily || 'monospace')
     } else getPainter().draw(g, face, PAD, PAD, w / p.w)
   }, [p, w, h, face.suit, face.rank, sharp])
 
