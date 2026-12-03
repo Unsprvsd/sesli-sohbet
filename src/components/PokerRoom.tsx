@@ -152,8 +152,6 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
   const one = deckCardSize(1)
   const boardScale = Math.max(0.3, Math.min(0.85, (tableSize.w * 0.62 - 40) / (5 * one.w), (tableSize.h * 0.46) / one.h))
   const slot = deckCardSize(boardScale)
-  /** an opponent's cards once they are turned over: big enough to read (face down they stay small) */
-  const openScale = Math.max(0.46, boardScale * 0.72)
 
   return (
     <div className="env-view game-view">
@@ -238,7 +236,8 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
                               <DeckCardView
                                 key={c ? c.uid : `b${view.hand}${i}`}
                                 face={c ?? BACK}
-                                scale={c ? openScale : 0.3}
+                                scale={0.3}
+                                sharp={!!c}
                                 className={c ? `flip-in ${cardClass(c.uid)}` : 'deal-in'}
                                 style={{ ['--d' as string]: `${(i * ring.length + k) * 90}ms` }}
                               />

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
-import { DeckPainter, type DeckFace } from '../ascii/scenes/deck'
+import { DeckPainter, deckColor, type DeckFace } from '../ascii/scenes/deck'
+
+const SUIT_SIGN = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' } as const
 
 /** One painter for the whole app: card pictures are cached in it. */
 let painter: DeckPainter | null = null
@@ -20,10 +22,13 @@ type Props = {
   title?: string
   /** CSS custom properties etc. for the wrapper (used for the deal animation delay) */
   style?: CSSProperties
+  /** a SMALL card: the letter picture is too fine to read when shrunk, so a sharp rank + suit
+   *  sign is drawn on top at the real size (the letters behind are dimmed) */
+  sharp?: boolean
 }
 
 /** A playing card (src/ascii/scenes/deck.ts) as a small canvas, with the line glow. */
-export default function DeckCardView({ face, scale = 1, className = '', title, style }: Props) {
+export default function DeckCardView({ face, scale = 1, className = '', title, style, sharp = false }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const p = getPainter().picture(face)
   const w = Math.round(p.w * scale), h = Math.round(p.h * scale)
@@ -38,8 +43,29 @@ export default function DeckCardView({ face, scale = 1, className = '', title, s
     const g = c.getContext('2d')!
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, w + PAD * 2, h + PAD * 2)
+    // shrinking a big picture a lot: the better (slower) smoothing keeps it from turning to noise
+    g.imageSmoothingEnabled = true
+    g.imageSmoothingQuality = 'high'
     getPainter().draw(g, face, PAD, PAD, w / p.w)
-  }, [p, w, h, face.suit, face.rank])
+    if (sharp && face.rank !== 'back' && face.rank !== 'joker') {
+      // dim the letters, then a crisp rank (top left) and a big suit sign (lower right)
+      g.globalCompositeOperation = 'source-over'
+      g.globalAlpha = 1
+      g.fillStyle = 'rgba(0, 0, 0, 0.62)'
+      g.fillRect(PAD + 2, PAD + 2, w - 4, h - 4)
+      const col = deckColor(face)
+      const font = getComputedStyle(document.body).fontFamily || 'monospace'
+      g.fillStyle = col
+      g.textBaseline = 'top'
+      g.textAlign = 'left'
+      g.font = `700 ${Math.round(h * 0.34)}px ${font}`
+      g.fillText(face.rank, PAD + w * 0.1, PAD + h * 0.07)
+      g.textBaseline = 'alphabetic'
+      g.textAlign = 'right'
+      g.font = `${Math.round(h * 0.46)}px ${font}`
+      g.fillText(SUIT_SIGN[face.suit], PAD + w * 0.92, PAD + h * 0.9)
+    }
+  }, [p, w, h, face.suit, face.rank, sharp])
 
   return (
     <div className={`deck-card ${className}`} data-card={`${face.rank}:${face.suit}`} title={title} style={{ ...style, width: w, height: h }}>
