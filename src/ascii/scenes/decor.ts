@@ -63,6 +63,7 @@ export const DECOR = {
   redLeafEvery: 3,
   redLeafUp: 0.45,
   redBright: 1, // brightness of the red plants (x the plant brightness)
+  redGlow: 1, // glow of the red plants (x the plant glow; above 1 = extra strong)
   // dark navy (back of the middle)
   navyColor: '#24407f',
   navyTip: '#5577c8',
@@ -73,6 +74,7 @@ export const DECOR = {
   navyLeafEvery: 3,
   navyLeafUp: 0.45,
   navyBright: 1, // brightness of the dark navy plants (x the plant brightness)
+  navyGlow: 1, // glow of the dark navy plants (x the plant glow; above 1 = extra strong)
   // all plants
   plantBright: 1.1,
   plantGlow: 6, // soft glow around the plant letters (px, 0 = off)
@@ -182,7 +184,8 @@ export const decorColors = () => {
 export const decorGlow = () => {
   const g = DECOR.plantGlow
   const a = DECOR.anemGlow
-  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5, 0, 0, DECOR.mossGlow, g * 0.6, g, a * 0.6, a * 0.8, a, a]
+  const r = g * DECOR.redGlow, n = g * DECOR.navyGlow
+  return [0, 0, g * 0.6, g, r * 0.6, r, 0, g * 0.5, 0, 0, DECOR.mossGlow, n * 0.6, n, a * 0.6, a * 0.8, a, a]
 }
 
 /** What the tank view gives us to draw into. */

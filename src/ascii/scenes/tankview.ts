@@ -766,6 +766,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     const draw = (c2: Ctx2D, glowOnly: boolean) => {
       c2.font = `${S.fontSize}px ${font}`
       let last = -1
+      let extra = 0
       for (const k of order) {
         const bk = pK[k]
         if (glowOnly && bk % (LEVELS + 1) < 6) continue // only the brighter letters glow (less work)
@@ -774,9 +775,19 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
           const layer = Math.floor(bk / (LEVELS + 1))
           c2.fillStyle = colors[layer]
           const a2 = (bk % (LEVELS + 1)) / LEVELS
+          extra = glowOnly ? Math.max(0, Math.min(2, (glowPx[layer - L_DECOR] || 0) / 6 - 1)) * a2 : 0
           c2.globalAlpha = glowOnly ? a2 * Math.min(1, (glowPx[layer - L_DECOR] || 0) / 6) : a2
         }
         c2.fillText(String.fromCharCode(pC[k]), pX[k] - ox, pY[k] - oy)
+        // stronger glow than full: the letter again on the glow layer (up to 3x)
+        if (extra > 0) {
+          const before = c2.globalAlpha
+          for (let e = extra; e > 0; e -= 1) {
+            c2.globalAlpha = Math.min(1, e)
+            c2.fillText(String.fromCharCode(pC[k]), pX[k] - ox, pY[k] - oy)
+          }
+          c2.globalAlpha = before
+        }
       }
       c2.globalAlpha = 1
     }
