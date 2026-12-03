@@ -3,7 +3,7 @@
 // layer and the plants on top. Both are handed to the worker (OffscreenCanvas); the page
 // only tells it the size. Browsers without OffscreenCanvas use the normal page version.
 
-import { startTankView } from '../ascii/scenes/tankview'
+import { startTankView, startWaterLayer } from '../ascii/scenes/tankview'
 import { DECOR_ITEMS } from '../ascii/scenes/decor'
 import type { DepthMap } from '../ascii/scenes/depthmap'
 import type { FishNear } from '../ascii/scenes/decor'
@@ -23,6 +23,8 @@ export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthM
     c.style.pointerEvents = 'none'
     parent.insertBefore(c, place) // under `place` and everything after it (the fish)
   }
+  // the water colour: its own layer at the very back (under the tank canvases and the fish)
+  const stopWater = startWaterLayer(place)
   const size = () => ({ W: place.clientWidth, H: place.clientHeight, dpr: window.devicePixelRatio || 1 })
   const fit = () => {
     for (const c of [bg, front]) {
@@ -46,6 +48,7 @@ export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthM
   } catch {
     bg.remove()
     front.remove()
+    stopWater()
     return startTankView(place, () => DECOR_ITEMS, onDepth, fish)
   }
 
@@ -73,5 +76,6 @@ export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthM
     window.setTimeout(() => worker.terminate(), 200)
     bg.remove()
     front.remove()
+    stopWater()
   }
 }
