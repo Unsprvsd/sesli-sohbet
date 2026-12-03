@@ -26,6 +26,13 @@ export const TANKVIEW = {
   bottomY: 0.97, // front glass bottom
   backScale: 0.86, // back wall size compared to the front glass (smaller = deeper)
   horizon: 0.45, // eye height (0 = top, 1 = bottom): more surface above, more floor below
+  // water colour inside the glass (instead of pitch black): top (near the surface) -> middle -> floor
+  waterTop: '#12302a',
+  waterMid: '#0b1d19',
+  waterBottom: '#060e0c',
+  waterMidAt: 0.45, // where the middle colour sits (0 top .. 1 bottom)
+  waterAlpha: 1, // 0 = black water like before
+  solidBack: '#040706', // behind stones / wood: dark, so the water colour does not show through them
   glassColor: '#5a6a66',
   glassAlpha: 0.45,
   // ---- water surface ----
@@ -652,6 +659,30 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
 
     // draw: one text line per (row, colour, brightness); pebbles first, the rest over them
     ctx.clearRect(0, 0, W, H)
+    // water colour inside the front glass (dark green-blue, lighter near the surface)
+    if (S.waterAlpha > 0) {
+      const wg = ctx.createLinearGradient(0, TOP, 0, BOT)
+      wg.addColorStop(0, S.waterTop)
+      wg.addColorStop(Math.max(0.01, Math.min(0.99, S.waterMidAt)), S.waterMid)
+      wg.addColorStop(1, S.waterBottom)
+      ctx.globalAlpha = Math.min(1, S.waterAlpha)
+      ctx.fillStyle = wg
+      ctx.fillRect(L, TOP, R - L, BOT - TOP)
+      ctx.globalAlpha = 1
+      // stones / wood stay solid: their cells get a dark back (row by row, in runs)
+      ctx.fillStyle = S.solidBack
+      for (let r = 0; r < rows; r++) {
+        let start = -1
+        for (let c = 0; c <= cols; c++) {
+          const on = c < cols && solid[r * cols + c] === 1
+          if (on && start < 0) start = c
+          else if (!on && start >= 0) {
+            ctx.fillRect(start * cellW, r * lineH, (c - start) * cellW, lineH)
+            start = -1
+          }
+        }
+      }
+    }
     const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
     // Speed: each (row, colour, brightness) is drawn as short pieces that start at their first
     // letter (monospace: x = column * cell width); a gap of more than MAX_GAP spaces starts a
