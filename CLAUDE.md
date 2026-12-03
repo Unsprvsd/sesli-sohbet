@@ -274,6 +274,11 @@ Discord/
   `depth`); fish v3 skip letters there, fish v2 (studio) are cut out. Fish zn and decor t = same
   0 front .. 1 back scale. Also new: sea anemone decor kind (`anemone`, violet tubes + bulb tips,
   rising light dots), stone volume / light line / ridge line knobs. Studio knobs always in folders.
+- Poker (2026-12-04, local, not pushed): game kind `poker`, Texas Hold'em no limit, 2–6 players,
+  blinds 1/2, buy-in 20–500 (chips = points, settled per hand: won − put in). Rules
+  `src/games/poker.ts`, network `src/games/usePoker.ts` (lobby action `pk`, each view sent ONLY to
+  its player via `sendPk(msg, toUserId)`), screen `src/components/PokerRoom.tsx` (oval table, my
+  cards + fold / check / call / raise at the bottom). vault/Decisions/046.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

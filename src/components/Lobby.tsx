@@ -3,6 +3,7 @@ import { useLobby } from '../lobby'
 import { useTank } from '../aquarium/useTank'
 import { ufoPid, useUfo } from '../games/useUfo'
 import { useBlackjack } from '../games/useBlackjack'
+import { usePoker } from '../games/usePoker'
 import { MAX_FISH, fishPrice } from '../aquarium/tank'
 import {
   MAX_CHANNEL_NAME,
@@ -34,6 +35,7 @@ import {
 import { APP_NAME, CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
 import GameRoom, { GAMES, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
 import BlackjackRoom from './BlackjackRoom'
+import PokerRoom from './PokerRoom'
 import Environment, { ENVIRONMENTS, isEnvId, type EnvId } from './Environment'
 import Chat from './Chat'
 import ScreenView from './ScreenView'
@@ -121,6 +123,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onUfo,
     sendBj,
     onBj,
+    sendPk,
+    onPk,
   } = useLobby(name, password, srv, lobbyEpoch)
 
   // --- environments (aquarium) ------------------------------------------
@@ -255,6 +259,19 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     seated: game?.kind === 'blackjack' ? rawUsers.filter((u) => u.game === game.id) : [],
     send: sendBj,
     listen: onBj,
+    points: gullScore,
+    addScore,
+    setHosting,
+  })
+  // --- poker at my table (src/games/usePoker.ts): the opener deals, each player gets only their own cards
+  const pk = usePoker({
+    srv,
+    table: game?.kind === 'poker' ? game.id : null,
+    selfId,
+    pid,
+    seated: game?.kind === 'poker' ? rawUsers.filter((u) => u.game === game.id) : [],
+    send: sendPk,
+    listen: onPk,
     points: gullScore,
     addScore,
     setHosting,
@@ -1159,6 +1176,18 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               onDrop={dropFood}
               onFed={onFed}
               onAte={ate}
+            />
+          )}
+
+          {game?.kind === 'poker' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+            <PokerRoom
+              table={game}
+              pid={pid}
+              view={pk.view}
+              viewAt={pk.viewAt}
+              onAction={pk.doAction}
+              onLeave={() => setGame(null)}
+              myPoints={gullScore}
             />
           )}
 

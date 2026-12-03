@@ -2305,3 +2305,188 @@ button.shop-item:disabled {
   color: var(--strong);
   font-weight: 600;
 }
+
+/* ---------------------------------------------------------------- poker table */
+.pk-board {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  overflow: hidden;
+}
+/* room around the oval for the seats on its edge */
+.pk-table-wrap {
+  flex: 1;
+  min-height: 360px;
+  width: 100%;
+  max-width: 860px;
+  padding: 64px 90px 40px;
+  display: flex;
+}
+.pk-table {
+  position: relative;
+  flex: 1;
+  min-height: 230px;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  /* a second, fainter line inside: the edge of the felt */
+  box-shadow: inset 0 0 0 10px #000, inset 0 0 0 11px var(--line);
+}
+.pk-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.pk-board-cards {
+  display: flex;
+  gap: 6px;
+}
+.pk-slot {
+  width: 55px;
+  height: 82px;
+  border: 1px dashed var(--line);
+}
+.pk-slot.big {
+  width: 86px;
+  height: 127px;
+}
+.pk-pot {
+  font-size: 13px;
+  color: var(--muted);
+}
+/* a point on the table's edge; the seat box and its bet hang around it */
+.pk-spot {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.pk-seat {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  min-width: 96px;
+  padding: 5px 8px;
+  background: #000;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  z-index: 1;
+}
+.pk-seat.turn {
+  border-color: var(--strong);
+}
+.pk-seat.me {
+  border-color: var(--strong);
+}
+.pk-seat.out {
+  opacity: 0.6;
+}
+.pk-seat.winner {
+  border-color: var(--strong);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.25);
+}
+/* the dealer button: a small round D */
+.pk-dealer {
+  display: inline-block;
+  margin-left: 6px;
+  width: 15px;
+  height: 15px;
+  line-height: 13px;
+  text-align: center;
+  font-size: 10px;
+  border: 1px solid var(--strong);
+  border-radius: 50%;
+  color: var(--strong);
+}
+.pk-mini {
+  display: flex;
+}
+.pk-mini .deck-card + .deck-card {
+  margin-left: -12px;
+}
+/* a bet in front of a seat */
+.pk-bet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  font-size: 12px;
+  color: var(--strong);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  padding: 0 8px;
+  background: #000;
+  white-space: nowrap;
+}
+/* the winning five cards stay bright, the rest fade */
+.deck-card.pk-dim {
+  opacity: 0.35;
+}
+.deck-card.pk-best {
+  transform: translateY(-4px);
+}
+/* me at the bottom: my cards on the left, my buttons on the right */
+.pk-me {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  border: 1px solid var(--line-2);
+  padding: 12px 20px;
+  max-width: 100%;
+}
+.pk-me.turn {
+  border-color: var(--strong);
+}
+.pk-hole {
+  display: flex;
+  gap: 8px;
+}
+.pk-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 300px;
+  font-size: 13px;
+}
+.pk-buttons {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.pk-raise {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.pk-raise input[type='range'] {
+  width: 100%;
+  accent-color: var(--strong);
+}
+.pk-raise-input {
+  width: 70px;
+  font-size: 15px;
+}
+@media (max-width: 700px) {
+  .pk-table-wrap {
+    padding: 64px 56px 40px;
+  }
+  .pk-me {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .pk-actions {
+    min-width: 0;
+  }
+}

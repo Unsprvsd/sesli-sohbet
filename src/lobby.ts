@@ -12,6 +12,7 @@ import {
 import type { SignedTank } from './aquarium/tank'
 import { isUfoMsg, type UfoListener, type UfoMsg } from './games/useUfo'
 import { isBjMsg, type BjListener, type BjMsg } from './games/useBlackjack'
+import { isPkMsg, type PkListener, type PkMsg } from './games/usePoker'
 
 // What every user shares with everyone else.
 export type Presence = {
@@ -218,6 +219,10 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
   const ufoListenersRef = useRef(new Set<UfoListener>())
   const bjActionRef = useRef<MessageAction<BjMsg> | null>(null)
   const bjListenersRef = useRef(new Set<BjListener>())
+  const pkActionRef = useRef<MessageAction<PkMsg> | null>(null)
+  const pkListenersRef = useRef(new Set<PkListener>())
+  /** lobby user id → their connections (peer ids), for messages to one person only */
+  const peersOfRef = useRef<(userId: string) => string[]>(() => [])
   const refreshRef = useRef<() => void>(() => {})
   const messagesRef = useRef<ChatMessage[]>([])
   // Survives reconnects, so my state is restored after rejoining.
@@ -294,6 +299,9 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     ufoActionRef.current = ufoAction
     const bjAction = room.makeAction<BjMsg>('bj')
     bjActionRef.current = bjAction
+    const pkAction = room.makeAction<PkMsg>('pk')
+    pkActionRef.current = pkAction
+    peersOfRef.current = (userId) => room.getUsers()[userId]?.peerIds ?? []
     presenceRef.current = presence
     chatRef.current = chat
     configActionRef.current = configAction
@@ -349,6 +357,10 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
       bjAction.onMessage((data, ctx) => {
         if (!isBjMsg(data)) return
         for (const fn of bjListenersRef.current) fn(data, ctx.userId)
+      }),
+      pkAction.onMessage((data, ctx) => {
+        if (!isPkMsg(data)) return
+        for (const fn of pkListenersRef.current) fn(data, ctx.userId)
       }),
       room.onError((e) => {
         if (e.code === 'decrypt-failed') {
@@ -473,7 +485,26 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     }
   }, [])
 
+  /** Poker: send a message. With `to` (a lobby user id) only that person gets it (their cards). */
+  const sendPk = useCallback((msg: PkMsg, to?: string) => {
+    if (to) {
+      const peers = peersOfRef.current(to)
+      if (!peers.length) return
+      pkActionRef.current?.send(msg, { target: peers }).catch(() => {})
+    } else pkActionRef.current?.send(msg).catch(() => {})
+  }, [])
+
+  /** Poker: listen for messages from others. Returns "stop listening". */
+  const onPk = useCallback((fn: PkListener) => {
+    pkListenersRef.current.add(fn)
+    return () => {
+      pkListenersRef.current.delete(fn)
+    }
+  }, [])
+
   return {
+    sendPk,
+    onPk,
     sendUfo,
     onUfo,
     sendBj,
