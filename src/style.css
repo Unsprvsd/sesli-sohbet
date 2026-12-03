@@ -2145,17 +2145,21 @@ button.shop-item:disabled {
   padding: 2px 10px 8px;
 }
 
-/* aquarium open: the chat opens ON TOP of it, so the tank keeps its size. The bar has a
-   fixed height; the stage always keeps exactly that much room for the closed bar. */
+/* aquarium or poker table open: the chat opens ON TOP of it, so the tank / table keeps its size
+   (nothing moves around). The bar has a fixed height; the stage always keeps exactly that much
+   room for the closed bar. */
 @media (min-width: 761px) {
-  .content:has(.env-view:not(.game-view)) {
+  .content:has(.env-view:not(.game-view)),
+  .content:has(.pk-board) {
     position: relative;
   }
-  .content:has(.env-view:not(.game-view)) .drawer-bar {
+  .content:has(.env-view:not(.game-view)) .drawer-bar,
+  .content:has(.pk-board) .drawer-bar {
     flex: none;
     height: 46px;
   }
-  .content:has(.env-view:not(.game-view)) .drawer.open {
+  .content:has(.env-view:not(.game-view)) .drawer.open,
+  .content:has(.pk-board) .drawer.open {
     position: absolute;
     left: 0;
     right: 0;
@@ -2163,7 +2167,8 @@ button.shop-item:disabled {
     z-index: 30;
     background: var(--bg);
   }
-  .content:has(.env-view:not(.game-view)) .stage:has(~ .drawer.open) {
+  .content:has(.env-view:not(.game-view)) .stage:has(~ .drawer.open),
+  .content:has(.pk-board) .stage:has(~ .drawer.open) {
     margin-bottom: 47px; /* the bar + its top line */
   }
 }
@@ -2410,6 +2415,13 @@ button.shop-item:disabled {
 }
 .pk-mini .deck-card + .deck-card {
   margin-left: -12px;
+}
+/* turned over: side by side (no overlap), and the seat comes in front of everything on the table */
+.pk-mini.open .deck-card + .deck-card {
+  margin-left: 5px;
+}
+.pk-seat:has(.pk-mini.open) {
+  z-index: 3;
 }
 /* a bet in front of a seat */
 .pk-bet {
