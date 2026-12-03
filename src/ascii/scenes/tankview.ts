@@ -170,37 +170,6 @@ export function tankGeo(W: number, H: number, depthPx: number, items: DecorItem[
 }
 
 // ---- small helpers ----
-/** a colour darkened to brightness a (0..1), as a solid colour: the letter looks exactly as it
- *  did on black (alpha a), but the water colour behind it does not tint it */
-const dimCache = new Map<string, string>()
-const hexRgb = (hex: string): [number, number, number] => {
-  const h = hex.replace('#', '')
-  const n = parseInt(h.length === 3 ? h.split('').map((x) => x + x).join('') : h.slice(0, 6), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-/** `floor` = the water colour there: a dim letter is never darker than the water (it fades into
- *  it, like it faded into black before), a bright letter keeps its own colour (no tint) */
-function dimColor(hex: string, a: number, floor?: [number, number, number]) {
-  const key = hex + '|' + a + (floor ? '|' + floor.join(',') : '')
-  let v = dimCache.get(key)
-  if (!v) {
-    const [R, G, B] = hexRgb(hex)
-    let r = R * a, g = G * a, b = B * a
-    if (floor) {
-      r = Math.max(r, floor[0])
-      g = Math.max(g, floor[1])
-      b = Math.max(b, floor[2])
-    }
-    v = `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`
-    if (dimCache.size > 20000) dimCache.clear()
-    dimCache.set(key, v)
-  }
-  return v
-}
-/** the water colour in WATER_BANDS steps from the glass top to the bottom (see waterAt) */
-const WATER_BANDS = 24
-/** light (surface, beams, glints) adds to the water; things (floor, decor) are solid letters */
-const isLight = (layer: number) => layer === L_SURF || layer === L_BEAM || layer === L_GLINT
 const hash = (a: number, b: number, k = 0) => {
   const s = Math.sin(a * 127.1 + b * 311.7 + k * 74.7) * 43758.5453
   return s - Math.floor(s)
@@ -536,27 +505,6 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
   }
 
   const level = (b: number) => Math.min(LEVELS, Math.round(b * LEVELS))
-  // water colour per band (as drawn: gradient x strength over black), outside the glass = black
-  const waterRgb: [number, number, number][] = Array.from({ length: WATER_BANDS + 2 }, () => [0, 0, 0])
-  const waterBand = (y: number) => {
-    if (y < TOP || y > BOT || S.waterAlpha <= 0) return WATER_BANDS + 1 // black
-    return Math.min(WATER_BANDS - 1, Math.floor(((y - TOP) / Math.max(1, BOT - TOP)) * WATER_BANDS))
-  }
-  const waterAt = (y: number) => waterRgb[waterBand(y)]
-  let waterKey = ''
-  const updateWater = () => {
-    const key = [S.waterTop, S.waterMid, S.waterBottom, S.waterMidAt, S.waterAlpha].join('|')
-    if (key === waterKey) return
-    waterKey = key
-    const top = hexRgb(S.waterTop), mid = hexRgb(S.waterMid), bot = hexRgb(S.waterBottom)
-    const m = Math.max(0.01, Math.min(0.99, S.waterMidAt)), al = Math.min(1, Math.max(0, S.waterAlpha))
-    for (let i = 0; i < WATER_BANDS; i++) {
-      const f = (i + 0.5) / WATER_BANDS
-      const [A, B, t] = f < m ? [top, mid, f / m] : [mid, bot, (f - m) / (1 - m)]
-      waterRgb[i] = [0, 1, 2].map((c) => (A[c] + (B[c] - A[c]) * t) * al) as [number, number, number]
-    }
-    waterRgb[WATER_BANDS + 1] = [0, 0, 0]
-  }
   const put = (i: number, layer: number, b: number, code: number) => {
     const lv = level(b)
     if (!lv || code === 32) return
@@ -711,8 +659,6 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
 
     // draw: one text line per (row, colour, brightness); pebbles first, the rest over them
     ctx.clearRect(0, 0, W, H)
-    // water colour per band (letters use it so they never get darker than the water)
-    updateWater()
     // water colour inside the front glass (dark green-blue, lighter near the surface)
     if (S.waterAlpha > 0) {
       const wg = ctx.createLinearGradient(0, TOP, 0, BOT)
@@ -751,14 +697,8 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
         const o = r * gc
         for (let c = 0; c < gc; c++) if (bk0[o + c] >= 0) seen.add(bk0[o + c])
         for (const bk of seen) {
-          const ly = Math.floor(bk / (LEVELS + 1)), lv = (bk % (LEVELS + 1)) / LEVELS
-          if (isLight(ly)) {
-            ctx.fillStyle = colors[ly]
-            ctx.globalAlpha = lv
-          } else {
-            ctx.fillStyle = dimColor(colors[ly], lv, waterAt((r + 0.5) * lh)) // solid: water stays behind
-            ctx.globalAlpha = 1
-          }
+          ctx.fillStyle = colors[Math.floor(bk / (LEVELS + 1))]
+          ctx.globalAlpha = (bk % (LEVELS + 1)) / LEVELS
           let c = 0
           while (c < gc) {
             while (c < gc && bk0[o + c] !== bk) c++
@@ -858,29 +798,16 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
       c2.font = `${S.fontSize}px ${font}`
       let last = -1
       let extra = 0
-      let curCol = '#000', curA = 1, lastBand = -1
       for (const k of order) {
         const bk = pK[k]
         if (glowOnly && bk % (LEVELS + 1) < 6) continue // only the brighter letters glow (less work)
         if (bk !== last) {
           last = bk
           const layer = Math.floor(bk / (LEVELS + 1))
+          c2.fillStyle = colors[layer]
           const a2 = (bk % (LEVELS + 1)) / LEVELS
-          curCol = colors[layer]
-          curA = a2
-          lastBand = -1
-          // glow = light (alpha); the letter itself = solid (set per water band below)
-          if (glowOnly) c2.fillStyle = colors[layer]
           extra = glowOnly ? Math.max(0, Math.min(2, (glowPx[layer - L_DECOR] || 0) / 6 - 1)) * a2 : 0
-          c2.globalAlpha = glowOnly ? a2 * Math.min(1, (glowPx[layer - L_DECOR] || 0) / 6) : 1
-        }
-        if (!glowOnly) {
-          // solid letter: darkened, but never darker than the water at its height
-          const band = waterBand(pY[k])
-          if (band !== lastBand) {
-            lastBand = band
-            c2.fillStyle = dimColor(curCol, curA, waterRgb[band])
-          }
+          c2.globalAlpha = glowOnly ? a2 * Math.min(1, (glowPx[layer - L_DECOR] || 0) / 6) : a2
         }
         c2.fillText(String.fromCharCode(pC[k]), pX[k] - ox, pY[k] - oy)
         // stronger glow than full: the letter again on the glow layer (up to 3x)
