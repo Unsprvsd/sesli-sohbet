@@ -26,6 +26,7 @@ export const DECK = {
   accent: '#ffd21a', // crowns, emblems, joker bells
   // number cards
   field: true, // the card is filled with small letters, like the UFO cards (their field settings are used)
+  courtStyle: 'both', // J Q K big letter: 'outline' = thin empty outline, 'letters' = only letters, 'both' = outline + letters inside
   pipStyle: 'outline', // 'outline' = thin empty outline signs (like the UFO cards), 'letters' = filled with letters
   pip: 0.17, // suit sign height, part of the card height
   aceSize: 2.2, // the ace sign is this many times bigger
@@ -486,7 +487,32 @@ export function paintDeckCard(face: DeckFace, font: string, dpr: number): DeckPi
   } else if (joker) {
     placed(jokerParts(suit), w / 2, h / 2, h * 0.37, false)
   } else if (face.rank === 'J' || face.rank === 'Q' || face.rank === 'K') {
-    placed(courtParts(face.rank, suit), w / 2, h * 0.5 - h * 0.185, h * 0.37, true)
+    // for now: ONE big letter (J / Q / K) instead of the small bust pictures (they were unreadable from afar)
+    const big = face.rank
+    const letterPart: PPart = {
+      hex: mainHex, bright: 0.1,
+      draw: (g) => {
+        g.font = `800 1px ${font}`
+        g.textAlign = 'center'
+        g.textBaseline = 'middle'
+        g.lineWidth = 0.05
+        g.strokeText(big, 0, 0.04)
+        g.fillText(big, 0, 0.04)
+      },
+    }
+    if (D.courtStyle !== 'letters') {
+      // thin empty outline of the big letter, like the suit signs
+      pipOutline = (g, op) => {
+        g.font = `800 ${h * 0.62}px ${font}`
+        g.textAlign = 'center'
+        g.textBaseline = 'middle'
+        const x = w / 2, y = h / 2 + h * 0.62 * 0.04
+        if (op === 'fill') g.fillText(big, x, y)
+        else g.strokeText(big, x, y)
+      }
+    }
+    // letters inside the big letter (also under the thin outline in 'both')
+    if (D.courtStyle !== 'outline') placed([letterPart], w / 2, h / 2, h * 0.62, false)
   } else {
     const s = h * D.pip * (face.rank === 'A' ? D.aceSize : 1)
     const paintPips = (g: Ctx, op: 'fill' | 'stroke') => {
@@ -615,13 +641,6 @@ export function paintDeckCard(face: DeckFace, font: string, dpr: number): DeckPi
       if (D.frame) {
         lc.strokeStyle = grad(0.5)
         lc.strokeRect(frameRect.x, frameRect.y, frameRect.w, frameRect.h)
-        if (!joker) {
-          // thin line between the two busts
-          lc.beginPath()
-          lc.moveTo(frameRect.x, h / 2)
-          lc.lineTo(frameRect.x + frameRect.w, h / 2)
-          lc.stroke()
-        }
       }
     }
     drawCorners(lc)

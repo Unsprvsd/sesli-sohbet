@@ -177,6 +177,7 @@ export const SCENES: Scene[] = [
       { key: 'labels', label: 'names under cards', kind: 'bool' },
       ...grp('colours', color('red', 'red suits'), color('white', 'white suits'), color('accent', 'gold (crowns, emblems)')),
       { key: 'field', label: 'letters fill the card (like UFO)', kind: 'bool' },
+      { key: 'courtStyle', label: 'J Q K big letter', kind: 'choice', options: { 'thin empty outline': 'outline', 'filled with letters': 'letters', 'outline + letters inside': 'both' } },
       ...grp('number cards', { key: 'pipStyle', label: 'suit signs', kind: 'choice', options: { 'thin empty outline (like UFO)': 'outline', 'filled with letters': 'letters' } }, n('pip', 'suit sign size', 0.08, 0.22, 0.005), n('aceSize', 'ace sign size (x)', 1, 3, 0.1),
         { key: 'fill', label: 'letters inside', kind: 'text' },
         n('fillBright', 'letter brightness', 0.3, 1, 0.02),
