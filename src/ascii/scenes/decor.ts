@@ -3,6 +3,7 @@
 //   stone  — round lumpy stone: bright rim, light from the top left, light pattern on top
 //   plant  — green stem plant: a few stems with leaves, some branch, all sway slowly
 //   red    — the same, red (smaller leaves)
+//   anemone — sea anemone: wavy tentacles with light running up them, rising light dots
 //   moss   — green carpet clump on the floor (big round letters, like the pebbles)
 // Drawn by the tank view (tankview.ts) into its letter grids, BEHIND the fish.
 // Settings: DECOR below (final values: src/ascii/final.json, key "decor").
@@ -17,6 +18,7 @@ export const DECOR = {
   showNavy: true,
   showMoss: true,
   showWood: true,
+  showAnemone: true,
   backDim: 0.45, // objects far back are darker (0 = no change)
   // ---- stones ----
   stoneColor: '#7b7f7a',
@@ -28,6 +30,12 @@ export const DECOR = {
   stoneLumps: 0.12, // how bumpy the outline is
   stoneGrain: 0.3, // rough surface
   stoneCaustic: 0.4, // moving light pattern on the top
+  stoneVolume: 0.8, // light / dark split (0 = flat, 1 = strong roundness)
+  stoneShadow: 0.35, // darkness on the side away from the light
+  stoneBounce: 0.25, // soft glow on the lower right edge (light from the floor)
+  stoneRidge: 0.7, // bright wavy line across the upper face (0 = off)
+  stoneRidgeGlow: 0.3, // soft light around the ridge line (0 = none)
+  stoneLine: 0.45, // thin light line just inside the lit edge
   stoneMoss: 0.6, // moss patches on top of the stones (0 = none)
   stoneMossDark: 0.6, // moss on stones / wood: brightness compared to the floor moss
   mossLit: '#e4ffa6', // the lights on top of the moss on stones / wood
@@ -73,6 +81,28 @@ export const DECOR = {
   branches: 0.5, // chance of a side branch per stem
   sway: 0.6, // how much the plants move with the water
   swaySpeed: 0.5,
+  // ---- sea anemone ----
+  anemBase: '#4a2296', // deep colour at the root of the tentacles + the body
+  anemMid: '#9b5cf0', // middle of the tentacles
+  anemTip: '#ffa6e8', // bright tips
+  anemDot: '#ffd2f4', // the rising light dots
+  anemBright: 1.1,
+  anemGlow: 8, // soft glow (px, like the plants; 0 = off)
+  anemTentacles: 46, // how many tentacles
+  anemLength: 1, // tentacle length (1 = as placed)
+  anemThick: 1.8, // tentacle thickness
+  anemFan: 1, // how far the tentacles open to the sides
+  anemWave: 1.3, // how much the tentacles wave
+  anemSpeed: 0.7, // wave speed
+  anemPulse: 0.8, // light running up the tentacles (0 = none)
+  anemPulseSpeed: 1.2,
+  anemLetters: '=~+:', // inside a tentacle
+  anemEdge: 'oc', // tentacle edge
+  anemTips: '@Oo', // bulb at the tip
+  anemDots: 30, // how many light dots float up at once
+  anemDotRise: 0.6, // how high they go (part of the anemone height)
+  anemDotLife: 4, // seconds one dot lives
+  anemDotLetters: ".'*+o", // small -> big
   // ---- driftwood ----
   woodColor: '#a87d55',
   woodEdge: '#e2bd8c', // lit top edge
@@ -90,7 +120,7 @@ export const DECOR = {
 }
 applyFinal(DECOR, 'decor')
 
-export type DecorKind = 'stone' | 'plant' | 'red' | 'navy' | 'moss' | 'wood'
+export type DecorKind = 'stone' | 'plant' | 'red' | 'navy' | 'moss' | 'wood' | 'anemone'
 /** One object. u = across the tank (0 left .. 1 right), t = depth (0 front glass ..
  *  1 back wall), size = width (stone / moss), height (plants) or length (wood) as part
  *  of the tank. Wood: u, t = the low end on the floor; flip = rises to the right. */
@@ -121,6 +151,8 @@ export const DECOR_ITEMS: DecorItem[] = [
   { kind: 'stone', u: 0.87, t: 0.14, size: 0.09, seed: 45 },
   // driftwood: low end on the floor in the middle, rising to the upper left (over the left stone)
   { kind: 'wood', u: 0.47, t: 0.26, size: 0.4, seed: 61 },
+  // sea anemone between the big right stone and the small one (user, 2026-12-03)
+  { kind: 'anemone', u: 0.86, t: 0.24, size: 0.32, seed: 81 },
   // small plant in the middle front
   { kind: 'plant', u: 0.48, t: 0.2, size: 0.22, seed: 15 },
   // moss at the front
@@ -134,15 +166,17 @@ export const DECOR_ITEMS: DecorItem[] = [
 ]
 
 // colour layers (the tank view adds its own offset)
-export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_WOOD = 8, D_WOOD_EDGE = 9, D_MOSS_LIT = 10, D_NAVY = 11, D_NAVY_TIP = 12
+export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_WOOD = 8, D_WOOD_EDGE = 9, D_MOSS_LIT = 10, D_NAVY = 11, D_NAVY_TIP = 12,
+  D_ANEM = 13, D_ANEM_MID = 14, D_ANEM_TIP = 15, D_ANEM_DOT = 16
 export const decorColors = () => {
   const S = DECOR
-  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit, S.navyColor, S.navyTip]
+  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit, S.navyColor, S.navyTip, S.anemBase, S.anemMid, S.anemTip, S.anemDot]
 }
 /** glow (px) per decor layer: plants and the lit moss line glow softly */
 export const decorGlow = () => {
   const g = DECOR.plantGlow
-  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5, 0, 0, DECOR.mossGlow, g * 0.6, g]
+  const a = DECOR.anemGlow
+  return [0, 0, g * 0.6, g, g * 0.6, g, 0, g * 0.5, 0, 0, DECOR.mossGlow, g * 0.6, g, a * 0.6, a * 0.8, a, a]
 }
 
 /** What the tank view gives us to draw into. */
@@ -207,19 +241,21 @@ const shown = (it: DecorItem) => {
   if (it.kind === 'red') return S.showRed
   if (it.kind === 'navy') return S.showNavy
   if (it.kind === 'wood') return S.showWood
+  if (it.kind === 'anemone') return S.showAnemone
   return S.showMoss
 }
 
 /** Draw the objects, far ones first (near ones cover them).
  *  'still' = stones + moss (drawn with the water), 'plants' = the moving plants (own, faster pass). */
 export function paintDecor(g: DecorGrid, items: DecorItem[], time: number, which: 'still' | 'plants') {
-  const isPlant = (it: DecorItem) => it.kind === 'plant' || it.kind === 'red' || it.kind === 'navy'
+  const isPlant = (it: DecorItem) => it.kind === 'plant' || it.kind === 'red' || it.kind === 'navy' || it.kind === 'anemone'
   const list = items.filter((it) => shown(it) && isPlant(it) === (which === 'plants')).sort((p, q) => q.t - p.t)
   for (const it of list) {
     g.depth = it.t
     if (it.kind === 'stone') stone(g, it, time)
     else if (it.kind === 'moss') moss(g, it, time)
     else if (it.kind === 'wood') wood(g, it, time)
+    else if (it.kind === 'anemone') anemone(g, it, time)
     else plant(g, it, time, it.kind)
   }
 }
@@ -282,12 +318,39 @@ function stone(g: DecorGrid, it: DecorItem, time: number) {
       // outline = one letter thick: a cell with the outside right above / left / right of it
       if (ny > 0.03 && (shape(c, r - 1) > 1 || shape(c - 1, r) > 1 || shape(c + 1, r) > 1)) {
         // bright rim (brighter where the light hits)
-        const b = S.stoneRim * (0.35 + 0.65 * clamp01(lam)) * df
+        const b = S.stoneRim * (0.35 - 0.2 * S.stoneVolume + (0.65 + 0.2 * S.stoneVolume) * clamp01(lam)) * df
         g.put(i, D_EDGE, b, letterAt(ramp, 0.55 + 0.45 * b), true)
         continue
       }
       const grain = (hash(c, r, sd) - 0.5) * S.stoneGrain
-      let b = S.stoneBright * (0.42 + 0.6 * lam + grain) * (0.6 + 0.4 * nz)
+      // volume: stronger light/dark split, a dark shadow side, a soft glow from the floor
+      // on the lower right, and a thin light line just inside the lit edge
+      const vol = S.stoneVolume
+      const shade = Math.pow(clamp01(lam), 1 + 0.6 * vol)
+      let b = S.stoneBright * (0.42 - 0.3 * vol + (0.6 + 0.5 * vol) * shade + grain) * (0.6 + 0.4 * nz)
+      const shadowSide = clamp01(-(nx * lx + yy * ly) / 1.1) // faces away from the light
+      b -= S.stoneShadow * shadowSide * (0.35 + 0.65 * d)
+      b += S.stoneBounce * shadowSide * clamp01((d - 0.7) * 3.3) * 0.5
+      const band = Math.exp(-Math.pow((d - 0.78) / 0.09, 2)) // narrow ring near the edge
+      b += S.stoneLine * band * clamp01(lam * 1.5 - 0.15)
+      // bright ridge: a wavy light line across the upper face, rising to the right, with a short branch
+      if (S.stoneRidge > 0) {
+        const th = Math.max(0.06, (g.lineH * 0.9) / ry) // about one letter thick
+        const curve = 0.42 + 0.22 * nx + 0.07 * Math.sin(nx * 5 + sd)
+        const along = clamp01(1 - Math.abs(nx - 0.1) / 0.85) // fades at both ends
+        let ridge = Math.exp(-Math.pow((yy - curve) / th, 2)) * Math.pow(along, 0.6)
+        // branch: starts at the line near nx 0.25 and goes up and right
+        const bx = nx - 0.25
+        if (bx > 0 && bx < 0.3) {
+          const by = curve + bx * 1.5
+          ridge = Math.max(ridge, Math.exp(-Math.pow((yy - by) / th, 2)) * (1 - bx / 0.3))
+        }
+        // glow: the same line again, 3x wider and soft, so the letters beside it light up too
+        const th2 = th * 3
+        let halo = Math.exp(-Math.pow((yy - curve) / th2, 2)) * Math.pow(along, 0.6)
+        if (bx > 0 && bx < 0.3) halo = Math.max(halo, Math.exp(-Math.pow((yy - (curve + bx * 1.5)) / th2, 2)) * (1 - bx / 0.3))
+        b += (S.stoneRidge * ridge + S.stoneRidgeGlow * halo) * clamp01(nz * 1.6)
+      }
       const up = clamp01(yy * 1.6 - 0.4) * nz
       if (up > 0) b += g.caustic(it.u + nx * it.size * 0.5, it.t, time) * S.stoneCaustic * up
       b = clamp01(b) * df
@@ -420,6 +483,138 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
       const bx = x0 + (lean * at + curve * at * at) * h + swayX(by, ph)
       stem(bx, by, h * (1 - at) * bh, lean + bSide * 0.4, -bSide * 0.3, sd + 500, ph)
     }
+  }
+}
+
+// ---------------------------------------------------------------- sea anemone
+// A short body on the floor, a ring of thick wavy tentacles on top (back ones first, then the
+// body, then the front ones), light pulses running up to the bright tips, and light dots that
+// float up and fade. Everything comes from `time` (no state), so it also works in the worker.
+function anemone(g: DecorGrid, it: DecorItem, time: number) {
+  const S = DECOR
+  const tw = g.R - g.L
+  const X = g.L + it.u * tw
+  const p = g.proj(X, g.FLOOR_Y, it.t)
+  const H0 = it.size * S.anemLength * (g.FLOOR_Y - g.TOP) * p.s
+  if (H0 < g.lineH * 3) return
+  const rnd = rng(it.seed * 15485863 + 7)
+  const df = 1 - S.backDim * it.t
+  const B = S.anemBright * df
+  const R = H0 * 0.22 // radius of the tentacle ring
+  const colH = H0 * 0.16 // body height (floor -> ring)
+  const cx = p.x, cy = p.y - colH // centre of the ring
+  const T = time * S.anemSpeed
+  const current = 0.6 * Math.sin(T * 0.37 + it.u * 2.1) + 0.4 * Math.sin(T * 0.23 + it.seed)
+  const inSet = S.anemLetters || '='
+  const edgeSet = S.anemEdge || 'o'
+  const tipSet = S.anemTips || 'O'
+  const pick = (set: string, h: number) => set.charCodeAt(Math.floor(h * set.length) % set.length)
+  const colour = (s: number, glow: number) => {
+    const v = s + glow * 0.5
+    return v > 0.82 ? D_ANEM_TIP : v > 0.4 ? D_ANEM_MID : D_ANEM
+  }
+
+  // tentacles: a ring of roots; each its own length, lean, wave delay
+  const n = Math.max(3, Math.round(S.anemTentacles))
+  // roots spread over the whole top disc (not only a ring) = a full mound of tentacles, like the
+  // photos; the outer ones are shorter and open more to the side
+  type Ten = { a: number; rr: number; len: number; ph: number; curl: number; sd: number }
+  const tens: Ten[] = []
+  for (let k = 0; k < n; k++) {
+    const rr = Math.sqrt((k + 0.5) / n) * (0.85 + 0.15 * rnd())
+    tens.push({ a: k * 2.39996 + (rnd() - 0.5) * 0.4, rr, len: H0 * (0.34 + 0.3 * (1 - rr * rr) + 0.16 * rnd()), ph: rnd() * 6.28, curl: (rnd() - 0.5) * 0.7, sd: it.seed * 100 + k })
+  }
+
+  const tentacle = (tn: Ten) => {
+    const ca = Math.cos(tn.a), sa = Math.sin(tn.a)
+    const x0 = cx + R * tn.rr * ca, y0 = cy + R * 0.28 * tn.rr * sa // disc seen a bit from above
+    // start direction: up, opened to the side by where the root sits on the disc
+    const open = ca * tn.rr * 1.2 * S.anemFan + tn.curl * 0.3
+    const steps = Math.max(4, Math.ceil(tn.len / (g.lineH * 0.55)))
+    const thick0 = g.cellW * 1.5 * S.anemThick
+    let x = x0, y = y0, ang = open, px = x0, py = y0
+    for (let k = 0; k <= steps; k++) {
+      const s = k / steps
+      // wave running up the tentacle + the slow current, more at the tip
+      const w = Math.sin(T * 2 - s * 4.2 + tn.ph) * 0.55 + Math.sin(T * 1.3 - s * 2.6 + tn.ph * 1.7) * 0.3
+      ang = open * (1 - 0.35 * s) + tn.curl * s + (w * 0.5 + current * 0.35) * S.anemWave * s
+      if (k > 0) {
+        const step = tn.len / steps
+        x += Math.sin(ang) * step
+        y -= Math.cos(ang) * step * (0.9 + 0.1 * Math.abs(Math.cos(ang)))
+      }
+      const dx = x - px, dy = y - py
+      px = x; py = y
+      // light running up toward the tip
+      const pulse = S.anemPulse * Math.pow(Math.max(0, Math.sin(time * S.anemPulseSpeed * 2 - s * 5 + tn.ph * 3)), 6)
+      const b = B * (0.45 + 0.45 * s + pulse * 0.6) * (0.9 + 0.1 * hash(k, tn.sd))
+      const layer = colour(s, pulse)
+      if (s > 0.9) {
+        // round bulb at the tip (a small cluster of letters), a little flashing
+        const fl = 0.85 + 0.15 * Math.sin(time * 3 + tn.ph * 5)
+        const bb = Math.min(1, B * (0.9 + pulse) * fl)
+        const rB = thick0 * 0.55
+        for (let oy = -rB; oy <= rB + 0.01; oy += g.lineH * 0.8)
+          for (let ox = -rB; ox <= rB + 0.01; ox += g.cellW * 0.9) {
+            const q = (ox * ox) / (rB * rB + 1e-6) + (oy * oy) / (rB * rB + 1e-6)
+            if (q > 1.05) continue
+            g.putAt(x + ox, y + oy, q < 0.5 ? D_ANEM_TIP : D_ANEM_MID, bb * (q < 0.5 ? 1 : 0.8), pick(q < 0.5 ? tipSet : edgeSet, hash(tn.sd, ox, oy)))
+          }
+        if (s > 0.95) break
+        continue
+      }
+      // thickness: wide at the root, thin near the tip; letters across it
+      const half = (thick0 * (1 - 0.2 * s)) / 2 // tubes: almost the same thickness up to the bulb
+      const len = Math.hypot(dx, dy) || 1
+      const nx = -dy / len, ny = dx / len
+      const core = Math.abs(dx) < Math.abs(dy) * 0.4 ? 124 /* | */ : dx * dy < 0 ? 47 /* / */ : 92 /* \ */
+      for (let o = -half; o <= half + 0.01; o += g.cellW * 0.9) {
+        const rel = half > 0 ? Math.abs(o) / half : 0
+        const xx = x + nx * o, yy = y + ny * o
+        if (rel > 0.6) g.putAt(xx, yy, layer, b * (o * nx < 0 ? 1 : 0.7), pick(edgeSet, hash(k, tn.sd, o)))
+        else g.putAt(xx, yy, layer, b * 0.8, half < g.cellW * 0.6 ? core : pick(inSet, hash(k, tn.sd, 2 + o)))
+      }
+    }
+  }
+
+  // back tentacles (root on the far side of the ring) first
+  const depthOf = (tn: Ten) => Math.sin(tn.a) * tn.rr
+  const back = tens.filter((tn) => depthOf(tn) < 0).sort((a, b) => depthOf(a) - depthOf(b))
+  const front = tens.filter((tn) => depthOf(tn) >= 0).sort((a, b) => depthOf(a) - depthOf(b))
+  for (const tn of back) tentacle(tn)
+
+  // body: a short soft column, a bit wider at the bottom, lit from the left
+  const rows = Math.max(2, Math.ceil(colH / g.lineH) + 1)
+  for (let r = 0; r <= rows; r++) {
+    const y = p.y - (r / rows) * colH
+    const wHalf = R * (1.15 - 0.15 * (r / rows))
+    for (let xx = -wHalf; xx <= wHalf; xx += g.cellW) {
+      const rel = Math.abs(xx) / wHalf
+      const lit = 0.55 + 0.35 * (-xx / wHalf)
+      const edge = rel > 0.82
+      g.putAt(cx + xx, y, edge ? D_ANEM_MID : D_ANEM, B * lit * (edge ? 0.8 : 0.6), pick(edge ? edgeSet : inSet, hash(r, Math.round(xx), it.seed)))
+    }
+  }
+
+  for (const tn of front) tentacle(tn)
+
+  // light dots: start around the tentacle tips, float up with a little wobble, fade out
+  const nd = Math.round(S.anemDots)
+  const life = Math.max(0.5, S.anemDotLife)
+  const dotSet = S.anemDotLetters || '.'
+  for (let j = 0; j < nd; j++) {
+    const off = hash(j, it.seed, 9)
+    const tt = time / life + off
+    const cyc = Math.floor(tt), ph = tt - cyc // ph: 0 = born .. 1 = gone
+    const h1 = hash(j, cyc, it.seed), h2 = hash(cyc, j, it.seed + 3)
+    const sx = cx + (h1 - 0.5) * 2 * R * 2.2 * S.anemFan
+    const sy = cy - H0 * (0.45 + 0.35 * h2)
+    const x = sx + Math.sin(ph * 5 + h1 * 20) * g.cellW * 1.5 + current * ph * g.cellW * 2
+    const y = sy - ph * H0 * S.anemDotRise
+    const fade = Math.sin(Math.PI * Math.min(1, ph * 1.4)) * (1 - ph) // quick light-up, slow fade
+    const b = B * fade * 1.8
+    if (b < 0.05) continue
+    g.putAt(x, y, D_ANEM_DOT, Math.min(1, b), dotSet.charCodeAt(Math.min(dotSet.length - 1, Math.floor(fade * dotSet.length * (0.6 + 0.6 * h2)))))
   }
 }
 

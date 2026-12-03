@@ -12,6 +12,7 @@
 // a smaller copy of it around the eye point (horizon).
 
 import { applyFinal } from '../tune'
+import { NO_DECOR, type DepthMap } from './depthmap'
 import { DECOR, DECOR_ITEMS, D_MOSS_LIT, decorColors, decorGlow, paintDecor, type DecorGrid, type DecorItem } from './decor'
 
 export const TANKVIEW = {
@@ -129,11 +130,13 @@ export type TankHost = {
   placeBg?: (W: number, H: number) => void
   /** run when the view stops */
   cleanup?: () => void
+  /** gets the decor depth map after every plants frame (fish swim behind the decor) */
+  onDepth?: (m: DepthMap) => void
 }
 
 /** Runs the tank view on a canvas in the page (sized by CSS). Returns stop().
  *  `items` = the decor objects to show (default: DECOR_ITEMS). */
-export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[] = () => DECOR_ITEMS) {
+export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[] = () => DECOR_ITEMS, onDepth?: (m: DepthMap) => void) {
   // Speed: the background canvas is its own layer in the page, right UNDER `canvas`
   // (the browser stacks the two for free) — no copying it into `canvas` every frame.
   const bgCv = document.createElement('canvas')
@@ -166,6 +169,7 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
         })
       },
       cleanup: () => bgCv.remove(),
+      onDepth,
     },
     items,
   )
@@ -199,6 +203,8 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
   const lx2 = litCv.getContext('2d') as Ctx2D
   let occ = new Int32Array(0) // main cell -> slot of the plant letter in it (-1 = none)
   let pX = new Float32Array(0), pY = new Float32Array(0), pK = new Int16Array(0), pC = new Uint16Array(0)
+  let pD = new Float32Array(0) // depth of the plant letter in each slot
+  let depthD = new Uint8Array(0) // the depth map for the fish (see depthmap.ts)
   let nP = 0
   const used: number[] = []
   let beams: Beam[] = []
@@ -248,6 +254,8 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     pY = new Float32Array(n)
     pK = new Int16Array(n)
     pC = new Uint16Array(n)
+    pD = new Float32Array(n)
+    depthD = new Uint8Array(n).fill(NO_DECOR)
     used.length = 0
     bgCv.width = W * dpr
     bgCv.height = H * dpr
@@ -446,6 +454,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
       pY[k] = y
       pK[k] = (L_DECOR + layer) * (LEVELS + 1) + lv
       pC[k] = code
+      pD[k] = grid.depth
     },
     putF: (i, layer, b, code) => {
       const lv = level(b)
@@ -653,6 +662,15 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     used.length = 0
     nP = 0
     paintDecor(grid, items(), time, 'plants')
+    if (host.onDepth) {
+      // nearest decor per cell: stones / wood (solid) + the plant letters
+      for (let i = 0; i < depthD.length; i++) depthD[i] = solidT[i] < 2 ? Math.round(solidT[i] * 250) : NO_DECOR
+      for (const i of used) {
+        const v = Math.round(pD[occ[i]] * 250)
+        if (v < depthD[i]) depthD[i] = v
+      }
+      host.onDepth({ d: depthD, cols, rows, cellW, lineH, W, H })
+    }
     ctx.clearRect(0, 0, W, H) // the background is the layer under this canvas
     if (!nP) return
     // same style together: sort the letters by colour + brightness

@@ -110,7 +110,7 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
     const run = startAquarium(canvas.current, (id, fishId) => ateRef.current(id, fishId))
     runRef.current = run
     // the tank box runs in its own thread (Web Worker) so the page stays smooth
-    const stopBack = back.current ? startTankViewFast(back.current) : () => {}
+    const stopBack = back.current ? startTankViewFast(back.current, (m) => run.setOcclusion(m)) : () => {}
     if (tankRef.current) run.setFish(tankRef.current.fish.map((f) => ({ id: f.id, kind: sheetKind(f.kind), lastFedAt: f.lastFedAt, bornAt: f.bornAt, feeds: f.feeds })))
     return () => {
       runRef.current = null

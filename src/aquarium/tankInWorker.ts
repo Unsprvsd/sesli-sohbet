@@ -4,10 +4,13 @@
 // only tells it the size. Browsers without OffscreenCanvas use the normal page version.
 
 import { startTankView } from '../ascii/scenes/tankview'
+import { DECOR_ITEMS } from '../ascii/scenes/decor'
+import type { DepthMap } from '../ascii/scenes/depthmap'
 
-export function startTankViewFast(place: HTMLCanvasElement): () => void {
+/** `onDepth` gets the decor depth map (fish swim behind the decor) */
+export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthMap) => void): () => void {
   const parent = place.parentElement
-  if (!parent || typeof OffscreenCanvas === 'undefined' || !('transferControlToOffscreen' in place)) return startTankView(place)
+  if (!parent || typeof OffscreenCanvas === 'undefined' || !('transferControlToOffscreen' in place)) return startTankView(place, () => DECOR_ITEMS, onDepth)
 
   // fresh canvases each time (a canvas can be handed to a worker only once)
   const bg = document.createElement('canvas')
@@ -41,7 +44,11 @@ export function startTankViewFast(place: HTMLCanvasElement): () => void {
   } catch {
     bg.remove()
     front.remove()
-    return startTankView(place)
+    return startTankView(place, () => DECOR_ITEMS, onDepth)
+  }
+
+  worker.onmessage = (e: MessageEvent) => {
+    if (e.data?.type === 'depth') onDepth?.(e.data.map as DepthMap)
   }
 
   const ro = new ResizeObserver(() => {

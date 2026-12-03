@@ -7,6 +7,7 @@
 import { FISH2, Fish2 } from './fish2'
 import { Fish3Layer, fish3Size } from './fish3'
 import { tankSurfaceY } from './tankview'
+import type { DepthMap } from './depthmap'
 import { fullness, growth, sizeOfGrowth } from '../../aquarium/tank'
 
 export const AQUARIUM = {}
@@ -166,6 +167,10 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
     /** The pellet on my pointer (canvas px), or null. */
     setLure: (x: number | null, y = 0) => {
       lure = x === null ? null : { x, y }
+    },
+    /** The decor depth map from the tank (fish swim behind stones / plants). */
+    setOcclusion: (m: DepthMap) => {
+      layer.occlusion = m
     },
     /** Make the tank show exactly these fish (existing ones keep swimming). */
     setFish: (list: TankFishInfo[]) => {

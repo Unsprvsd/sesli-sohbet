@@ -14,6 +14,7 @@
 // and slowly turns its heading towards the next point — also towards / away from us.
 // Letters: the picture -> hidden canvas -> letters by shape (+ optional block layer).
 
+import { clearBehind, type DepthMap } from './depthmap'
 import { applyFinal } from '../tune'
 import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
 import rainbowUrl from '../fish/rainbow3d.webp'
@@ -411,6 +412,8 @@ export class Fish2Layer {
   marks: { x: number; y: number; ch: string }[] = []
   /** water surface height (px) at a depth 0..1 (set by the tank); bubbles pop there */
   surfaceAt: ((z: number) => number) | null = null
+  /** decor depth map from the tank: fish parts behind the decor are cut out */
+  occlusion: DepthMap | null = null
   private ctx: CanvasRenderingContext2D
   private hidden = document.createElement('canvas')
   private hctx = this.hidden.getContext('2d', { willReadFrequently: true })!
@@ -648,6 +651,9 @@ export class Fish2Layer {
           ctx.globalCompositeOperation = 'source-over'
           ctx.globalAlpha = 1
         }
+        // behind the decor: cut the fish out where a stone / plant is nearer (the tank shows there);
+        // fish drawn together: the nearest one decides (a fish is never hidden too much)
+        if (this.occlusion) clearBehind(ctx, this.occlusion, this.W, this.H, Math.min(...g.fish.map((f) => f.zn)), b)
       }
     }
     this.drawSparks(dt)

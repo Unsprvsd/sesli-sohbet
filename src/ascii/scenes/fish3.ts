@@ -11,6 +11,7 @@
 // Settings: FISH3 (clownfish, final.json key "fish3") and FISH3_ANGEL (angelfish, key
 // "fish3angel"): same knobs, own colours. "main" colour = orange (clown) / silver (angel).
 
+import { behindDecor, type DepthMap } from './depthmap'
 import { applyFinal } from '../tune'
 import { ShapeAscii } from '../shapeAscii'
 import { FISH2, Fish2 } from './fish2'
@@ -171,6 +172,8 @@ const rgb = (c: number[]) => `rgb(${c[0]},${c[1]},${c[2]})`
 // ---------------------------------------------------------------- the layer
 export class Fish3Layer {
   fish: Fish2[] = []
+  /** decor depth map from the tank: fish letters behind the decor are left out */
+  occlusion: DepthMap | null = null
   marks: { x: number; y: number; ch: string }[] = []
   surfaceAt: ((z: number) => number) | null = null
   W = 0
@@ -316,6 +319,9 @@ export class Fish3Layer {
       const qd = qctx.getImageData(px0, py0, bw * sx, bh * sy).data
       const rowW = bw * sx
       const fog = (1 - 0.6 * FISH2.depth * f.zn) * (f.sad ? 0.7 : 1) // far / sad (very hungry) = darker
+      // behind a stone / plant nearer than this fish? (then the tank shows there, not the fish)
+      const occ = this.occlusion
+      const hid = (x: number, y: number) => behindDecor(occ, x + cellW / 2, y + lineH / 2, this.W, this.H, f.zn)
       // fish cell = cell index relative to the fish (flashing letters stay on the body)
       const fc = Math.round(f.x / cellW), fr = Math.round(f.y / lineH)
       // where along the body a letter is (-1 tail .. +1 head) -> how much tail colour
@@ -422,7 +428,7 @@ export class Fish3Layer {
         for (let y = 0; y < bh; y++) {
           let start = -1
           for (let x = 0; x <= bw; x++) {
-            const inn = x < bw && cov[y * bw + x] > 0.3
+            const inn = x < bw && cov[y * bw + x] > 0.3 && !(occ && hid(ox + (c0 + x) * cellW, oy + (r0 + y) * lineH))
             if (inn && start < 0) start = x
             else if (!inn && start >= 0) {
               ctx.fillRect(ox + (c0 + start) * cellW, oy + (r0 + y) * lineH, (x - start) * cellW, lineH)
@@ -435,13 +441,14 @@ export class Fish3Layer {
       if (eyeBack.length) {
         ctx.globalAlpha = fog
         ctx.fillStyle = S.eyeRing
-        for (const c of eyeBack) ctx.fillRect(c.x - 0.5, c.y, cellW + 1, lineH)
+        for (const c of eyeBack) if (!(occ && hid(c.x, c.y))) ctx.fillRect(c.x - 0.5, c.y, cellW + 1, lineH)
         ctx.globalAlpha = 1
       }
       // letters, same colour together
       outs.sort((p, q) => (p.col < q.col ? -1 : p.col > q.col ? 1 : 0))
       let last = ''
       for (const o of outs) {
+        if (occ && hid(o.x, o.y)) continue
         if (o.col !== last) {
           ctx.fillStyle = gx.fillStyle = o.col
           last = o.col

@@ -3,6 +3,7 @@
 // fish, the animals, clicks and the rest of the app. Started by tankInWorker.ts.
 // Messages in:  { type: 'start', canvas, bg, size, font }  (canvas + bg = OffscreenCanvas)
 //               { type: 'size', size }   { type: 'stop' }
+// Messages out: { type: 'depth', map }  (DepthMap, see depthmap.ts)
 
 /// <reference lib="webworker" />
 import { runTankView } from '../ascii/scenes/tankview'
@@ -38,6 +39,11 @@ self.onmessage = async (e: MessageEvent) => {
       onResize: (cb) => {
         onResize.push(cb)
         return () => {}
+      },
+      // the decor depth map goes to the page (fish swim behind the decor), a copy each time
+      onDepth: (dm) => {
+        const d = dm.d.slice()
+        self.postMessage({ type: 'depth', map: { ...dm, d } }, [d.buffer])
       },
     })
   } else if (m.type === 'size') {
