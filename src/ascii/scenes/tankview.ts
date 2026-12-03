@@ -81,6 +81,19 @@ export function tankSurfaceY(H: number, z: number) {
   return vy + (S.topY * H - vy) * s
 }
 
+/** The tank box at depth z (0 front .. 1 back), in px of a W x H canvas: where a fish at that
+ *  depth may swim (under the surface, over the floor, between the side glasses). */
+export function tankBoxAt(W: number, H: number, z: number) {
+  const S = TANKVIEW
+  const a = 1 / Math.max(0.2, Math.min(0.99, S.backScale)) - 1
+  const vx = W / 2, vy = S.horizon * H
+  const s = 1 / (1 + a * Math.max(0, Math.min(1, z)))
+  const L = S.margin * W, R = W - L
+  const floor = (S.bottomY - S.bedHeight) * H
+  return { top: vy + (S.topY * H - vy) * s, floor: vy + (floor - vy) * s, left: vx + (L - vx) * s, right: vx + (R - vx) * s }
+}
+export type TankBox = ReturnType<typeof tankBoxAt>
+
 // ---- small helpers ----
 const hash = (a: number, b: number, k = 0) => {
   const s = Math.sin(a * 127.1 + b * 311.7 + k * 74.7) * 43758.5453

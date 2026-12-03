@@ -11,7 +11,7 @@ import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
 import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, startFish3 } from '../ascii/scenes/fish3'
-import { TANKVIEW, startTankView, tankSurfaceY } from '../ascii/scenes/tankview'
+import { TANKVIEW, startTankView, tankBoxAt, tankSurfaceY } from '../ascii/scenes/tankview'
 import { DECOR } from '../ascii/scenes/decor'
 import { CARDS, startCards } from '../ascii/scenes/cards'
 import { DECK, startDeck } from '../ascii/scenes/deck'
@@ -46,6 +46,8 @@ function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clow
   stage.appendChild(fishCv)
   fish = startFish3(fishCv, which)
   fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
+  const fl = fish.layer
+  fl.boxAt = (z) => tankBoxAt(fl.W, fl.H, z)
   return {
     stop: () => {
       fish.stop()
@@ -66,6 +68,8 @@ function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
   stage.appendChild(fishCv)
   fish = startFish2(fishCv)
   fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
+  const fl = fish.layer
+  fl.boxAt = (z) => tankBoxAt(fl.W, fl.H, z)
   const kindBefore = FISH2.kind
   const pick = (kind: string) => () => {
     FISH2.kind = kind

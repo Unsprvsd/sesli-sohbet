@@ -6,7 +6,7 @@
 
 import { FISH2, Fish2 } from './fish2'
 import { Fish3Layer, fish3Size } from './fish3'
-import { tankSurfaceY } from './tankview'
+import { tankBoxAt, tankSurfaceY } from './tankview'
 import type { DepthMap } from './depthmap'
 import { fullness, growth, sizeOfGrowth } from '../../aquarium/tank'
 
@@ -24,6 +24,8 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
   const layer = new Fish3Layer(canvas)
   // bubbles pop at the water surface of the tank view behind the fish
   layer.surfaceAt = (z) => tankSurfaceY(layer.H, z)
+  // fish stay inside the tank box at their depth (3D: far fish never swim over the front floor)
+  layer.boxAt = (z) => tankBoxAt(layer.W, layer.H, z)
   const fishById = new Map<string, Fish2>()
   // wanted fish; applied once the stage has a size
   let wanted: TankFishInfo[] = []

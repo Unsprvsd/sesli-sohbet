@@ -155,6 +155,9 @@ export class Fish2 {
   bubbles: Bubble[] = []
   /** water surface height (px) at a depth 0..1; bubbles pop there. null = top of the screen */
   surfaceAt: ((z: number) => number) | null = null
+  /** the tank box at a depth 0..1 (set by the tank): the fish stays inside it, so deep fish
+   *  stay higher on the screen (3D: it never swims over the front floor while far back) */
+  boxAt: ((z: number) => { top: number; floor: number; left: number; right: number }) | null = null
   /** 1 = normal; lower = slower (hungry fish). The studio never changes it. */
   speedMul = 1
   /** 1 = adult; smaller = baby. The studio never changes it. */
@@ -217,10 +220,14 @@ export class Fish2 {
   private pickTarget(W: number, H: number) {
     const S = FISH2
     const m = S.size * H * 0.75
-    this.tx = rand(m, W - m)
-    const wantY = this.sad ? rand(0.65, 0.85) * H : this.y + rand(-1, 1) * S.wander * H
-    this.ty = Math.max(m * 0.7, Math.min(H - m * 0.7, wantY))
     this.tz = rand(0, 1) * S.tankDepth * H
+    // the target lies inside the tank box at the target depth
+    const bx = this.boxAt?.(this.tz / Math.max(1, S.tankDepth * H))
+    const x0 = bx ? bx.left + m : m, x1 = bx ? bx.right - m : W - m
+    const y0 = bx ? bx.top + m * 0.7 : m * 0.7, y1 = bx ? bx.floor - m * 0.35 : H - m * 0.7
+    this.tx = rand(x0, Math.max(x0, x1))
+    const wantY = this.sad ? y0 + rand(0.65, 0.85) * (y1 - y0) : this.y + rand(-1, 1) * S.wander * H
+    this.ty = Math.max(y0, Math.min(Math.max(y0, y1), wantY))
   }
 
   update(dt: number, W: number, H: number) {
@@ -269,7 +276,10 @@ export class Fish2 {
 
     // nose up / down towards the point: the steeper the point, the steeper the path
     // (up to `climb`, or `climbChase` while chasing); it turns smoothly like the heading
-    const yTop = len * 0.3, yBot = H - len * 0.3
+    // the tank box at this depth (deep = smaller box, higher floor line)
+    const box = this.boxAt?.(this.zn)
+    const sc = this.scale()
+    const yTop = box ? box.top + len * 0.3 * sc : len * 0.3, yBot = box ? Math.max(yTop, box.floor - len * 0.2 * sc) : H - len * 0.3
     const maxPitch = (chasing ? S.climbChase : S.climb) * DEG
     let pitchGoal = Math.atan2(-dy, Math.max(Math.hypot(dx, dz), len * 0.4))
     pitchGoal = Math.max(-maxPitch, Math.min(maxPitch, pitchGoal))
@@ -285,10 +295,11 @@ export class Fish2 {
     this.zPos -= Math.sin(this.yaw) * flat * dt
     this.vy = -Math.sin(this.pitch) * this.speedNow
     this.y += this.vy * dt
-    const m = len * 0.5
-    this.x = Math.max(m, Math.min(W - m, this.x))
-    this.y = Math.max(yTop, Math.min(yBot, this.y))
     this.zPos = Math.max(0, Math.min(S.tankDepth * H, this.zPos))
+    const m = len * 0.5 * (box ? sc : 1)
+    const xL = box ? box.left + m : m, xR = box ? Math.max(xL, box.right - m) : W - m
+    this.x = Math.max(xL, Math.min(xR, this.x))
+    this.y = Math.max(yTop, Math.min(yBot, this.y))
 
     // swim cycle: faster when it swims fast or turns
     const sp = this.speedNow / Math.max(1, S.speed * H)
@@ -412,6 +423,8 @@ export class Fish2Layer {
   marks: { x: number; y: number; ch: string }[] = []
   /** water surface height (px) at a depth 0..1 (set by the tank); bubbles pop there */
   surfaceAt: ((z: number) => number) | null = null
+  /** the tank box at a depth 0..1 (set by the tank) */
+  boxAt: ((z: number) => { top: number; floor: number; left: number; right: number }) | null = null
   /** decor depth map from the tank: fish parts behind the decor are cut out */
   occlusion: DepthMap | null = null
   private ctx: CanvasRenderingContext2D
@@ -580,6 +593,7 @@ export class Fish2Layer {
   update(dt: number) {
     for (const f of this.fish) {
       f.surfaceAt = this.surfaceAt
+      f.boxAt = this.boxAt
       f.update(dt, this.W, this.H)
     }
   }
