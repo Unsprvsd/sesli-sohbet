@@ -119,6 +119,7 @@ export const DECOR = {
   waveReach: 0.45, // distance (tank heights) where it is half as strong
   fleeSpeed: 5, // fish near the spot dart away: extra speed (x normal)
   fleeTime: 1.8, // seconds a close fish keeps fleeing (fades out)
+  loudRange: 2.2, // waves from a loud voice (from the left) reach this much farther + live longer
   waveShow: 0.45, // how bright the visible rings are (0 = invisible wave)
   waveRings: 3, // thin rings travelling together (like a sound wave)
   waveGap: 3.5, // space between those rings (letter sizes)
@@ -226,14 +227,15 @@ export type DecorGrid = {
   fish: FishNear[]
 }
 /** a fish as the decor sees it: X, Y on the front-glass plane (px), t = depth 0..1, r = radius (px).
- *  With `w` it is not a fish but a WAVE started at X / Y, `w` seconds ago (double-click). */
-export type FishNear = { X: number; Y: number; t: number; r: number; w?: number }
+ *  With `w` it is not a fish but a WAVE started at X / Y, `w` seconds ago (double-click or a
+ *  loud voice), `p` = its strength (1 = normal), `g` = range (x reach and life, 1 = normal). */
+export type FishNear = { X: number; Y: number; t: number; r: number; w?: number; p?: number; g?: number }
 
 /** How strong a wave of age `age` is at distance `d` (px); `Ht` = tank height px.
  *  Fades with time and with distance. Shared by the plants and the fish. */
-export function waveAmp(age: number, d: number, Ht: number) {
+export function waveAmp(age: number, d: number, Ht: number, range = 1) {
   const S = DECOR
-  return Math.exp(-age / Math.max(0.05, S.waveLife)) / (1 + d / Math.max(1, S.waveReach * Ht))
+  return Math.exp(-age / Math.max(0.05, S.waveLife * range)) / (1 + d / Math.max(1, S.waveReach * range * Ht))
 }
 /** the ring's radius (px) after `age` seconds */
 export const waveRadius = (age: number, Ht: number) => DECOR.waveSpeed * Ht * age
@@ -253,7 +255,7 @@ function wavePush(g: DecorGrid, it: DecorItem, X: number, Y: number) {
     if (s < -1.5 || s > 5) continue
     const shape = s < 0 ? Math.exp(-4 * s * s) : Math.cos(Math.PI * s) * Math.exp(-0.9 * s)
     const side = dx / Math.max(d, 0.08 * Ht) // plants right under / over the spot bend less
-    goal += side * shape * waveAmp(f.w, d, Ht) * (1 - 0.4 * it.t) * S.wavePlants
+    goal += side * shape * waveAmp(f.w, d, Ht, f.g ?? 1) * (f.p ?? 1) * (1 - 0.4 * it.t) * S.wavePlants
   }
   return goal
 }

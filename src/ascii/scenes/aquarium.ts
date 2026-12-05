@@ -192,6 +192,8 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
     fishNear: (): FishNear[] => [...fishNearOf(layer), ...waves.near()],
     /** A wave from this spot (canvas px): near fish dart away, the plants sway. */
     addWave: (x: number, y: number) => waves.add(x, y),
+    /** A wave from the left edge (someone was loud): y = height 0..1, p = strength. */
+    addWaveLeft: (y: number, p: number) => waves.addLeft(y, p, layer.W, layer.H),
     /** The decor depth map from the tank (fish swim behind stones / plants). */
     setOcclusion: (m: DepthMap) => {
       layer.occlusion = m

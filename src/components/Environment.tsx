@@ -30,9 +30,11 @@ type Props = {
   onFed: (fn: (e: FedEvent) => void) => () => void
   /** a fish got to my food first */
   onAte: (reqId: string, fishId: string) => void
+  /** subscribe to loud voices (a wave from the left; y = height 0..1, p = strength) */
+  onLoud?: (fn: (y: number, p: number) => void) => () => void
 }
 
-export default function Environment({ env, tank, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed, onAte }: Props) {
+export default function Environment({ env, tank, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed, onAte, onLoud }: Props) {
   const ateRef = useRef(onAte)
   ateRef.current = onAte
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -55,6 +57,12 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
       else runRef.current?.addPellet({ id: e.reqId, x: e.x, y: e.y, mine: e.mine })
     })
   }, [env, onFed])
+
+  // Someone was loud in voice: a wave comes in from the left.
+  useEffect(() => {
+    if (env !== 'aquarium' || !onLoud) return
+    return onLoud((y, p) => runRef.current?.addWaveLeft(y, p))
+  }, [env, onLoud])
 
   // Holding food: Esc puts it away; no pointer pellet when not holding.
   useEffect(() => {

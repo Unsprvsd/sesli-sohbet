@@ -41,6 +41,11 @@ function studioWaves(fishCv: HTMLCanvasElement, layer: () => WaveLayer | null) {
   raf = requestAnimationFrame(loop)
   return {
     near: waves.near,
+    /** a wave from the left edge, like a loud voice in the app */
+    loud: () => {
+      const l = layer()
+      if (l) waves.addLeft(0.25 + Math.random() * 0.5, 1.2, l.W, l.H)
+    },
     stop: () => {
       cancelAnimationFrame(raf)
       fishCv.removeEventListener('dblclick', onDbl)
@@ -125,6 +130,7 @@ function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
       FISH2.kind = kindBefore
     },
     actions: {
+      'loud wave (left)': () => wv?.loud(),
       rainbowfish: pick('rainbow-video'),
       angelfish: pick('angel-video'),
       clownfish: pick('clown-video'),
@@ -399,7 +405,8 @@ export const SCENES: Scene[] = [
         n('waveLife', 'fades after', 0.2, 5, 0.05, 's'),
         n('waveReach', 'reach', 0.1, 2, 0.05, 'half as strong this far (tank heights)'),
         n('fleeSpeed', 'fish dart speed', 0, 8, 0.1, 'extra, x normal'),
-        n('fleeTime', 'fish flee time', 0.2, 5, 0.1, 's')),
+        n('fleeTime', 'fish flee time', 0.2, 5, 0.1, 's'),
+        n('loudRange', 'loud voice wave: range', 1, 5, 0.1, 'x reach + life (from the left)')),
       ...grp('wave: how it looks',
         n('waveShow', 'ring brightness', 0, 3, 0.05, '0 = invisible'),
         n('waveRings', 'rings', 1, 6, 1, 'thin rings travelling together'),

@@ -25,6 +25,7 @@ import AsciiButterfly from './AsciiButterfly'
 import { keyLabel, useSetting } from '../settings'
 import {
   DEFAULT_SCREEN_QUALITY,
+  LOUD_LEVEL,
   SCREEN_QUALITIES,
   applyScreenQuality,
   canShareScreen,
@@ -567,6 +568,40 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     [updatePresence],
   )
 
+  // --- loud voice -> wave from the left in the aquarium (everyone who has it open) ----
+  // My mic was very loud: tell everyone ('loud' message) and show it here too.
+  const loudSubs = useRef(new Set<(y: number, p: number) => void>())
+  const loudFrom = useRef(new Map<string, number>())
+  const fireLoud = (y: number, p: number) => loudSubs.current.forEach((fn) => fn(y, p))
+  const onLoud = useCallback(
+    (loudness: number) => {
+      const y = 0.25 + Math.random() * 0.5
+      // louder = stronger wave (0.6 just over the line .. 1.5 for a real shout)
+      const p = Math.min(1.5, 0.6 + (loudness - LOUD_LEVEL) * 6)
+      sendGull({ t: 'loud', id: 'l' + Math.random().toString(36).slice(2, 10), y, p: Math.round(p * 100) / 100 })
+      fireLoud(y, p)
+    },
+    [sendGull],
+  )
+  useEffect(
+    () =>
+      onGull((msg, from) => {
+        if (msg.t !== 'loud') return
+        // one wave per person per second at most (no flood)
+        const now = Date.now()
+        if (now - (loudFrom.current.get(from) ?? 0) < 1000) return
+        loudFrom.current.set(from, now)
+        fireLoud(msg.y, Math.min(1.5, msg.p))
+      }),
+    [onGull],
+  )
+  const subscribeLoud = useCallback((fn: (y: number, p: number) => void) => {
+    loudSubs.current.add(fn)
+    return () => {
+      loudSubs.current.delete(fn)
+    }
+  }, [])
+
   // --- screen sharing ---------------------------------------------------
   const [screen, setScreen] = useState<MediaStream | null>(null)
   // Shared screens: small window bottom-right (true) or big in the middle.
@@ -653,6 +688,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     deviceId,
     epoch: voiceEpoch,
     onSpeaking,
+    onLoud,
   })
 
   // Share my room / mute / deafen state with everyone.
@@ -1183,6 +1219,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               onDrop={dropFood}
               onFed={onFed}
               onAte={ate}
+              onLoud={subscribeLoud}
             />
           )}
 

@@ -8,7 +8,8 @@ import { DECOR, waveAmp, waveRadius, type FishNear } from '../ascii/scenes/decor
 import { FISH2, type Fish2 } from '../ascii/scenes/fish2'
 import { tankBoxAt } from '../ascii/scenes/tankview'
 
-type Wave = { x: number; y: number; at: number; hit: Set<Fish2>; seed: number }
+/** p = strength (1 = a double-click; loud voice waves 0.6..1.5), g = range (x reach + life) */
+type Wave = { x: number; y: number; at: number; hit: Set<Fish2>; seed: number; p: number; g: number }
 
 const hex = (c: string) => {
   const n = parseInt(c.replace('#', ''), 16) || 0
@@ -53,19 +54,24 @@ export function makeWaves() {
   let waves: Wave[] = []
   const age = (w: Wave, now: number) => (now - w.at) / 1000
   /** waves this old are too weak to see */
-  const maxAge = () => Math.max(1, DECOR.waveLife * 4)
+  const maxAge = (w: Wave) => Math.max(1, DECOR.waveLife * w.g * 4)
 
   return {
     /** start a wave at x, y (canvas px of the fish layer) */
-    add(x: number, y: number) {
-      waves.push({ x, y, at: performance.now(), hit: new Set(), seed: Math.random() * 100 })
+    add(x: number, y: number, p = 1, g = 1) {
+      waves.push({ x, y, at: performance.now(), hit: new Set(), seed: Math.random() * 100, p, g })
       if (waves.length > 8) waves.shift()
+    },
+    /** a wave from the LEFT edge of the tank (a loud voice): y = height in the water 0..1 */
+    addLeft(y: number, p: number, W: number, H: number) {
+      const box = tankBoxAt(W, H, 0)
+      this.add(box.left, box.top + Math.max(0, Math.min(1, y)) * (box.floor - box.top), p, DECOR.loudRange)
     },
     /** every frame: the ring reaches fish -> they flee (each fish once per wave) */
     tick(fish: Fish2[], W: number, H: number) {
       if (!waves.length) return
       const now = performance.now()
-      waves = waves.filter((w) => age(w, now) < maxAge())
+      waves = waves.filter((w) => age(w, now) < maxAge(w))
       const box = tankBoxAt(W, H, 0)
       const Ht = Math.max(1, box.floor - box.top)
       for (const w of waves) {
@@ -77,7 +83,7 @@ export function makeWaves() {
           const d = Math.hypot(f.x - w.x, f.y - w.y, f.zn * FISH2.tankDepth * H * 0.6)
           if (R < d) continue
           w.hit.add(f)
-          const amp = waveAmp(a, d, Ht)
+          const amp = waveAmp(a, d, Ht, w.g) * w.p
           if (amp < 0.12) continue // too weak by now: the fish does not care
           // fish are jumpy: half the wave strength already gives a full dart
           const k = Math.min(1, amp * 2.5)
@@ -106,7 +112,7 @@ export function makeWaves() {
         for (let k = 0; k < S.waveRings; k++) {
           const R = R0 - k * S.waveGap * S.waveFont
           if (R < S.waveFont) continue
-          const strength = waveAmp(a, R, Ht) * (1 - (0.55 * k) / Math.max(1, S.waveRings - 1)) * S.waveShow
+          const strength = waveAmp(a, R, Ht, w.g) * w.p * (1 - (0.55 * k) / Math.max(1, S.waveRings - 1)) * S.waveShow
           if (strength < 0.02) continue
           // the ring is far outside the water: nothing to draw
           if (w.x - R > box.right && w.x + R < box.left) continue
@@ -149,7 +155,7 @@ export function makeWaves() {
     /** the waves as the plants see them (front-glass px; age in `w`) */
     near(): FishNear[] {
       const now = performance.now()
-      return waves.map((w) => ({ X: w.x, Y: w.y, t: 0, r: 0, w: age(w, now) }))
+      return waves.map((w) => ({ X: w.x, Y: w.y, t: 0, r: 0, w: age(w, now), p: w.p, g: w.g }))
     },
   }
 }

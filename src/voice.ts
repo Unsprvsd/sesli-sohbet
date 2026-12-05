@@ -21,6 +21,8 @@ type Options = {
   /** Lobby user id of the person whose screen I want to watch, or null. */
   watchUid: string | null
   onSpeaking: (speaking: boolean) => void
+  /** my mic was very loud (0..1 loudness); at most every LOUD_EVERY_MS */
+  onLoud?: (loudness: number) => void
 }
 
 type RemoteAudio = { audio: HTMLAudioElement; uid: string }
@@ -64,6 +66,8 @@ export function useVoice(opts: Options) {
   const deafenedRef = useRef(deafened)
   const volumesRef = useRef(volumes)
   const onSpeakingRef = useRef(opts.onSpeaking)
+  const onLoudRef = useRef(opts.onLoud)
+  onLoudRef.current = opts.onLoud
   screenRef.current = screen
   watchUidRef.current = watchUid
   transmitRef.current = transmit
@@ -184,7 +188,7 @@ export function useVoice(opts: Options) {
       room.addStream(stream, { metadata: voiceMeta }).catch(() => {})
       room.ready.then(() => !cancelled && setReady(true))
 
-      const stopDetection = startSpeakingDetection(stream, (s) => onSpeakingRef.current(s))
+      const stopDetection = startSpeakingDetection(stream, (s) => onSpeakingRef.current(s), (l) => onLoudRef.current?.(l))
 
       cleanup = () => {
         offs.forEach((off) => off())
@@ -389,8 +393,14 @@ function setTrackEnabled(stream: MediaStream, enabled: boolean) {
   stream.getAudioTracks().forEach((t) => (t.enabled = enabled))
 }
 
-/** Checks mic loudness 10 times a second and reports speaking on/off. */
-function startSpeakingDetection(stream: MediaStream, report: (speaking: boolean) => void) {
+/** Loudness (0..1, RMS) that counts as a LOUD moment (a shout, a laugh, a bang): makes a wave in
+ *  the aquarium. Normal talking is about 0.03–0.12. A guess: tune after a real test. */
+export const LOUD_LEVEL = 0.2
+/** at most one loud moment per this many ms */
+const LOUD_EVERY_MS = 1500
+
+/** Checks mic loudness 10 times a second and reports speaking on/off (+ very loud moments). */
+function startSpeakingDetection(stream: MediaStream, report: (speaking: boolean) => void, loud?: (loudness: number) => void) {
   const ctx = new AudioContext()
   ctx.resume().catch(() => {})
   const source = ctx.createMediaStreamSource(stream)
@@ -403,6 +413,7 @@ function startSpeakingDetection(stream: MediaStream, report: (speaking: boolean)
   const HOLD_MS = 300 // stay "speaking" a bit after the last loud moment
   let speaking = false
   let lastLoud = 0
+  let lastShout = -1e9
 
   const timer = setInterval(() => {
     analyser.getFloatTimeDomainData(samples)
@@ -413,6 +424,10 @@ function startSpeakingDetection(stream: MediaStream, report: (speaking: boolean)
     const now = performance.now()
     const micOn = stream.getAudioTracks().some((t) => t.enabled)
     if (micOn && loudness > THRESHOLD) lastLoud = now
+    if (micOn && loudness > LOUD_LEVEL && now - lastShout > LOUD_EVERY_MS) {
+      lastShout = now
+      loud?.(loudness)
+    }
 
     const next = micOn && now - lastLoud < HOLD_MS
     if (next !== speaking) {
