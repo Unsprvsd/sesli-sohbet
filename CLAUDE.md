@@ -274,16 +274,26 @@ Discord/
   `depth`); fish v3 skip letters there, fish v2 (studio) are cut out. Fish zn and decor t = same
   0 front .. 1 back scale. Also new: sea anemone decor kind (`anemone`, violet tubes + bulb tips,
   rising light dots), stone volume / light line / ridge line knobs. Studio knobs always in folders.
-- Poker (2026-12-04, local, not pushed): game kind `poker`, Texas Hold'em no limit, 2–6 players,
+- Poker (2026-12-04, LIVE 828daa9): game kind `poker`, Texas Hold'em no limit, 2–6 players,
   blinds 1/2, buy-in 1–500 (buttons 1/5/10/20/50/max) (chips = points, settled per hand: won − put in). Rules
   `src/games/poker.ts`, network `src/games/usePoker.ts` (lobby action `pk`, each view sent ONLY to
   its player via `sendPk(msg, toUserId)`), screen `src/components/PokerRoom.tsx` (oval table, my
   cards + fold / check / call / raise at the bottom). vault/Decisions/046.
   1.2 s pause after each betting round; all-in = board street by street (2.2 s); yellow outline on
   the cards that make my hand, hover lifts my card + its board cards; my panel left on wide screens.
-- Gifts (2026-12-04, local, not pushed): click someone's name in the online list → send them points
+- Gifts (2026-12-04, LIVE 828daa9): click someone's name in the online list → send them points
   (1/5/10/20/50 or typed). Lobby `gull` type `gift`, straight across (paid once per id), everyone
   sees "<giver> sent <receiver> N ~v~" bottom-right. `src/useGifts.ts`, `src/components/GiftBox.tsx`. vault/Decisions/047.
+- Aquarium waves + speed (2026-12-06, LIVE): food = bright glowing 'o' drawn CENTRED; fish aim the
+  MOUTH (not the body centre) at it, `mouth()` follows the picture (no offset when facing us).
+  Double-click in the tank = wave (only on my screen): `src/aquarium/wave.ts`; fish dart away
+  (`Fish2.scare`), plants sway (`wavePush` in decor.ts, FishNear with `w` = wave age), all fading.
+  Look = faint "sound wave": 3 thin letter rings close together (DECOR.wave*, studio "aquarium decor"
+  folders "wave ..."), drawn as ready-made letter pictures, NO blur (blur per letter was too slow).
+  Loud mic (RMS > `LOUD_LEVEL` 0.2 in voice.ts, max every 1.5 s) -> lobby `gull` type `loud` {y, p, r}
+  -> wave from the LEFT edge, level with the speaker's voice room row (`data-voice-room`), longer
+  reach (`loudRange`). 0.2 is a guess: tune after a real-mic test. Tank now in TWO workers (part
+  'bg' / 'plants', tankInWorker.ts): plants 23 -> 43 FPS; the studio still runs it on one thread.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
