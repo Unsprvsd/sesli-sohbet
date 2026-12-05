@@ -181,6 +181,8 @@ export class Fish3Layer {
   /** decor depth map from the tank: fish letters behind the decor are left out */
   occlusion: DepthMap | null = null
   marks: { x: number; y: number; ch: string }[] = []
+  /** drawn on top after everything (e.g. the wave rings); canvas px, the ctx is restored after */
+  overlay: ((ctx: CanvasRenderingContext2D, W: number, H: number, font: string) => void) | null = null
   surfaceAt: ((z: number) => number) | null = null
   /** the tank's 3D shape (set by the tank, asked every frame): hard objects to swim around */
   geoAt: (() => TankGeo | null) | null = null
@@ -546,6 +548,11 @@ export class Fish3Layer {
         ctx.globalAlpha = 0.85 + 0.15 * tw
         ctx.fillText(mk.ch, mk.x, mk.y)
       }
+      ctx.restore()
+    }
+    if (this.overlay) {
+      ctx.save()
+      this.overlay(ctx, this.W, this.H, this.font)
       ctx.restore()
     }
   }

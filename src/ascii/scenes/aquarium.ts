@@ -43,6 +43,7 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
   const fishById = new Map<string, Fish2>()
   // double-click waves (fish flee, plants sway)
   const waves = makeWaves()
+  layer.overlay = waves.draw // the rings, in letters, on top of the fish
   // wanted fish; applied once the stage has a size
   let wanted: TankFishInfo[] = []
   let dirty = false

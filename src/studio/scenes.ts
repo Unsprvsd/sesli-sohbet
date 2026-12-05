@@ -18,7 +18,8 @@ import { makeWaves } from '../aquarium/wave'
 import type { Fish2 } from '../ascii/scenes/fish2'
 
 /** double-click on the fish canvas = a wave (like the app aquarium); returns "stop" */
-function studioWaves(fishCv: HTMLCanvasElement, layer: () => { fish: Fish2[]; W: number; H: number } | null) {
+type WaveLayer = { fish: Fish2[]; W: number; H: number; overlay: ((ctx: CanvasRenderingContext2D, W: number, H: number, font: string) => void) | null }
+function studioWaves(fishCv: HTMLCanvasElement, layer: () => WaveLayer | null) {
   const waves = makeWaves()
   const onDbl = (e: MouseEvent) => {
     const l = layer()
@@ -32,7 +33,10 @@ function studioWaves(fishCv: HTMLCanvasElement, layer: () => { fish: Fish2[]; W:
   const loop = () => {
     raf = requestAnimationFrame(loop)
     const l = layer()
-    if (l) waves.tick(l.fish, l.W, l.H)
+    if (l) {
+      l.overlay = waves.draw
+      waves.tick(l.fish, l.W, l.H)
+    }
   }
   raf = requestAnimationFrame(loop)
   return {
@@ -396,6 +400,15 @@ export const SCENES: Scene[] = [
         n('waveReach', 'reach', 0.1, 2, 0.05, 'half as strong this far (tank heights)'),
         n('fleeSpeed', 'fish dart speed', 0, 8, 0.1, 'extra, x normal'),
         n('fleeTime', 'fish flee time', 0.2, 5, 0.1, 's')),
+      ...grp('wave: how it looks',
+        n('waveShow', 'ring brightness', 0, 3, 0.05, '0 = invisible'),
+        n('waveRings', 'rings', 1, 5, 1, 'front + smaller ones behind'),
+        n('waveFont', 'letter size', 3, 12, 1),
+        color('waveColor', 'colour (dim parts)'),
+        color('waveLight', 'colour (bright parts)'),
+        color('waveFlash', 'flashing letters'),
+        n('waveGlow', 'glow', 0, 20, 0.5, 'px, 0 = off'),
+        n('waveWobble', 'wavy line', 0, 0.5, 0.01)),
       ...grp('anemone: colours',
         color('anemBase', 'root + body colour'),
         color('anemMid', 'middle colour'),

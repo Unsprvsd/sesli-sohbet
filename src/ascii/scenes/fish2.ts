@@ -542,6 +542,8 @@ export class Fish2Layer {
   fish: Fish2[] = []
   /** single letters drawn on top, in canvas px (set by the scene every frame) */
   marks: { x: number; y: number; ch: string }[] = []
+  /** drawn on top after everything (e.g. the wave rings); canvas px, the ctx is restored after */
+  overlay: ((ctx: CanvasRenderingContext2D, W: number, H: number, font: string) => void) | null = null
   /** water surface height (px) at a depth 0..1 (set by the tank); bubbles pop there */
   surfaceAt: ((z: number) => number) | null = null
   /** the tank box at a depth 0..1 (set by the tank) */
@@ -809,6 +811,11 @@ export class Fish2Layer {
     for (const mk of this.marks) {
       const c = Math.round(mk.x / cellW), r = Math.round(mk.y / lineH)
       if (c >= 0 && c < cols && r >= 0 && r < rows) ctx.fillText(mk.ch, c * cellW, r * lineH)
+    }
+    if (this.overlay) {
+      ctx.save()
+      this.overlay(ctx, this.W, this.H, this.font)
+      ctx.restore()
     }
   }
 }
