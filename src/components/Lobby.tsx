@@ -569,17 +569,29 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   )
 
   // --- loud voice -> wave from the left in the aquarium (everyone who has it open) ----
-  // My mic was very loud: tell everyone ('loud' message) and show it here too.
-  const loudSubs = useRef(new Set<(y: number, p: number) => void>())
+  // My mic was very loud: tell everyone ('loud' message) and show it here too. The wave starts
+  // at the height of the loud person's voice room in MY sidebar (`clientY`, screen px);
+  // null = that row is not on screen -> the random height `y` (0..1 of the water).
+  const loudSubs = useRef(new Set<(clientY: number | null, y: number, p: number) => void>())
   const loudFrom = useRef(new Map<string, number>())
-  const fireLoud = (y: number, p: number) => loudSubs.current.forEach((fn) => fn(y, p))
+  const usersRef = useRef(users)
+  usersRef.current = users
+  const fireLoud = (room: string | null | undefined, y: number, p: number) => {
+    const row = room ? document.querySelector(`[data-voice-room="${CSS.escape(room)}"] .row`) : null
+    const r = row?.getBoundingClientRect()
+    const clientY = r && r.height > 0 ? r.top + r.height / 2 : null
+    loudSubs.current.forEach((fn) => fn(clientY, y, p))
+  }
+  const myRoomRef = useRef(myRoom)
+  myRoomRef.current = myRoom
   const onLoud = useCallback(
     (loudness: number) => {
       const y = 0.25 + Math.random() * 0.5
       // louder = stronger wave (0.6 just over the line .. 1.5 for a real shout)
       const p = Math.min(1.5, 0.6 + (loudness - LOUD_LEVEL) * 6)
-      sendGull({ t: 'loud', id: 'l' + Math.random().toString(36).slice(2, 10), y, p: Math.round(p * 100) / 100 })
-      fireLoud(y, p)
+      const r = myRoomRef.current ?? undefined
+      sendGull({ t: 'loud', id: 'l' + Math.random().toString(36).slice(2, 10), y, p: Math.round(p * 100) / 100, r })
+      fireLoud(r, y, p)
     },
     [sendGull],
   )
@@ -591,11 +603,13 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         const now = Date.now()
         if (now - (loudFrom.current.get(from) ?? 0) < 1000) return
         loudFrom.current.set(from, now)
-        fireLoud(msg.y, Math.min(1.5, msg.p))
+        // the sender's room: from the message, else from their presence
+        const room = msg.r ?? usersRef.current.find((u) => u.id === from)?.voiceRoom
+        fireLoud(room, msg.y, Math.min(1.5, msg.p))
       }),
     [onGull],
   )
-  const subscribeLoud = useCallback((fn: (y: number, p: number) => void) => {
+  const subscribeLoud = useCallback((fn: (clientY: number | null, y: number, p: number) => void) => {
     loudSubs.current.add(fn)
     return () => {
       loudSubs.current.delete(fn)
@@ -918,7 +932,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           const members = users.filter((u) => u.voiceRoom === room.id)
           const inside = myRoom === room.id
           return (
-            <div key={room.id} className={`room ${inside ? 'active' : ''}`}>
+            <div key={room.id} className={`room ${inside ? 'active' : ''}`} data-voice-room={room.id}>
               <div className="row">
                 {inside ? (
                   // I'm in this room: the speaker icon is a leave button (red X on hover).

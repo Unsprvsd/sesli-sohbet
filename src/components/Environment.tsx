@@ -30,8 +30,9 @@ type Props = {
   onFed: (fn: (e: FedEvent) => void) => () => void
   /** a fish got to my food first */
   onAte: (reqId: string, fishId: string) => void
-  /** subscribe to loud voices (a wave from the left; y = height 0..1, p = strength) */
-  onLoud?: (fn: (y: number, p: number) => void) => () => void
+  /** subscribe to loud voices: a wave from the left at screen height `clientY` (the loud
+   *  person's voice room row in the sidebar; null = use `y`, 0..1 of the water), p = strength */
+  onLoud?: (fn: (clientY: number | null, y: number, p: number) => void) => () => void
 }
 
 export default function Environment({ env, tank, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed, onAte, onLoud }: Props) {
@@ -61,7 +62,14 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
   // Someone was loud in voice: a wave comes in from the left.
   useEffect(() => {
     if (env !== 'aquarium' || !onLoud) return
-    return onLoud((y, p) => runRef.current?.addWaveLeft(y, p))
+    return onLoud((clientY, y, p) => {
+      const c = canvas.current
+      if (clientY !== null && c) {
+        const r = c.getBoundingClientRect()
+        // screen px -> canvas px (the page may be zoomed)
+        runRef.current?.addWaveLeftAt(((clientY - r.top) * c.clientHeight) / Math.max(1, r.height), p)
+      } else runRef.current?.addWaveLeft(y, p)
+    })
   }, [env, onLoud])
 
   // Holding food: Esc puts it away; no pointer pellet when not holding.

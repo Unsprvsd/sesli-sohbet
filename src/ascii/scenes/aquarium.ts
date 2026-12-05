@@ -194,6 +194,8 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
     addWave: (x: number, y: number) => waves.add(x, y),
     /** A wave from the left edge (someone was loud): y = height 0..1, p = strength. */
     addWaveLeft: (y: number, p: number) => waves.addLeft(y, p, layer.W, layer.H),
+    /** The same at an exact height (canvas px), e.g. level with a voice room in the sidebar. */
+    addWaveLeftAt: (y: number, p: number) => waves.addLeftAt(y, p, layer.W, layer.H),
     /** The decor depth map from the tank (fish swim behind stones / plants). */
     setOcclusion: (m: DepthMap) => {
       layer.occlusion = m

@@ -49,8 +49,8 @@ export type Presence = {
  * flock  - someone bought a seagull flock (id + seed; can't be caught, only to watch)
  * shut   - someone spent points to shut `uid`'s mic for a minute (sender = who paid)
  * gift   - the sender gives `amount` points to `uid` (everyone shows a notice; `uid` adds them)
- * loud   - the sender's mic was very loud: a wave from the left in the aquarium (y = height 0..1,
- *          p = strength 0.5..1.5)
+ * loud   - the sender's mic was very loud: a wave from the left in the aquarium, at the height of
+ *          the sender's voice room `r` in the sidebar (y = fallback height 0..1, p = strength 0.5..1.5)
  */
 export type GullMsg =
   | { t: 'spawn' | 'sp-spawn' | 'bf-spawn' | 'flock'; id: string; seed: number }
@@ -58,7 +58,7 @@ export type GullMsg =
   | { t: 'caught' | 'sp-caught' | 'bf-caught'; id: string; uid: string; x: number; y: number }
   | { t: 'shut'; id: string; uid: string }
   | { t: 'gift'; id: string; uid: string; amount: number }
-  | { t: 'loud'; id: string; y: number; p: number }
+  | { t: 'loud'; id: string; y: number; p: number; r?: string }
 
 export type GullListener = (msg: GullMsg, fromUserId: string) => void
 
@@ -69,7 +69,7 @@ function isGullMsg(m: unknown): m is GullMsg {
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
   if (x.t === 'spawn' || x.t === 'sp-spawn' || x.t === 'bf-spawn' || x.t === 'flock') return num(x.seed)
   if (x.t === 'hit' || x.t === 'sp-hit' || x.t === 'bf-hit') return num(x.x) && num(x.y)
-  if (x.t === 'loud') return num(x.y) && (x.y as number) >= 0 && (x.y as number) <= 1 && num(x.p) && (x.p as number) >= 0 && (x.p as number) <= 2
+  if (x.t === 'loud') return (x.r === undefined || (typeof x.r === 'string' && x.r.length <= 64)) && num(x.y) && (x.y as number) >= 0 && (x.y as number) <= 1 && num(x.p) && (x.p as number) >= 0 && (x.p as number) <= 2
   if (x.t === 'shut') return typeof x.uid === 'string' && x.uid.length <= 128
   if (x.t === 'gift')
     return typeof x.uid === 'string' && x.uid.length <= 128 && Number.isInteger(x.amount) && (x.amount as number) >= 1 && (x.amount as number) <= 100000

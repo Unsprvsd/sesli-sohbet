@@ -67,6 +67,13 @@ export function makeWaves() {
       const box = tankBoxAt(W, H, 0)
       this.add(box.left, box.top + Math.max(0, Math.min(1, y)) * (box.floor - box.top), p, DECOR.loudRange)
     },
+    /** a wave from the LEFT edge at height y (canvas px), e.g. level with a voice room row in the
+     *  sidebar; kept near the water (just above it at most, so the ring still comes in) */
+    addLeftAt(y: number, p: number, W: number, H: number) {
+      const box = tankBoxAt(W, H, 0)
+      const Ht = box.floor - box.top
+      this.add(box.left, Math.max(box.top - 0.15 * Ht, Math.min(box.floor, y)), p, DECOR.loudRange)
+    },
     /** every frame: the ring reaches fish -> they flee (each fish once per wave) */
     tick(fish: Fish2[], W: number, H: number) {
       if (!waves.length) return
