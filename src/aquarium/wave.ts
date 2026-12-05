@@ -21,9 +21,33 @@ const hash = (a: number, b: number) => {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453
   return s - Math.floor(s)
 }
-/** the letter that follows the ring's line at angle th (canvas: y points down) */
-const ringLetter = (c: number, s: number) =>
-  Math.abs(c) > 0.92 ? (c > 0 ? ')' : '(') : Math.abs(s) > 0.92 ? '~' : c * s > 0 ? '/' : '\\'
+/** the letters that follow the ring's line: left side, right side, top / bottom, two slants */
+const RING_LETTERS = ['(', ')', '~', '/', '\\']
+/** brightness steps of the ready-made letters (+ 1 row for the glints) */
+const LEVELS = 6
+let spriteCache: { key: string; cv: HTMLCanvasElement; cw: number; ch: number; w: number; h: number } | null = null
+/** every ring letter in every brightness step, drawn ONCE into one small picture */
+function sprites(font: string, dpr: number) {
+  const S = DECOR
+  const key = [font, dpr, S.waveFont, S.waveColor, S.waveLight, S.waveFlash].join('|')
+  if (spriteCache?.key === key) return spriteCache
+  const w = Math.ceil(S.waveFont * 1.2), h = Math.ceil(S.waveFont * 1.5)
+  const cw = Math.ceil(w * dpr), ch = Math.ceil(h * dpr)
+  const cv = document.createElement('canvas')
+  cv.width = cw * RING_LETTERS.length
+  cv.height = ch * (LEVELS + 1)
+  const g = cv.getContext('2d')!
+  g.font = `${S.waveFont * dpr}px ${font}`
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  const dim = hex(S.waveColor), lit = hex(S.waveLight)
+  for (let lv = 0; lv <= LEVELS; lv++) {
+    g.fillStyle = lv === LEVELS ? S.waveFlash : mix(dim, lit, (lv + 0.5) / LEVELS)
+    RING_LETTERS.forEach((letter, li) => g.fillText(letter, li * cw + cw / 2, lv * ch + ch / 2))
+  }
+  spriteCache = { key, cv, cw, ch, w, h }
+  return spriteCache
+}
 
 export function makeWaves() {
   let waves: Wave[] = []
@@ -61,9 +85,11 @@ export function makeWaves() {
         }
       }
     },
-    /** Draw the rings in letters (on the fish canvas, canvas px): the front ring and smaller
-     *  ones behind it, brighter at the top (light from above), a few flashing letters, soft
-     *  glow; only inside the water; they fade with time and distance like the push. */
+    /** Draw the rings in letters (on the fish canvas, canvas px): like a sound wave, a few thin
+     *  rings close together, the front one the clearest, brighter at the top (light from above),
+     *  a few soft glints; only inside the water; they fade with time and distance like the push.
+     *  FAST: no blur, no text drawing per frame — every letter is a ready-made little picture
+     *  (made once per setting), copied with drawImage. */
     draw(ctx: CanvasRenderingContext2D, W: number, H: number, font: string) {
       const S = DECOR
       if (!waves.length || S.waveShow <= 0) return
@@ -71,58 +97,51 @@ export function makeWaves() {
       const box = tankBoxAt(W, H, 0)
       const Ht = Math.max(1, box.floor - box.top)
       const L = Math.max(2, S.waveLength * Ht)
-      const dim = hex(S.waveColor), lit = hex(S.waveLight), flash = S.waveFlash
+      const sp = sprites(font, ctx.getTransform().a || 1)
       const t = now / 1000
-      ctx.font = `${S.waveFont}px ${font}`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.globalCompositeOperation = 'lighter'
-      // only inside the water (the glow too)
-      ctx.beginPath()
-      ctx.rect(box.left, box.top, box.right - box.left, box.floor - box.top)
-      ctx.clip()
-      ctx.shadowBlur = 0
+      const half = sp.w / 2, halfH = sp.h / 2
       for (const w of waves) {
         const a = age(w, now)
         const R0 = waveRadius(a, Ht)
-        // like a sound wave: a few thin rings close together that travel as one group,
-        // the front one the clearest, the ones behind it fainter; barely there
         for (let k = 0; k < S.waveRings; k++) {
           const R = R0 - k * S.waveGap * S.waveFont
           if (R < S.waveFont) continue
           const strength = waveAmp(a, R, Ht) * (1 - (0.55 * k) / Math.max(1, S.waveRings - 1)) * S.waveShow
           if (strength < 0.02) continue
-          const step = Math.max(S.waveFont * 0.9, (2 * Math.PI * R) / 320)
-          const n = Math.ceil((2 * Math.PI * R) / step)
-          // glow: ONE soft blurred line under the letters (a blur per letter is too slow)
+          // the ring is far outside the water: nothing to draw
+          if (w.x - R > box.right && w.x + R < box.left) continue
+          // glow: two very faint plain lines (wide + narrow), no blur
           if (S.waveGlow > 0) {
+            ctx.strokeStyle = S.waveColor
             ctx.beginPath()
             ctx.arc(w.x, w.y, R, 0, 2 * Math.PI)
-            ctx.lineWidth = S.waveFont
-            ctx.strokeStyle = S.waveColor
-            ctx.shadowColor = S.waveColor
-            ctx.shadowBlur = S.waveGlow * 2
-            ctx.globalAlpha = Math.min(1, strength * 0.12)
+            ctx.lineWidth = S.waveFont * (0.6 + S.waveGlow * 0.3)
+            ctx.globalAlpha = Math.min(1, strength * 0.05)
             ctx.stroke()
-            ctx.shadowBlur = 0
+            ctx.lineWidth = S.waveFont * 0.8
+            ctx.globalAlpha = Math.min(1, strength * 0.08)
+            ctx.stroke()
           }
+          const step = Math.max(S.waveFont * 1.05, (2 * Math.PI * R) / 220)
+          const n = Math.ceil((2 * Math.PI * R) / step)
+          const wob = Math.min(L * S.waveWobble, R * 0.03)
           for (let i = 0; i < n; i++) {
             const th = (i / n) * 2 * Math.PI
             const c = Math.cos(th), s = Math.sin(th)
             // the line is not a perfect circle: a slow wobble along it
-            const r = R + Math.sin(th * 7 + w.seed + a * 3) * Math.min(L * S.waveWobble, R * 0.03)
+            const r = R + Math.sin(th * 7 + w.seed + a * 3) * wob
             const x = w.x + c * r, y = w.y + s * r
             if (x < box.left || x > box.right || y < box.top || y > box.floor) continue
             // light from above: the top of the ring is a little brighter
             let b = strength * (0.75 - 0.25 * s)
-            // a few letters glint softly now and then
             const h = hash(i + k * 1000, w.seed)
             const blink = h < 0.05 && Math.sin(t * 7 + h * 300) > 0.5
             if (blink) b *= 1.5
             if (b < 0.015) continue
+            const li = Math.abs(c) > 0.92 ? (c > 0 ? 1 : 0) : Math.abs(s) > 0.92 ? 2 : c * s > 0 ? 3 : 4
+            const lv = blink ? LEVELS : Math.min(LEVELS - 1, Math.floor(Math.min(1, b * 1.5) * LEVELS))
             ctx.globalAlpha = Math.min(1, b)
-            ctx.fillStyle = blink ? flash : mix(dim, lit, Math.min(1, b * 1.5))
-            ctx.fillText(ringLetter(c, s), x, y)
+            ctx.drawImage(sp.cv, li * sp.cw, lv * sp.ch, sp.cw, sp.ch, x - half, y - halfH, sp.w, sp.h)
           }
         }
       }

@@ -1,7 +1,8 @@
-// Starts the aquarium tank view in a Web Worker (its own thread, see tankWorker.ts).
+// Starts the aquarium tank view in two Web Workers (own threads, see tankWorker.ts).
 // Two fresh canvases are put over `place` (the tank's spot in the page): the background
-// layer and the plants on top. Both are handed to the worker (OffscreenCanvas); the page
-// only tells it the size. Browsers without OffscreenCanvas use the normal page version.
+// layer and the plants on top. Each goes to its own worker (OffscreenCanvas), so both are
+// drawn at the same time; the page only tells them the size. Browsers without
+// OffscreenCanvas use the normal page version.
 
 import { startTankView } from '../ascii/scenes/tankview'
 import { DECOR_ITEMS } from '../ascii/scenes/decor'
@@ -34,43 +35,48 @@ export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthM
   }
   fit()
 
-  let worker: Worker
+  // TWO workers on two CPU cores: one draws the background (water, light, floor, stones),
+  // the other the moving plants. Before, one thread did both one after the other (~40 ms a
+  // frame = 23 FPS); side by side each has ~20 ms = smooth.
+  const font = getComputedStyle(place).fontFamily || 'monospace'
+  let bgWorker: Worker, plantWorker: Worker
   try {
-    worker = new Worker(new URL('./tankWorker.ts', import.meta.url), { type: 'module' })
+    const mkWorker = () => new Worker(new URL('./tankWorker.ts', import.meta.url), { type: 'module' })
+    bgWorker = mkWorker()
+    plantWorker = mkWorker()
     const offBg = bg.transferControlToOffscreen()
     const offFront = front.transferControlToOffscreen()
-    worker.postMessage(
-      { type: 'start', canvas: offFront, bg: offBg, size: size(), font: getComputedStyle(place).fontFamily || 'monospace' },
-      [offFront, offBg],
-    )
+    bgWorker.postMessage({ type: 'start', bg: offBg, size: size(), font, part: 'bg' }, [offBg])
+    plantWorker.postMessage({ type: 'start', canvas: offFront, size: size(), font, part: 'plants' }, [offFront])
   } catch {
     bg.remove()
     front.remove()
     return startTankView(place, () => DECOR_ITEMS, onDepth, fish)
   }
+  const workers = [bgWorker, plantWorker]
 
-  worker.onmessage = (e: MessageEvent) => {
+  plantWorker.onmessage = (e: MessageEvent) => {
     if (e.data?.type === 'depth') onDepth?.(e.data.map as DepthMap)
   }
 
-  // the fish positions go to the worker every frame (a few numbers per fish)
+  // the fish positions go to the plants worker every frame (a few numbers per fish)
   let raf = 0
   const sendFish = () => {
     raf = requestAnimationFrame(sendFish)
-    if (fish) worker.postMessage({ type: 'fish', list: fish() })
+    if (fish) plantWorker.postMessage({ type: 'fish', list: fish() })
   }
   if (fish) raf = requestAnimationFrame(sendFish)
 
   const ro = new ResizeObserver(() => {
     fit()
-    worker.postMessage({ type: 'size', size: size() })
+    for (const w of workers) w.postMessage({ type: 'size', size: size() })
   })
   ro.observe(place)
   return () => {
     ro.disconnect()
     cancelAnimationFrame(raf)
-    worker.postMessage({ type: 'stop' })
-    window.setTimeout(() => worker.terminate(), 200)
+    for (const w of workers) w.postMessage({ type: 'stop' })
+    window.setTimeout(() => workers.forEach((w) => w.terminate()), 200)
     bg.remove()
     front.remove()
   }

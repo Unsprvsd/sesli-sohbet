@@ -408,7 +408,7 @@ export const SCENES: Scene[] = [
         color('waveColor', 'colour (dim parts)'),
         color('waveLight', 'colour (bright parts)'),
         color('waveFlash', 'flashing letters'),
-        n('waveGlow', 'glow', 0, 20, 0.5, 'px, 0 = off'),
+        n('waveGlow', 'glow', 0, 20, 0.5, 'soft band width, 0 = off'),
         n('waveWobble', 'wavy line', 0, 0.5, 0.01)),
       ...grp('anemone: colours',
         color('anemBase', 'root + body colour'),

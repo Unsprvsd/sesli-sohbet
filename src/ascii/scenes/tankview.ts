@@ -215,6 +215,10 @@ export type TankHost = {
   onDepth?: (m: DepthMap) => void
   /** where the fish are now (plants bend away from them) */
   fish?: () => FishNear[]
+  /** what this host draws: 'all' (default), only the background ('bg': water, light, floor,
+   *  stones, wood, moss -> `bg`) or only the moving plants ('plants' -> `canvas`). Two workers
+   *  (one 'bg', one 'plants') run on two CPU cores at the same time = twice as fast. */
+  part?: 'all' | 'bg' | 'plants'
 }
 
 /** Runs the tank view on a canvas in the page (sized by CSS). Returns stop().
@@ -264,6 +268,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
   const canvas = host.canvas
   const ctx = canvas.getContext('2d') as Ctx2D
   const S = TANKVIEW
+  const part = host.part ?? 'all'
   const font = host.font
   let W = 0, H = 0, cols = 0, rows = 0, cellW = 6, lineH = 8
   let key = ''
@@ -318,8 +323,11 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     W = sz.W
     H = sz.H
     const dpr = sz.dpr
-    canvas.width = W * dpr
-    canvas.height = H * dpr
+    // a part that is not drawn here keeps its canvas tiny (no memory for nothing)
+    if (part !== 'bg') {
+      canvas.width = W * dpr
+      canvas.height = H * dpr
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.font = `${S.fontSize}px ${font}`
     ctx.textBaseline = 'top'
@@ -341,8 +349,10 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     pD = new Float32Array(n)
     depthD = new Uint8Array(n).fill(NO_DECOR)
     used.length = 0
-    bgCv.width = W * dpr
-    bgCv.height = H * dpr
+    if (part !== 'plants') {
+      bgCv.width = W * dpr
+      bgCv.height = H * dpr
+    }
     host.placeBg?.(W, H)
     bx.setTransform(dpr, 0, 0, dpr, 0, 0)
     bx.textBaseline = 'top'
@@ -355,6 +365,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     lx2.setTransform(GLOW_SCALE, 0, 0, GLOW_SCALE, 0, 0)
     lx2.textBaseline = 'top'
     lastBg = -1e9 // draw the background again now
+    lastStill = -1e9
     bucket = new Int16Array(n)
     out = new Uint16Array(n)
 
@@ -810,6 +821,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
   let raf = 0
   let lastDraw = -1e9
   let lastBg = -1e9
+  let lastStill = -1e9
   const t0 = performance.now()
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
@@ -819,11 +831,19 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = () => DEC
     if (sz.W <= 0 || sz.H <= 0) return
     if (shapeKey() !== key) build()
     const time = (now - t0) / 1000
-    if (now - lastBg >= 1000 / Math.max(1, S.fps) - 1) {
+    if (part !== 'plants' && now - lastBg >= 1000 / Math.max(1, S.fps) - 1) {
       lastBg = now
       bgFrame(time)
     }
-    plantFrame(time)
+    if (part === 'plants' && now - lastStill >= 1000) {
+      // plants only: where the stones / wood are (plants behind them stay hidden, the
+      // fish depth map); they do not move, so once a second is plenty
+      lastStill = now
+      solid.fill(0)
+      solidT.fill(9)
+      paintDecor(grid, items(), time, 'still')
+    }
+    if (part !== 'bg') plantFrame(time)
   }
   const offResize = host.onResize(() => {
     key = '' // rebuild on the next frame

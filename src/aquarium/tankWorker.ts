@@ -1,7 +1,8 @@
 // AQUARIUM TANK IN A WEB WORKER — draws the tank view (water, light, floor, stones, plants)
 // on its own thread with OffscreenCanvas, so the page's main thread stays free for the
 // fish, the animals, clicks and the rest of the app. Started by tankInWorker.ts.
-// Messages in:  { type: 'start', canvas, bg, size, font }  (canvas + bg = OffscreenCanvas)
+// Messages in:  { type: 'start', canvas?, bg?, size, font, part }  (OffscreenCanvas; part = 'bg' | 'plants':
+//               two workers draw the two layers at the same time, see tankInWorker.ts)
 //               { type: 'size', size }   { type: 'stop' }   { type: 'fish', list }  (FishNear[])
 // Messages out: { type: 'depth', map }  (DepthMap, see depthmap.ts)
 
@@ -33,8 +34,10 @@ self.onmessage = async (e: MessageEvent) => {
       fonts = 'failed' // falls back to the next font in the list
     }
     stop = runTankView({
-      canvas: m.canvas,
-      bg: m.bg,
+      // the layer this worker does not draw gets a tiny stand-in canvas
+      canvas: m.canvas ?? new OffscreenCanvas(1, 1),
+      bg: m.bg ?? new OffscreenCanvas(1, 1),
+      part: m.part ?? 'all',
       size: () => size,
       font: m.font,
       fontsStatus: () => fonts,
