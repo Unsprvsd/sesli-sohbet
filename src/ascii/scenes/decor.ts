@@ -119,13 +119,14 @@ export const DECOR = {
   waveReach: 0.45, // distance (tank heights) where it is half as strong
   fleeSpeed: 5, // fish near the spot dart away: extra speed (x normal)
   fleeTime: 1.8, // seconds a close fish keeps fleeing (fades out)
-  waveShow: 1.4, // how bright the visible rings are (0 = invisible wave)
-  waveRings: 3, // rings: the front + the smaller ones behind it
-  waveFont: 6, // letter size of the rings
+  waveShow: 0.45, // how bright the visible rings are (0 = invisible wave)
+  waveRings: 3, // thin rings travelling together (like a sound wave)
+  waveGap: 3.5, // space between those rings (letter sizes)
+  waveFont: 5, // letter size of the rings
   waveColor: '#4f9fc8', // ring colour (dim parts)
   waveLight: '#cdeeff', // ring colour (bright parts, top of the ring)
-  waveFlash: '#ffffff', // flashing letters
-  waveGlow: 8, // soft glow (px, 0 = off)
+  waveFlash: '#e6f6ff', // flashing letters
+  waveGlow: 4, // soft glow (px, 0 = off)
   waveWobble: 0.02, // how wavy the ring line is (part of the ring width)
   // ---- driftwood ----
   woodColor: '#a87d55',

@@ -85,34 +85,24 @@ export function makeWaves() {
       for (const w of waves) {
         const a = age(w, now)
         const R0 = waveRadius(a, Ht)
-        // a short splash at the spot right after the double-click
-        if (a < 0.35) {
-          const k = 1 - a / 0.35
-          ctx.shadowColor = S.waveLight
-          for (let i = 0; i < 10; i++) {
-            const th = w.seed + i * 0.63, r = (0.2 + hash(i, w.seed)) * a * Ht * 0.25
-            ctx.globalAlpha = Math.min(1, k * S.waveShow)
-            ctx.fillStyle = i % 3 ? S.waveLight : flash
-            ctx.fillText(i % 2 ? '*' : '+', w.x + Math.cos(th) * r, w.y + Math.sin(th) * r)
-          }
-        }
+        // like a sound wave: a few thin rings close together that travel as one group,
+        // the front one the clearest, the ones behind it fainter; barely there
         for (let k = 0; k < S.waveRings; k++) {
-          // the crests of the plants' swing: s = 0, 2, 4 ring widths behind the front
-          const R = R0 - 2 * k * L
+          const R = R0 - k * S.waveGap * S.waveFont
           if (R < S.waveFont) continue
-          const strength = waveAmp(a, R, Ht) * Math.exp(-0.9 * k) * S.waveShow * 1.6
-          if (strength < 0.03) continue
+          const strength = waveAmp(a, R, Ht) * (1 - (0.55 * k) / Math.max(1, S.waveRings - 1)) * S.waveShow
+          if (strength < 0.02) continue
           const step = Math.max(S.waveFont * 0.9, (2 * Math.PI * R) / 320)
           const n = Math.ceil((2 * Math.PI * R) / step)
           // glow: ONE soft blurred line under the letters (a blur per letter is too slow)
           if (S.waveGlow > 0) {
             ctx.beginPath()
             ctx.arc(w.x, w.y, R, 0, 2 * Math.PI)
-            ctx.lineWidth = S.waveFont * (k === 0 ? 2.5 : 1.5)
+            ctx.lineWidth = S.waveFont
             ctx.strokeStyle = S.waveColor
             ctx.shadowColor = S.waveColor
             ctx.shadowBlur = S.waveGlow * 2
-            ctx.globalAlpha = Math.min(1, strength * 0.18)
+            ctx.globalAlpha = Math.min(1, strength * 0.12)
             ctx.stroke()
             ctx.shadowBlur = 0
           }
@@ -123,26 +113,16 @@ export function makeWaves() {
             const r = R + Math.sin(th * 7 + w.seed + a * 3) * Math.min(L * S.waveWobble, R * 0.03)
             const x = w.x + c * r, y = w.y + s * r
             if (x < box.left || x > box.right || y < box.top || y > box.floor) continue
-            // light from above: the top of the ring is brighter
-            let b = strength * (0.7 - 0.3 * s)
+            // light from above: the top of the ring is a little brighter
+            let b = strength * (0.75 - 0.25 * s)
+            // a few letters glint softly now and then
             const h = hash(i + k * 1000, w.seed)
-            const blink = h < 0.06 && Math.sin(t * 9 + h * 300) > 0.4
-            if (blink) b *= 1.6
-            if (b < 0.02) continue
+            const blink = h < 0.05 && Math.sin(t * 7 + h * 300) > 0.5
+            if (blink) b *= 1.5
+            if (b < 0.015) continue
             ctx.globalAlpha = Math.min(1, b)
-            ctx.fillStyle = blink ? flash : mix(dim, lit, Math.min(1, b))
+            ctx.fillStyle = blink ? flash : mix(dim, lit, Math.min(1, b * 1.5))
             ctx.fillText(ringLetter(c, s), x, y)
-            // the front ring is thicker: two soft lines just inside it (water behind the crest)
-            if (k === 0) {
-              const r1 = r - S.waveFont * 1.1
-              ctx.globalAlpha = Math.min(1, b * 0.6)
-              ctx.fillText(ringLetter(c, s), w.x + c * r1, w.y + s * r1)
-              if (i % 2 === 0) {
-                const r2 = r - S.waveFont * 2.4
-                ctx.globalAlpha = Math.min(1, b * 0.3)
-                ctx.fillText(h < 0.5 ? '.' : ':', w.x + c * r2, w.y + s * r2)
-              }
-            }
           }
         }
       }
