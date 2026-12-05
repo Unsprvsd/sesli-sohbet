@@ -10,6 +10,7 @@ import { tankBoxAt, tankGeo, tankSurfaceY } from './tankview'
 import type { FishNear } from './decor'
 import type { DepthMap } from './depthmap'
 import { fullness, growth, sizeOfGrowth } from '../../aquarium/tank'
+import { makeWaves } from '../../aquarium/wave'
 
 export const AQUARIUM = {}
 
@@ -40,6 +41,8 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
   // stones / wood are hard: the fish swim around them
   layer.geoAt = () => (layer.W > 0 && layer.H > 0 ? tankGeo(layer.W, layer.H, FISH2.tankDepth * layer.H) : null)
   const fishById = new Map<string, Fish2>()
+  // double-click waves (fish flee, plants sway)
+  const waves = makeWaves()
   // wanted fish; applied once the stage has a size
   let wanted: TankFishInfo[] = []
   let dirty = false
@@ -154,6 +157,7 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
       if (fish) fish.sizeMul += (goal - fish.sizeMul) * Math.min(1, dt * 0.5)
     }
     updatePellets(dt)
+    waves.tick(layer.fish, layer.W, layer.H)
     layer.update(dt)
     layer.draw(now / 1000)
   }
@@ -184,7 +188,9 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
       lure = x === null ? null : { x, y }
     },
     /** Where the fish are now, as the decor sees them (plants bend away from them). */
-    fishNear: (): FishNear[] => fishNearOf(layer),
+    fishNear: (): FishNear[] => [...fishNearOf(layer), ...waves.near()],
+    /** A wave from this spot (canvas px): near fish dart away, the plants sway. */
+    addWave: (x: number, y: number) => waves.add(x, y),
     /** The decor depth map from the tank (fish swim behind stones / plants). */
     setOcclusion: (m: DepthMap) => {
       layer.occlusion = m

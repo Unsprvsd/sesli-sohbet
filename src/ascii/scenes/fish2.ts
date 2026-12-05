@@ -173,6 +173,25 @@ export class Fish2 {
   goal: { x: number; y: number } | null = null
   /** speed factor while it has a goal */
   boost = 1
+  /** fleeing from a wave: where to, how long still, how long in all, extra speed */
+  private flee = { x: 0, y: 0, left: 0, total: 1, extra: 0 }
+
+  /** A wave hit this fish: dart away from (x, y) to the other side of the tank.
+   *  `extra` = extra speed at the start (x normal), `time` = seconds; both fade out. */
+  scare(x: number, y: number, extra: number, time: number, W: number) {
+    const dx = this.x - x
+    const away = Math.abs(dx) < 2 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(dx)
+    const box = this.boxAt?.(this.zn)
+    const f = this.flee
+    f.x = away > 0 ? (box ? box.right : W) : box ? box.left : 0
+    f.y = this.y + (this.y - y) * 0.4 // a bit up / down too, away from the spot
+    // a new, stronger scare wins; a weaker one does not slow a fleeing fish down
+    const k = f.left > 0 ? f.left / f.total : 0
+    if (extra < f.extra * k) return
+    f.extra = extra
+    f.left = f.total = Math.max(0.2, time)
+    this.restLeft = 0
+  }
 
   constructor(W: number, H: number, kind: string | null = null) {
     this.kind = kind
@@ -312,8 +331,20 @@ export class Fish2 {
     const S = FISH2
     this.Hlast = H
     const len = S.size * H
-    const chasing = this.goal !== null
-    if (this.goal) {
+    const fl = this.flee
+    const fleeing = fl.left > 0
+    // 1 at the start of a scare -> 0 at its end (the fright fades)
+    const fright = fleeing ? fl.left / fl.total : 0
+    const chasing = this.goal !== null && !fleeing
+    if (fleeing) {
+      // a wave scared it: dart to the other side (food / pointer wait)
+      fl.left -= dt
+      this.tx = fl.x
+      this.ty = fl.y
+      this.tz = this.zPos // straight sideways, same depth
+      this.restLeft = 0
+      if (fl.left <= 0) this.pickTarget(W, H)
+    } else if (this.goal) {
       // chase the goal: no resting, swim to the front of the tank
       // steer the MOUTH (not the middle of the body) onto the goal: the body's middle aims
       // at the goal minus the mouth's offset, so the nose is not held above / below the food
@@ -332,7 +363,10 @@ export class Fish2 {
     const dist = Math.hypot(dx, dz)
 
     let want = S.speed * H * this.speedMul * (0.6 + 0.4 * this.sizeMul)
-    if (chasing) {
+    if (fleeing) {
+      // even a hungry, slow fish darts; the extra speed fades with the fright
+      want = S.speed * H * Math.max(0.7, this.speedMul) * (0.6 + 0.4 * this.sizeMul) * (1 + fl.extra * fright)
+    } else if (chasing) {
       want *= this.boost
       // close to the point: slow down (no jitter)
       const near = Math.hypot(dx, dy)
@@ -345,16 +379,17 @@ export class Fish2 {
       if (Math.random() < S.restChance) this.restLeft = randIn(S.rest)
       else this.pickTarget(W, H)
     }
-    this.speedNow += (want - this.speedNow) * Math.min(1, dt * 0.8)
+    // a scared fish speeds up at once (a startle), then calms down slowly
+    this.speedNow += (want - this.speedNow) * Math.min(1, dt * (fleeing ? 1 + 5 * fright : 0.8))
 
     // steer slowly towards the point (also in depth); towards us = +π/2
     // hard objects in the way: turn aside (around it) or go over it
     const av = this.avoidance(H, len)
     const goal = Math.atan2(-dz, dx) + av.turn
     const diff = wrapAngle(goal - this.yaw)
-    const max = S.turnRate * DEG * (chasing ? 2 : 1) * (1 + Math.abs(av.turn) * 1.5)
-    const rateWant = Math.max(-max, Math.min(max, diff * 1.2))
-    this.yawRate += (rateWant - this.yawRate) * Math.min(1, dt * 1.5)
+    const max = S.turnRate * DEG * (chasing ? 2 : 1) * (fleeing ? 1 + 10 * fright : 1) * (1 + Math.abs(av.turn) * 1.5)
+    const rateWant = Math.max(-max, Math.min(max, diff * (fleeing ? 3 : 1.2)))
+    this.yawRate += (rateWant - this.yawRate) * Math.min(1, dt * (fleeing ? 12 : 1.5))
     this.yaw = wrapAngle(this.yaw + this.yawRate * dt)
 
     // nose up / down towards the point: the steeper the point, the steeper the path
@@ -363,12 +398,12 @@ export class Fish2 {
     const box = this.boxAt?.(this.zn)
     const sc = this.scale()
     const yTop = box ? box.top + len * 0.3 * sc : len * 0.3, yBot = box ? Math.max(yTop, box.floor - len * 0.2 * sc) : H - len * 0.3
-    const maxPitch = (chasing ? S.climbChase : S.climb) * DEG
+    const maxPitch = (chasing || fleeing ? S.climbChase : S.climb) * DEG
     let pitchGoal = Math.atan2(-dy, Math.max(Math.hypot(dx, dz), len * 0.4))
     if (av.over) pitchGoal = Math.max(pitchGoal, maxPitch * 0.8) // over the top of it
     pitchGoal = Math.max(-maxPitch, Math.min(maxPitch, pitchGoal))
     if ((this.y <= yTop + 1 && pitchGoal > 0) || (this.y >= yBot - 1 && pitchGoal < 0)) pitchGoal = 0
-    const pMax = S.pitchRate * DEG * (chasing ? 1.5 : 1)
+    const pMax = S.pitchRate * DEG * (chasing || fleeing ? 1.5 : 1)
     const pWant = Math.max(-pMax, Math.min(pMax, (pitchGoal - this.pitch) * 2))
     this.pitchRate += (pWant - this.pitchRate) * Math.min(1, dt * 3)
     this.pitch += this.pitchRate * dt

@@ -1,4 +1,4 @@
-// AQUARIUM DECOR — stones and plants in the tank, each one a separate OBJECT
+﻿// AQUARIUM DECOR — stones and plants in the tank, each one a separate OBJECT
 // (kind + place + size), so we can add / remove them one by one later.
 //   stone  — round lumpy stone: bright rim, light from the top left, light pattern on top
 //   plant  — green stem plant: a few stems with leaves, some branch, all sway slowly
@@ -111,6 +111,14 @@ export const DECOR = {
   plantPush: 1, // plants / anemone bend away from a fish passing through (0 = off)
   pushReach: 1, // how close a fish must be (1 = about its own size)
   pushSpring: 1, // how fast they swing back (spring)
+  // ---- wave (double-click in the tank): a ring runs out from the spot ----
+  wavePlants: 2, // how hard the wave bends the plants (0 = off)
+  waveSpeed: 0.8, // how fast the ring runs out (tank heights per second)
+  waveLength: 0.3, // ring width (tank heights): wider = slower, softer sway
+  waveLife: 1.3, // seconds until the wave is ~1/3 as strong (it keeps fading)
+  waveReach: 0.45, // distance (tank heights) where it is half as strong
+  fleeSpeed: 5, // fish near the spot dart away: extra speed (x normal)
+  fleeTime: 1.8, // seconds a close fish keeps fleeing (fades out)
   // ---- driftwood ----
   woodColor: '#a87d55',
   woodEdge: '#e2bd8c', // lit top edge
@@ -208,8 +216,38 @@ export type DecorGrid = {
   /** fish in the tank (front-glass px X / Y, depth t 0..1, radius px): plants bend away */
   fish: FishNear[]
 }
-/** a fish as the decor sees it: X, Y on the front-glass plane (px), t = depth 0..1, r = radius (px) */
-export type FishNear = { X: number; Y: number; t: number; r: number }
+/** a fish as the decor sees it: X, Y on the front-glass plane (px), t = depth 0..1, r = radius (px).
+ *  With `w` it is not a fish but a WAVE started at X / Y, `w` seconds ago (double-click). */
+export type FishNear = { X: number; Y: number; t: number; r: number; w?: number }
+
+/** How strong a wave of age `age` is at distance `d` (px); `Ht` = tank height px.
+ *  Fades with time and with distance. Shared by the plants and the fish. */
+export function waveAmp(age: number, d: number, Ht: number) {
+  const S = DECOR
+  return Math.exp(-age / Math.max(0.05, S.waveLife)) / (1 + d / Math.max(1, S.waveReach * Ht))
+}
+/** the ring's radius (px) after `age` seconds */
+export const waveRadius = (age: number, Ht: number) => DECOR.waveSpeed * Ht * age
+
+/** the waves' push at a point: the ring front pushes the plant outwards, behind it the
+ *  plant swings back and forth a few times, smaller and smaller */
+function wavePush(g: DecorGrid, it: DecorItem, X: number, Y: number) {
+  const S = DECOR
+  if (S.wavePlants <= 0) return 0
+  const Ht = Math.max(1, g.FLOOR_Y - g.TOP)
+  let goal = 0
+  for (const f of g.fish) {
+    if (f.w === undefined) continue
+    const dx = X - f.X, dy = Y - f.Y
+    const d = Math.hypot(dx, dy)
+    const s = (waveRadius(f.w, Ht) - d) / Math.max(1, S.waveLength * Ht) // >0 = the ring has passed
+    if (s < -1.5 || s > 5) continue
+    const shape = s < 0 ? Math.exp(-4 * s * s) : Math.cos(Math.PI * s) * Math.exp(-0.9 * s)
+    const side = dx / Math.max(d, 0.08 * Ht) // plants right under / over the spot bend less
+    goal += side * shape * waveAmp(f.w, d, Ht) * (1 - 0.4 * it.t) * S.wavePlants
+  }
+  return goal
+}
 
 /** Plants / anemone bend away from fish, EVERY PART ON ITS OWN: each stem, each leaf, each
  *  tentacle has its own spring (push -1..1: moves smoothly, overshoots a little, swings back
@@ -222,9 +260,10 @@ const springs = new WeakMap<DecorItem, Map<number, Spring>>()
 function fishPush(g: DecorGrid, it: DecorItem, X: number, Y: number, rx: number, ry: number) {
   const S = DECOR
   if (S.plantPush <= 0 || !g.fish.length) return 0
-  let goal = 0
+  let goal = wavePush(g, it, X, Y)
   const zr = 0.12 * S.pushReach
   for (const f of g.fish) {
+    if (f.w !== undefined) continue // a wave, not a fish
     const dz = Math.abs(f.t - it.t)
     if (dz > zr) continue
     const ax = (rx + f.r * 1.2) * S.pushReach, ay = (ry + f.r) * S.pushReach

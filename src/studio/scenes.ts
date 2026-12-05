@@ -14,6 +14,35 @@ import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, startFish3 } from '../ascii/scenes/f
 import { TANKVIEW, startTankView, tankBoxAt, tankGeo, tankSurfaceY } from '../ascii/scenes/tankview'
 import { fishNearOf } from '../ascii/scenes/aquarium'
 import { DECOR } from '../ascii/scenes/decor'
+import { makeWaves } from '../aquarium/wave'
+import type { Fish2 } from '../ascii/scenes/fish2'
+
+/** double-click on the fish canvas = a wave (like the app aquarium); returns "stop" */
+function studioWaves(fishCv: HTMLCanvasElement, layer: () => { fish: Fish2[]; W: number; H: number } | null) {
+  const waves = makeWaves()
+  const onDbl = (e: MouseEvent) => {
+    const l = layer()
+    if (!l) return
+    const r = fishCv.getBoundingClientRect()
+    const k = r.width / (l.W || 1) || 1
+    waves.add((e.clientX - r.left) / k, (e.clientY - r.top) / k)
+  }
+  fishCv.addEventListener('dblclick', onDbl)
+  let raf = 0
+  const loop = () => {
+    raf = requestAnimationFrame(loop)
+    const l = layer()
+    if (l) waves.tick(l.fish, l.W, l.H)
+  }
+  raf = requestAnimationFrame(loop)
+  return {
+    near: waves.near,
+    stop: () => {
+      cancelAnimationFrame(raf)
+      fishCv.removeEventListener('dblclick', onDbl)
+    },
+  }
+}
 import { CARDS, startCards } from '../ascii/scenes/cards'
 import { DECK, startDeck } from '../ascii/scenes/deck'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
@@ -42,9 +71,11 @@ const grp = (group: string, ...knobs: Knob[]): Knob[] => knobs.map((k) => ({ ...
 /** tank view + fish v3 (the new clownfish) in front of it */
 function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clown' | 'angel' | 'rainbow'): Mounted {
   let fish: ReturnType<typeof startFish3> | null = null
-  const stopTank = startTankView(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? fishNearOf(fish.layer) : []))
+  let wv: ReturnType<typeof studioWaves> | null = null
+  const stopTank = startTankView(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? [...fishNearOf(fish.layer), ...(wv?.near() ?? [])] : []))
   const fishCv = document.createElement('canvas')
   stage.appendChild(fishCv)
+  wv = studioWaves(fishCv, () => fish?.layer ?? null)
   fish = startFish3(fishCv, which)
   fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
   const fl = fish.layer
@@ -53,6 +84,7 @@ function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clow
   return {
     stop: () => {
       fish.stop()
+      wv?.stop()
       fishCv.remove()
       stopTank()
     },
@@ -64,10 +96,12 @@ function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clow
 function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
   let fish: ReturnType<typeof startFish2> | null = null
   // fish swim behind the decor: the tank gives its depth map to the fish layer
-  const stopTank = startTankView(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? fishNearOf(fish.layer) : []))
+  let wv: ReturnType<typeof studioWaves> | null = null
+  const stopTank = startTankView(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? [...fishNearOf(fish.layer), ...(wv?.near() ?? [])] : []))
   // a fish v2 swims in front of the tank (its own canvas on top; click = food)
   const fishCv = document.createElement('canvas')
   stage.appendChild(fishCv)
+  wv = studioWaves(fishCv, () => fish?.layer ?? null)
   fish = startFish2(fishCv)
   fish.layer.surfaceAt = (z) => tankSurfaceY(fish.layer.H, z)
   const fl = fish.layer
@@ -81,6 +115,7 @@ function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
   return {
     stop: () => {
       fish.stop()
+      wv?.stop()
       fishCv.remove()
       stopTank()
       FISH2.kind = kindBefore
@@ -353,6 +388,14 @@ export const SCENES: Scene[] = [
         n('plantPush', 'plants bend away from fish', 0, 3, 0.05, '0 = off'),
         n('pushReach', 'how close the fish must be', 0.3, 3, 0.05),
         n('pushSpring', 'swing back speed', 0.2, 3, 0.05)),
+      ...grp('wave (double-click)',
+        n('wavePlants', 'how hard plants sway', 0, 4, 0.05, '0 = off'),
+        n('waveSpeed', 'ring speed', 0.1, 3, 0.05, 'tank heights / s'),
+        n('waveLength', 'ring width', 0.05, 1, 0.01, 'wider = softer sway'),
+        n('waveLife', 'fades after', 0.2, 5, 0.05, 's'),
+        n('waveReach', 'reach', 0.1, 2, 0.05, 'half as strong this far (tank heights)'),
+        n('fleeSpeed', 'fish dart speed', 0, 8, 0.1, 'extra, x normal'),
+        n('fleeTime', 'fish flee time', 0.2, 5, 0.1, 's')),
       ...grp('anemone: colours',
         color('anemBase', 'root + body colour'),
         color('anemMid', 'middle colour'),

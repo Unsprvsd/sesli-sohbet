@@ -105,6 +105,14 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
     })
   }
 
+  // double-click (not while holding food): a wave from that spot, only on my screen for now
+  const onDouble = (e: React.MouseEvent) => {
+    if (holding) return
+    const p = where(e)
+    if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return
+    runRef.current?.addWave(p.px, p.py)
+  }
+
   useEffect(() => {
     if (!canvas.current || env !== 'aquarium') return
     const run = startAquarium(canvas.current, (id, fishId) => ateRef.current(id, fishId))
@@ -148,6 +156,7 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
           onPointerMove={onMove}
           onPointerLeave={() => runRef.current?.setLure(null)}
           onClick={onClick}
+          onDoubleClick={onDouble}
         />
       </div>
       {note && <div className="env-note">{note}</div>}
