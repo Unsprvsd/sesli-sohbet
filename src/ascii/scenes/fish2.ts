@@ -208,10 +208,15 @@ export class Fish2 {
 
   private wasChasing = false
 
-  /** the mouth, in canvas px */
+  /** the mouth, in canvas px — where it is IN THE PICTURE (see draw): seen from the side
+   *  the nose is half a fish ahead, tilted by the pitch; when the fish faces us / swims away
+   *  the body is short on screen and the picture is not tilted, so the mouth is near the middle */
   mouth(H: number) {
-    const half = FISH2.size * H * 0.5 * this.scale()
-    return { x: this.x + this.face * Math.cos(this.pitch) * half, y: this.y - Math.sin(this.pitch) * half }
+    const f = this.face
+    const af = Math.abs(f)
+    const nose = FISH2.size * H * 0.5 * this.scale() * af
+    const tilt = this.pitch * af
+    return { x: this.x + Math.sign(f) * Math.cos(tilt) * nose, y: this.y - Math.sin(tilt) * nose }
   }
 
   /** a little puff of bubbles at the mouth (after eating) */
@@ -310,8 +315,11 @@ export class Fish2 {
     const chasing = this.goal !== null
     if (this.goal) {
       // chase the goal: no resting, swim to the front of the tank
-      this.tx = this.goal.x
-      this.ty = this.goal.y
+      // steer the MOUTH (not the middle of the body) onto the goal: the body's middle aims
+      // at the goal minus the mouth's offset, so the nose is not held above / below the food
+      const m = this.mouth(H)
+      this.tx = this.goal.x - (m.x - this.x)
+      this.ty = this.goal.y - (m.y - this.y)
       this.tz = 0
       this.restLeft = 0
     } else if (this.wasChasing) {

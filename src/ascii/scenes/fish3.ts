@@ -529,9 +529,25 @@ export class Fish3Layer {
         if (bb.age < 0) continue
         ctx.fillText(bb.age < 1.2 ? '.' : bb.r < 0.5 ? 'o' : 'O', bb.x, bb.y)
       }
-    ctx.fillStyle = '#d8c8a0'
-    for (const mk of this.marks) ctx.fillText(mk.ch, mk.x, mk.y)
     ctx.globalAlpha = 1
+    // food: drawn CENTRED on its point (the fish aim their mouth at that point), bright
+    // warm letter with a soft glow + a gentle twinkle so it is easy to see
+    if (this.marks.length) {
+      const t = performance.now() / 1000
+      ctx.save()
+      ctx.font = `bold ${Math.round(S.fontSize * 1.5)}px ${this.font}`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.shadowColor = '#ffd27a'
+      for (const mk of this.marks) {
+        const tw = 0.5 + 0.5 * Math.sin(t * 5 + mk.x * 0.13 + mk.y * 0.07)
+        ctx.shadowBlur = 8 + 6 * tw
+        ctx.fillStyle = '#fff1c4'
+        ctx.globalAlpha = 0.85 + 0.15 * tw
+        ctx.fillText(mk.ch, mk.x, mk.y)
+      }
+      ctx.restore()
+    }
   }
 }
 
