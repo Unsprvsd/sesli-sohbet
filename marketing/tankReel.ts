@@ -1,0 +1,85 @@
+// The aquarium tank view for reels in TWO workers (like the app, src/aquarium/tankInWorker.ts):
+// one draws the background, one the plants, at the same time on two CPU cores. Each sends its
+// frames back as pictures; we show them on two canvases under `place` (the fish stay on top).
+// The workers follow the fake clock: clock.ts tells them to freeze / step / unfreeze.
+
+import { workerHooks } from './clock'
+import { DECOR } from '../src/ascii/scenes/decor'
+import type { DepthMap } from '../src/ascii/scenes/depthmap'
+import type { FishNear } from '../src/ascii/scenes/decor'
+import type { DecorItem } from '../src/ascii/scenes/decor'
+
+/** same arguments as startTankView (items: the studio passes none = the DECOR.layoutSeed tank) */
+export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem[], onDepth?: (m: DepthMap) => void, fish?: () => FishNear[]): () => void {
+  const parent = place.parentElement!
+  const show = { bg: document.createElement('canvas'), plants: document.createElement('canvas') }
+  for (const c of [show.bg, show.plants]) parent.insertBefore(c, place) // under the fish
+  const size = () => ({ W: place.clientWidth, H: place.clientHeight, dpr: window.devicePixelRatio || 1 })
+  const font = getComputedStyle(place).fontFamily || 'monospace'
+  const seed = () => DECOR.layoutSeed
+
+  const workers = (['bg', 'plants'] as const).map((part) => {
+    const w = new Worker(new URL('./tankWorkerReel.ts', import.meta.url), { type: 'module' })
+    const out = show[part]
+    const g = out.getContext('2d')!
+    let done: (() => void) | null = null
+    w.onmessage = (e: MessageEvent) => {
+      const m = e.data
+      if (m.type === 'frame') {
+        const b = m.bmp as ImageBitmap
+        if (out.width !== b.width || out.height !== b.height) { out.width = b.width; out.height = b.height }
+        g.clearRect(0, 0, out.width, out.height)
+        g.drawImage(b, 0, 0)
+        b.close()
+      } else if (m.type === 'depth') {
+        onDepth?.(m.map as DepthMap)
+      } else if (m.type === 'clock-done') {
+        done?.()
+        done = null
+      }
+    }
+    w.postMessage({ type: 'start', size: size(), font, part, seed: seed() })
+    return {
+      w,
+      step: (ms: number) => new Promise<void>((r) => {
+        done = r
+        w.postMessage({ type: 'clock-step', ms })
+      }),
+    }
+  })
+  const plantsWorker = workers[1].w
+
+  // the fish positions go to the plants worker every frame; a new seed to both
+  let raf = 0
+  let lastSeed = seed()
+  const sendFish = () => {
+    raf = requestAnimationFrame(sendFish)
+    if (fish) plantsWorker.postMessage({ type: 'fish', list: fish() })
+    const s = seed()
+    if (s !== lastSeed) {
+      lastSeed = s
+      for (const x of workers) x.w.postMessage({ type: 'seed', seed: s })
+    }
+  }
+  raf = requestAnimationFrame(sendFish)
+
+  const ro = new ResizeObserver(() => { for (const x of workers) x.w.postMessage({ type: 'size', size: size() }) })
+  ro.observe(place)
+
+  const hook = {
+    freeze: () => { for (const x of workers) x.w.postMessage({ type: 'clock-freeze' }) },
+    unfreeze: () => { for (const x of workers) x.w.postMessage({ type: 'clock-unfreeze' }) },
+    step: async (ms: number) => { await Promise.all(workers.map((x) => x.step(ms))) },
+  }
+  workerHooks.add(hook)
+
+  return () => {
+    workerHooks.delete(hook)
+    ro.disconnect()
+    cancelAnimationFrame(raf)
+    for (const x of workers) x.w.postMessage({ type: 'stop' })
+    window.setTimeout(() => workers.forEach((x) => x.w.terminate()), 200)
+    show.bg.remove()
+    show.plants.remove()
+  }
+}

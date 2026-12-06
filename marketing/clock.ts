@@ -31,11 +31,21 @@ window.cancelAnimationFrame = (id: number) => {
   realCancel(id)
 }
 
+/** workers that follow this clock (e.g. the tank in tankReel.ts) */
+export const workerHooks = new Set<{ freeze: () => void; step: (ms: number) => Promise<void>; unfreeze: () => void }>()
+
 /** stop real time: from now on time only moves with step() */
 export function freeze() {
   if (virtual) return
   vNow = now()
   virtual = true
+  for (const h of workerHooks) h.freeze()
+}
+
+/** step() on the page, then every worker draws the same moment; resolves when all are done */
+export async function stepAll(ms: number) {
+  step(ms)
+  await Promise.all([...workerHooks].map((h) => h.step(ms)))
 }
 
 /** move the fake time forward by ms and run every animation frame waiting for it */
@@ -53,6 +63,7 @@ export function unfreeze() {
   if (!virtual) return
   virtual = false
   shift = realNow() - vNow
+  for (const h of workerHooks) h.unfreeze()
   const run = queue
   queue = []
   for (const q of run) realRaf(() => q.cb(now()))

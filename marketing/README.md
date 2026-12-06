@@ -28,13 +28,19 @@ Short videos of our ASCII art for Instagram, in the style of
 | `reel.html` | the page: reel preview left, settings right |
 | `reel.ts` | runs the scene off screen at 1080 px wide, builds every reel picture (scene + text row + code panel) |
 | `codePanel.ts` | draws a source file like a code editor: colours, line numbers, highlighted line, cursor, slow scroll |
-| `clock.ts` | fake clock (must be imported first): while recording, time moves exactly 1/30 s per frame |
+| `clock.ts` | fake clock (must be imported first): while recording, time moves exactly one frame (1/60 or 1/30 s) per step |
+| `tankReel.ts` + `tankWorkerReel.ts` + `workerClock.ts` | the aquarium tank in TWO workers (like the app): page preview 16 → ~59 fps; the workers follow the fake clock and send each frame back as a picture |
 | `vite.config.ts` → `marketingSave` | dev server: saves each frame, then ffmpeg joins them into the mp4 |
 
 **Why frame by frame?** The aquarium only draws ~9 frames a second in one
 browser thread. A normal screen recording would be choppy. With the fake clock
 every frame is drawn at its exact time, so the video is always a smooth 30 fps;
 recording just takes longer than the video.
+
+Video fps: 60 (default) or 30. A 5 s video at 60 fps takes ~36 s to make.
+The code panel shows the code WITHOUT notes (`stripComments` in codePanel.ts; user wish).
+The tank scenes start their tank through `tankHook` in src/studio/scenes.ts (the studio
+keeps the page version; the reel swaps in the worker version).
 
 Settings are remembered in the browser (localStorage `reel-maker:v1`).
 The page draws at 1× pixel density (screen zoom only costs speed).

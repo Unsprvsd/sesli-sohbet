@@ -3,9 +3,10 @@
 // "record" renders frame by frame on a fake clock (clock.ts): each frame exactly 1/30 s,
 // sent to the dev server as a picture; ffmpeg joins them into marketing/out/<name>.mp4.
 
-import { freeze, realRaf, step, unfreeze } from './clock' // FIRST: scenes must read time through it
-import { SCENES, type Mounted, type Scene } from '../src/studio/scenes'
-import { drawCodePanel, firstGoodLine, tokenize, type PanelState } from './codePanel'
+import { freeze, realRaf, stepAll, unfreeze } from './clock' // FIRST: scenes must read time through it
+import { SCENES, tankHook, type Mounted, type Scene } from '../src/studio/scenes'
+import { startTankReel } from './tankReel'
+import { drawCodePanel, firstGoodLine, stripComments, tokenize, type PanelState } from './codePanel'
 
 const W = 1080
 const H = 1920
@@ -17,6 +18,9 @@ const GAP = 76 // text row between the scene and the code
 let renderDpr = 1
 Object.defineProperty(window, 'devicePixelRatio', { get: () => renderDpr })
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+
+// tank scenes: the tank view runs in two workers here (like the app), not on the page thread
+tankHook.start = startTankReel as typeof tankHook.start
 
 // every code file a reel can show (text only, loaded at start)
 const FILES = import.meta.glob(['/src/ascii/**/*.ts', '/src/seagull/*.ts', '/src/aquarium/*.ts', '/src/games/*.ts'], {
@@ -65,8 +69,9 @@ const save = () => {
 function setCode(file: string, start?: number) {
   $<HTMLSelectElement>('code').value = file
   panel.file = file.split('/').pop() ?? file
-  panel.lines = tokenize(FILES[file])
-  panel.startLine = start ?? firstGoodLine(FILES[file])
+  const code = stripComments(FILES[file]) // no notes in the reel, only code
+  panel.lines = tokenize(code)
+  panel.startLine = start ?? firstGoodLine(code)
   $<HTMLInputElement>('startLine').value = String(panel.startLine)
   $<HTMLInputElement>('startLine').max = String(panel.lines.length)
 }
@@ -229,7 +234,13 @@ function draw(now: number) {
 let recording = false
 const status = (s: string) => { $('status').textContent = s }
 
-const FPS = 30
+let FPS = 60 // video frames per second (frame by frame, so any value is smooth)
+document.querySelectorAll<HTMLButtonElement>('#fpsPick button').forEach((b) => {
+  b.onclick = () => {
+    FPS = Number(b.dataset.f)
+    document.querySelectorAll('#fpsPick button').forEach((x) => x.classList.toggle('on', x === b))
+  }
+})
 let stopAsked = false
 
 async function post(path: string, body?: Blob): Promise<string> {
@@ -255,7 +266,7 @@ $('rec').onclick = async () => {
     panel.fps = FPS
     let i = 0
     for (; i < total && !stopAsked; i++) {
-      step(1000 / FPS) // the scene draws its next frame
+      await stepAll(1000 / FPS) // the scene (page + tank workers) draws its next frame
       draw(performance.now()) // build the reel picture
       const pic = await new Promise<Blob | null>((r) => reel.toBlob(r, 'image/jpeg', 0.95))
       if (!pic) throw new Error('could not read the picture')

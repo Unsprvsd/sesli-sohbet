@@ -73,6 +73,21 @@ export function tokenize(src: string): Tok[][] {
   return out
 }
 
+/** the code without notes: no comments, no lines that only held a note, no double blank lines */
+export function stripComments(src: string): string {
+  const out: string[] = []
+  for (const toks of tokenize(src)) {
+    const hadNote = toks.some((t) => t.c === C.comment)
+    const line = toks.filter((t) => t.c !== C.comment).map((t) => t.t).join('').trimEnd()
+    if (!line.trim()) {
+      if (hadNote) continue // the line was only a note
+      if (out.length && !out[out.length - 1].trim()) continue // one blank line is enough
+    }
+    out.push(line)
+  }
+  return out.join('\n')
+}
+
 /** first line worth showing: skip the imports, start at the first function / class / const */
 export function firstGoodLine(src: string): number {
   const lines = src.split(/\r?\n/)

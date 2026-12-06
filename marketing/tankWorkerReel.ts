@@ -1,0 +1,76 @@
+// Reel version of src/aquarium/tankWorker.ts: draws one tank layer ('bg' or 'plants') in its
+// own thread, on its OWN OffscreenCanvas, and sends every frame to the page as a picture
+// (so the page can copy it into the reel). Follows the fake clock (workerClock.ts).
+// Messages in:  { type: 'start', size, font, part, seed }  { type: 'size', size }
+//               { type: 'fish', list }  { type: 'seed', seed }  { type: 'stop' }  + clock messages
+// Messages out: { type: 'frame', bmp }  { type: 'depth', map }  { type: 'clock-done' }
+
+/// <reference lib="webworker" />
+import { hooks } from './workerClock' // FIRST: the tank must read time through it
+import { runTankView } from '../src/ascii/scenes/tankview'
+import { decorForCached } from '../src/ascii/scenes/decorSeed'
+import type { FishNear } from '../src/ascii/scenes/decor'
+import fontUrl from '../src/assets/fonts/JetBrainsMono-Regular.woff2?url'
+
+type Size = { W: number; H: number; dpr: number }
+
+let size: Size = { W: 0, H: 0, dpr: 1 }
+let fonts = 'loading'
+const onResize: (() => void)[] = []
+let stop: (() => void) | null = null
+let fish: FishNear[] = []
+let seed = 0
+let shown: OffscreenCanvas | null = null // the layer this worker draws
+
+hooks.afterFrame = async () => {
+  if (!shown || !shown.width || !shown.height) return
+  const bmp = await createImageBitmap(shown)
+  self.postMessage({ type: 'frame', bmp }, [bmp])
+}
+
+self.addEventListener('message', async (e: MessageEvent) => {
+  const m = e.data
+  if (m.type === 'start') {
+    size = m.size
+    seed = m.seed ?? 0
+    try {
+      const face = new FontFace('JetBrains Mono', `url(${fontUrl})`, { weight: '400' })
+      await face.load()
+      ;(self as unknown as { fonts: FontFaceSet }).fonts.add(face)
+      fonts = 'loaded'
+    } catch {
+      fonts = 'failed'
+    }
+    const canvas = new OffscreenCanvas(1, 1)
+    const bg = new OffscreenCanvas(1, 1)
+    shown = m.part === 'bg' ? bg : canvas
+    stop = runTankView({
+      canvas,
+      bg,
+      part: m.part,
+      size: () => size,
+      font: m.font,
+      fontsStatus: () => fonts,
+      mk: () => new OffscreenCanvas(1, 1),
+      onResize: (cb) => {
+        onResize.push(cb)
+        return () => {}
+      },
+      fish: () => fish,
+      onDepth: (dm) => {
+        const d = dm.d.slice()
+        self.postMessage({ type: 'depth', map: { ...dm, d } }, [d.buffer])
+      },
+    }, () => decorForCached(seed))
+  } else if (m.type === 'seed') {
+    seed = m.seed ?? 0
+  } else if (m.type === 'fish') {
+    fish = m.list
+  } else if (m.type === 'size') {
+    size = m.size
+    for (const cb of onResize) cb()
+  } else if (m.type === 'stop') {
+    stop?.()
+    self.close()
+  }
+})

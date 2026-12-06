@@ -17,6 +17,10 @@ import { DECOR } from '../ascii/scenes/decor'
 import { makeWaves } from '../aquarium/wave'
 import type { Fish2 } from '../ascii/scenes/fish2'
 
+/** how the tank scenes start the tank view; the reel maker (marketing/) swaps in a two-worker
+ *  version (faster). The studio keeps the page version (its knobs change the tank live). */
+export const tankHook = { start: startTankView }
+
 /** double-click on the fish canvas = a wave (like the app aquarium); returns "stop" */
 type WaveLayer = { fish: Fish2[]; W: number; H: number; overlay: ((ctx: CanvasRenderingContext2D, W: number, H: number, font: string) => void) | null }
 function studioWaves(fishCv: HTMLCanvasElement, layer: () => WaveLayer | null) {
@@ -81,7 +85,7 @@ const grp = (group: string, ...knobs: Knob[]): Knob[] => knobs.map((k) => ({ ...
 function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clown' | 'angel' | 'rainbow'): Mounted {
   let fish: ReturnType<typeof startFish3> | null = null
   let wv: ReturnType<typeof studioWaves> | null = null
-  const stopTank = startTankView(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? [...fishNearOf(fish.layer), ...(wv?.near() ?? [])] : []))
+  const stopTank = tankHook.start(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? [...fishNearOf(fish.layer), ...(wv?.near() ?? [])] : []))
   const fishCv = document.createElement('canvas')
   stage.appendChild(fishCv)
   wv = studioWaves(fishCv, () => fish?.layer ?? null)
@@ -119,7 +123,7 @@ function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
   let fish: ReturnType<typeof startFish2> | null = null
   // fish swim behind the decor: the tank gives its depth map to the fish layer
   let wv: ReturnType<typeof studioWaves> | null = null
-  const stopTank = startTankView(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? [...fishNearOf(fish.layer), ...(wv?.near() ?? [])] : []))
+  const stopTank = tankHook.start(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? [...fishNearOf(fish.layer), ...(wv?.near() ?? [])] : []))
   // a fish v2 swims in front of the tank (its own canvas on top; click = food)
   const fishCv = document.createElement('canvas')
   stage.appendChild(fishCv)
