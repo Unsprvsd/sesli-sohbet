@@ -311,8 +311,7 @@ Discord/
   Scenes run at OUR page size (1536 × 730) + camera zoom / pan / follow (never squeezed);
   tank in 2 workers on the fake clock; video 60 fps; code panel without comments.
   Reel-only scenes in `marketing/reelScenes.ts`: page = reel area, BIG asset + SMALL letters
-  (letter 3); fish scenes = 3 fish of one kind with own patterns, each fish in its own worker
-  (CPU canvases, ~0.35 s / frame), `cellFill` 0.5 = solid body (no see-through net); 4 plants.
+  (letter 3); fish scenes = 3 fish of one kind with own patterns (slow: ~0.5 s / frame); 4 plants.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

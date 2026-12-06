@@ -52,7 +52,6 @@ const base = () => ({
   lightColor: '#fff2d8',
   solid: 1, // dark body behind the letters (the tank does not show through)
   bodyColor: '#020403',
-  cellFill: 0, // each letter's cell tinted with its own colour (0 = off; reels with tiny letters: no see-through net)
   // ---- details (from the second parts sheet clown3dq.webp) ----
   finDark: 0.55, // side fin: darker orange (part of the normal light)
   finLine: '#140603', // black frame of the side fin (outer edge only)
@@ -597,11 +596,6 @@ export class Fish3Layer {
         if (o.col !== last) {
           ctx.fillStyle = gx.fillStyle = o.col
           last = o.col
-        }
-        if (S.cellFill > 0) {
-          // tiny letters: fill the cell with a dim copy of the letter colour (solid body)
-          ctx.globalAlpha = o.a * S.cellFill
-          ctx.fillRect(o.x, o.y, cellW, lineH)
         }
         ctx.globalAlpha = o.a
         ctx.fillText(o.ch, o.x, o.y)

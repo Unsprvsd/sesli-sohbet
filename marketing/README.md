@@ -29,7 +29,6 @@ Short videos of our ASCII art for Instagram, in the style of
 | `reel.ts` | runs the scene off screen at 1080 px wide, builds every reel picture (scene + text row + code panel) |
 | `codePanel.ts` | draws a source file like a code editor: colours, line numbers, highlighted line, cursor, slow scroll |
 | `clock.ts` | fake clock (must be imported first): while recording, time moves exactly one frame (1/60 or 1/30 s) per step |
-| `fishReel.ts` + `fishWorkerReel.ts` + `domShim.ts` | each reel fish in its own worker (CPU canvases), on the fake clock |
 | `tankReel.ts` + `tankWorkerReel.ts` + `workerClock.ts` | the aquarium tank in TWO workers (like the app): page preview 16 → ~59 fps; the workers follow the fake clock and send each frame back as a picture |
 | `vite.config.ts` → `marketingSave` | dev server: saves each frame, then ffmpeg joins them into the mp4 |
 
@@ -55,13 +54,8 @@ detail). Page size **"reel area"** (1080 × scene height, drawn at 2×), sliders
 - **fish × 3**: clownfish / angelfish / rainbowfish — 3 fish v3 of one kind, each its own
   pattern (new Fish2 = new seed), at different depths; own water box over the whole scene
   area. Size × studio size: clown 4, angel 3, rainbow 2.4 (final.json makes them differ).
-  Code starts at the fish `draw(time)`. **Each fish in its own worker** (`fishReel.ts` +
-  `fishWorkerReel.ts`; the unchanged fish3 code runs there thanks to `domShim.ts`: canvas /
-  Image / fonts / ResizeObserver stand-ins). Worker canvases draw on the CPU
-  (`willReadFrequently`): on the GPU the 3 workers queued and were SLOWER (0.8 s / frame).
-  Now ~0.35 s per frame (20 s reel: ~3.5 min at 30 fps, ~7 min at 60 fps).
-  **fill between letters** slider (fish3 `cellFill`, default 0 in the app; reels 0.5): each
-  letter cell tinted with its colour = solid body, no see-through net (user).
+  Code starts at the fish `draw(time)`. SLOW: ~0.5 s per frame (many letters, main thread)
+  → a 20 s reel takes ~10 min at 60 fps, ~5 min at 30 fps; the video is still smooth.
 - **plant alone**: green / red / navy plant, sea anemone — the tank's plants layer (worker,
   letter size sent as `settings`) with a one-item decor list. Code starts at `function plant(`
   / `function anemone(` in decor.ts.
