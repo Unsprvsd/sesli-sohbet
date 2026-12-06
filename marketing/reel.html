@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Reel maker</title>
+<!-- Dev only: http://localhost:5173/marketing/reel.html  (not part of the live site).
+     A 1080 x 1920 Instagram reel: a studio scene on top, its real code scrolling below.
+     "record" saves marketing/out/<name>.webm + .mp4 (ffmpeg). See marketing/README.md. -->
+<style>
+  @font-face { font-family: 'JetBrains Mono'; src: url('/src/assets/fonts/JetBrainsMono-Regular.woff2') format('woff2'); font-weight: 400; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #e6e6e6;
+    font: 12px/1.4 'JetBrains Mono', Consolas, monospace; }
+  body { display: grid; grid-template-columns: 1fr 300px; height: 100vh; }
+  #view { display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 12px; }
+  #reel { width: min(100%, calc((100vh - 24px) * 9 / 16)); height: auto; outline: 1px solid #262626; }
+  aside { border-left: 1px solid #262626; background: #070707; padding: 10px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+  .title { color: #7c7c7c; font-size: 11px; }
+  label { display: flex; flex-direction: column; gap: 3px; }
+  button, select, input[type=text], input[type=number] { background: transparent; color: #e6e6e6; border: 1px solid #3a3a3a;
+    padding: 3px 8px; font: inherit; }
+  select option { background: #000; }
+  button { cursor: pointer; }
+  button:hover { border-color: #777; }
+  button.on { background: #e6e6e6; color: #000; }
+  .row { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  input[type=range] { width: 100%; accent-color: #ddd; }
+  #status { color: #7c7c7c; min-height: 2.8em; white-space: pre-wrap; }
+  /* the scene runs here, off screen, at the reel's real size; we copy its canvases into the reel */
+  #stage { position: fixed; left: -5000px; top: 0; background: #000; overflow: hidden; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+<div id="view"><canvas id="reel" width="1080" height="1920"></canvas></div>
+<aside>
+  <label><span class="title">scene (from the ASCII studio)</span><select id="scene"></select></label>
+  <div class="title">scene buttons</div>
+  <div id="actions" class="row"></div>
+  <label><span class="title">code file shown below</span><select id="code"></select></label>
+  <label><span class="title">start at line</span><input id="startLine" type="number" min="1" value="1" /></label>
+  <label><span class="title">code speed (lines / second) <b id="speedVal"></b></span>
+    <input id="speed" type="range" min="0" max="6" step="0.1" value="1.6" /></label>
+  <label><span class="title">scene height (part of the reel) <b id="splitVal"></b></span>
+    <input id="split" type="range" min="0.4" max="0.75" step="0.01" value="0.6" /></label>
+  <label><span class="title">handle (corner text)</span><input id="handle" type="text" value="@unsprvsd" /></label>
+  <label><span class="title">stats line (corner text)</span><input id="stats" type="text" value="" placeholder="e.g. fish 3 · letters 1,240" /></label>
+  <div class="title">record</div>
+  <div class="row" id="lengths">
+    <button data-s="5" title="quick test">5 s</button><button data-s="15">15 s</button><button data-s="20" class="on">20 s</button><button data-s="30">30 s</button>
+  </div>
+  <label><span class="title">file name</span><input id="name" type="text" value="reel" /></label>
+  <button id="rec">● record</button>
+  <div id="status"></div>
+</aside>
+<div id="stage"></div>
+<script type="module" src="./reel.ts"></script>
+</body>
+</html>

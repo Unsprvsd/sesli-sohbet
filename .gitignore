@@ -4,5 +4,8 @@ dist
 # Private Obsidian notes (repo is public)
 vault/
 
+# reel videos made in marketing/reel.html (big files)
+marketing/out/
+
 # made by "tsc -b" (type check)
 tsconfig.tsbuildinfo

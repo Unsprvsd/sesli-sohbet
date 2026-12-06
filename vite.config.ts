@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
 import { resolve } from 'node:path'
 
 /**
@@ -45,8 +46,68 @@ function studioSave(): Plugin {
   }
 }
 
+/**
+ * Dev only: the reel maker (marketing/reel.html) renders a reel frame by frame.
+ * POST /__marketing/start?name=reel          -> empty marketing/out/.frames-reel/
+ * POST /__marketing/frame?name=reel&i=12     (body = jpeg) -> .frames-reel/00012.jpg
+ * POST /__marketing/finish?name=reel&fps=30  -> ffmpeg -> marketing/out/reel.mp4
+ *   (H.264, yuv420p: what Instagram wants), then the frames are deleted.
+ * Only from this computer.
+ */
+function marketingSave(): Plugin {
+  const dir = resolve(__dirname, 'marketing/out')
+  return {
+    name: 'marketing-save',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__marketing', (req, res) => {
+        const ip = req.socket.remoteAddress ?? ''
+        const local = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1'
+        const url = new URL(req.url ?? '', 'http://x')
+        const name = url.searchParams.get('name') ?? ''
+        if (req.method !== 'POST' || !local || !/^[a-z0-9_-]{1,40}$/i.test(name)) {
+          res.statusCode = 403
+          res.end('only POST from this computer, with a simple name')
+          return
+        }
+        const frames = resolve(dir, `.frames-${name}`)
+        const fail = (e: unknown) => { res.statusCode = 500; res.end(String(e).slice(0, 400)) }
+        if (url.pathname === '/start') {
+          rmSync(frames, { recursive: true, force: true })
+          mkdirSync(frames, { recursive: true })
+          res.end('ok')
+        } else if (url.pathname === '/frame') {
+          const i = Number(url.searchParams.get('i'))
+          if (!Number.isInteger(i) || i < 0 || i > 99_999) { fail('bad frame number'); return }
+          const parts: Buffer[] = []
+          req.on('data', (c: Buffer) => parts.push(c))
+          req.on('end', () => {
+            try {
+              writeFileSync(resolve(frames, `${String(i).padStart(5, '0')}.jpg`), Buffer.concat(parts))
+              res.end('ok')
+            } catch (e) { fail(e) }
+          })
+        } else if (url.pathname === '/finish') {
+          const fps = Math.min(60, Math.max(1, Number(url.searchParams.get('fps')) || 30))
+          const mp4 = resolve(dir, `${name}.mp4`)
+          const args = ['-y', '-framerate', String(fps), '-i', resolve(frames, '%05d.jpg'), '-c:v', 'libx264',
+            '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4]
+          execFile('ffmpeg', args, (err) => {
+            if (err) { fail(`ffmpeg failed (frames kept in out/.frames-${name}): ${err}`); return }
+            rmSync(frames, { recursive: true, force: true })
+            res.end(`saved marketing/out/${name}.mp4 (1080 x 1920, ${fps} fps, for Instagram)`)
+          })
+        } else {
+          res.statusCode = 404
+          res.end('unknown step')
+        }
+      })
+    },
+  }
+}
+
 // base './' so the built site works inside a GitHub Pages sub-folder
 export default defineConfig({
   base: './',
-  plugins: [react(), studioSave()],
+  plugins: [react(), studioSave(), marketingSave()],
 })

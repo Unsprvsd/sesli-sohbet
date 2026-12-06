@@ -1,0 +1,50 @@
+# Marketing: Instagram reels
+
+Short videos of our ASCII art for Instagram, in the style of
+`@dwcminh.ascii` ("ASCII Jellyfish") and `@jin_22ee` (fish):
+**the animation on top, its real code scrolling below.**
+
+## How to make a reel
+
+1. Start the dev server (`npm run dev`) and open
+   http://localhost:5173/marketing/reel.html (dev only, never on the live site).
+2. Pick a **scene** (every ASCII studio scene works) and the **code file** shown below.
+   Set **start at line**, **code speed**, **scene height**, the corner texts.
+3. Pick the length (5 s = quick test) and a **file name**, press **record**.
+   Press again (■ stop) to stop early.
+4. The video is in `marketing/out/<name>.mp4` (1080 × 1920, 30 fps, H.264).
+   `marketing/out/` is gitignored (big files).
+5. Upload to Instagram; add music there.
+
+## How it works
+
+| File | Job |
+|------|-----|
+| `reel.html` | the page: reel preview left, settings right |
+| `reel.ts` | runs the scene off screen at 1080 px wide, builds every reel picture (scene + text row + code panel) |
+| `codePanel.ts` | draws a source file like a code editor: colours, line numbers, highlighted line, cursor, slow scroll |
+| `clock.ts` | fake clock (must be imported first): while recording, time moves exactly 1/30 s per frame |
+| `vite.config.ts` → `marketingSave` | dev server: saves each frame, then ffmpeg joins them into the mp4 |
+
+**Why frame by frame?** The aquarium only draws ~9 frames a second in one
+browser thread. A normal screen recording would be choppy. With the fake clock
+every frame is drawn at its exact time, so the video is always a smooth 30 fps;
+recording just takes longer than the video.
+
+Settings are remembered in the browser (localStorage `reel-maker:v1`).
+The page draws at 1× pixel density (screen zoom only costs speed).
+
+## Reel ideas
+
+- Aquarium: clownfish / angelfish / rainbowfish v3 + `fish3.ts`
+- Aquarium decor: plants swaying, moss twinkle + `decor.ts`
+- Butterfly landing + `butterfly.ts`; spider climbing + `spider.ts`
+- Seagulls + `seagull/engine.ts`
+- UFO cards / playing card deck + `cards.ts` / `deck.ts`
+
+## Not done yet (ideas)
+
+- Zoom / crop on part of a scene (e.g. one fish close up)
+- Typing effect in the code (letters appear one by one)
+- Scene stats filled in by the scene itself (fish count, letter count)
+- Show the scene's own buttons as timed events (e.g. "new pattern" every 4 s)
