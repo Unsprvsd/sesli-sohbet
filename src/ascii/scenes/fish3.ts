@@ -84,6 +84,8 @@ const base = () => ({
   tailVary: 0, // tail colour starts at another place per fish (only with tailBlend)
   hueVary: 4, // colour slides up to this many degrees to its neighbours (keep small: same colour)
   satVary: 0.2, // colour strength per fish: a bit more vivid / a bit paler (0.2 = +-20 %)
+  sizeVary: 0.06, // body size per fish (0.06 = +-6 %)
+  tailLenVary: 0.12, // tail length per fish (0.12 = +-12 %)
 })
 export type Fish3Settings = ReturnType<typeof base>
 export const FISH3: Fish3Settings = base()
@@ -210,7 +212,7 @@ function colourTables(S: Fish3Settings, hue = 0, sat = 1) {
 // each fish's own pattern, worked out once (again only when its seed or the knobs change)
 const lookCache = new WeakMap<Fish2, { key: string; look: FishLook }>()
 function lookOf(f: Fish2, S: Fish3Settings, kinds: Kinds3): FishLook {
-  const key = [f.seed, kinds.uv, S.patterns, S.patternAmount, S.patternColours, S.patternSize, S.markWarp, S.markWarpSize, S.sideDiffer, S.shadeVary, S.tailVary, S.hueVary, S.satVary].join('|')
+  const key = [f.seed, kinds.uv, S.patterns, S.patternAmount, S.patternColours, S.patternSize, S.markWarp, S.markWarpSize, S.sideDiffer, S.shadeVary, S.tailVary, S.hueVary, S.satVary, S.sizeVary, S.tailLenVary].join('|')
   let c = lookCache.get(f)
   if (!c || c.key !== key) {
     c = { key, look: makeFishLook(f.seed, kinds.uv, S, kinds.hu) }
@@ -314,7 +316,12 @@ export class Fish3Layer {
       f.geo = this.geoAt?.() ?? null
       f.update(dt, this.W, this.H)
       // now and then a light dot leaves the body
-      const S = (FISH3_BY_VIDEO[f.k] ?? { S: this.S }).S
+      const look3 = FISH3_BY_VIDEO[f.k] ?? { S: this.S, kinds: this.kinds }
+      const S = look3.S
+      // own size + tail length from this fish's pattern seed
+      const own = lookOf(f, S, look3.kinds)
+      f.ownSize = own.size
+      f.tailMul = own.tailLen
       if (S.dots > 0 && Math.random() < S.dots * dt) {
         const half = (FISH2.size * this.H * f.scale()) / 2
         this.dots.push({

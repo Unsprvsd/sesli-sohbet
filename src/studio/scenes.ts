@@ -180,6 +180,8 @@ const FISH3_KNOBS: Knob[] = [
         n('shadeVary', 'lighter / darker per fish', 0, 0.4, 0.01),
         n('satVary', 'colour strength per fish', 0, 0.6, 0.01, 'a bit more vivid / paler (more or less orange), 0.2 = +-20 %'),
         n('hueVary', 'colour slide per fish (degrees)', 0, 20, 1, 'keep small; clownfish 0 (never towards yellow)'),
+        n('sizeVary', 'size per fish', 0, 0.3, 0.01, '0.06 = +-6 %'),
+        n('tailLenVary', 'tail length per fish', 0, 0.5, 0.01, '0.12 = +-12 %'),
         n('tailVary', 'tail colour start per fish', 0, 1, 0.05, 'only with tail colour on')),
       n('sizeMul', 'fish size', 0.3, 1.5, 0.05, '1 = fish v2 size (press "new fish" after a change)'),
       n('fontSize', 'letter size', 3, 10, 1),

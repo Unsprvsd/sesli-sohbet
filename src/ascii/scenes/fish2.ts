@@ -75,6 +75,10 @@ const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
 
 export const BLOCKS = ' ░▒▓█'
 
+/** where the tail root is in each kind's pictures (part of the picture width from the left,
+ *  side view, head right), measured from the outline: the narrow point before the tail fin */
+const TAIL_ROOT: Record<string, number> = { clown: 0.25, rainbow: 0.23, angel: 0.29 }
+
 export const FISH2 = {
   kind: 'rainbow-video', // skin: 'rainbow-video' (video mockup, chosen) or 'rainbow' (stylized)
   // ---- look ----
@@ -179,6 +183,10 @@ export class Fish2 {
   /** pattern seed (fish v3): same seed = same marks. The aquarium sets it from the fish id,
    *  so every friend sees the same pattern on the same fish */
   seed = Math.floor(Math.random() * 2 ** 31)
+  /** own body size (fish v3 pattern: a few % bigger / smaller per fish) */
+  ownSize = 1
+  /** own tail length (1 = as drawn; only the tail part of the picture is stretched) */
+  tailMul = 1
   /** sad fish stay low in the tank and look dim */
   sad = false
   /** which fish (KINDS key); null = the studio setting FISH2.kind */
@@ -236,7 +244,7 @@ export class Fish2 {
   }
 
   scale() {
-    return (1 - FISH2.depth * this.zn) * this.sizeMul
+    return (1 - FISH2.depth * this.zn) * this.sizeMul * this.ownSize
   }
 
   private wasChasing = false
@@ -489,10 +497,25 @@ export class Fish2 {
     // face = cos(heading): full tilt from the side, none when it faces us / swims away
     h.rotate(-this.pitch * this.face)
     if (mirror) h.scale(-1, 1)
+    // own tail length: the part behind the tail root is stretched sideways (full from the
+    // side, none when the fish faces us / swims away: then the tail is not to the side)
+    const root = TAIL_ROOT[this.k.split('-')[0]] ?? 0
+    const k = 1 + (this.tailMul - 1) * Math.cos(view)
+    const tx = Math.round(root * meta.w) // tail root in sheet px
+    const s = boxW / meta.w
+    const img = (row: number) => {
+      if (!root || Math.abs(k - 1) < 0.005) {
+        h.drawImage(c.img, col * meta.w, row * meta.h, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
+        return
+      }
+      const seam = -boxW / 2 + tx * s
+      h.drawImage(c.img, col * meta.w, row * meta.h, tx, meta.h, seam - tx * s * k, -boxH / 2, tx * s * k, boxH)
+      h.drawImage(c.img, col * meta.w + tx, row * meta.h, meta.w - tx, meta.h, seam, -boxH / 2, (meta.w - tx) * s, boxH)
+    }
     const put = (row: number, a: number) => {
       if (a <= 0.002) return
       h.globalAlpha = a * fog
-      h.drawImage(c.img, col * meta.w, row * meta.h, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
+      img(row)
     }
     if (cover) {
       // cut this fish's shape out of what is already there (fish behind it)
@@ -500,7 +523,7 @@ export class Fish2 {
       const put1 = (row: number, a: number) => {
         if (a <= 0.002) return
         h.globalAlpha = a
-        h.drawImage(c.img, col * meta.w, row * meta.h, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
+        img(row)
       }
       put1(r0, 1 - wB)
       if (r1 !== r0) put1(r1, wB)
@@ -523,7 +546,7 @@ export class Fish2 {
 
   box(H: number) {
     const meta = this.meta
-    const pw = (FISH2.size * H * this.scale()) / meta.fishWidth / 2 + 2
+    const pw = ((FISH2.size * H * this.scale()) / meta.fishWidth / 2) * (1 + Math.max(0, this.tailMul - 1) * 0.3) + 2
     const ph = (pw * meta.h) / meta.w + FISH2.size * H * 0.12
     return { x0: this.x - pw, y0: this.y - ph, x1: this.x + pw, y1: this.y + ph }
   }
