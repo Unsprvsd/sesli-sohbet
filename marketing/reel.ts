@@ -6,7 +6,7 @@
 import { freeze, realRaf, stepAll, unfreeze } from './clock' // FIRST: scenes must read time through it
 import { SCENES, tankHook, type Mounted, type Scene } from '../src/studio/scenes'
 import { startTankReel } from './tankReel'
-import { REEL_SCENES, type Cam, type ReelMounted, type ReelScene } from './reelScenes'
+import { REEL_SCENES, reelOpts, reelView, type Cam, type ReelMounted, type ReelScene } from './reelScenes'
 import { drawCodePanel, firstGoodLine, stripComments, tokenize, type PanelState } from './codePanel'
 
 const W = 1080
@@ -65,12 +65,12 @@ for (const [label, list] of [['reel: one asset alone', REEL_SCENES], ['studio sc
 for (const f of fileNames) $<HTMLSelectElement>('code').add(new Option(f.replace('/src/', ''), f))
 
 const SAVE_KEY = 'reel-maker:v1'
-type Saved = { scene?: string; code?: string; start?: number; speed?: number; split?: number; handle?: string; stats?: string; cam?: typeof cam }
+type Saved = { scene?: string; code?: string; start?: number; speed?: number; split?: number; handle?: string; stats?: string; cam?: typeof cam; opts?: typeof reelOpts }
 const load = (): Saved => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}') } catch { return {} } }
 const save = () => {
   const v: Saved = {
     scene: scene.id, code: $<HTMLSelectElement>('code').value, start: panel.startLine, speed: panel.speed, split,
-    handle: $<HTMLInputElement>('handle').value, stats: $<HTMLInputElement>('stats').value, cam,
+    handle: $<HTMLInputElement>('handle').value, stats: $<HTMLInputElement>('stats').value, cam, opts: reelOpts,
   }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(v)) } catch { /* storage blocked: fine */ }
 }
@@ -120,6 +120,10 @@ function syncCam() {
   $<HTMLInputElement>('camX2').value = String(cam.x2)
   $<HTMLInputElement>('camY').value = String(cam.y)
   $<HTMLInputElement>('follow').checked = cam.follow
+  $<HTMLInputElement>('fishCount').value = String(reelOpts.fish)
+  $('fishCountVal').textContent = String(reelOpts.fish)
+  $<HTMLInputElement>('sway').value = String(reelOpts.sway)
+  $('swayVal').textContent = `${reelOpts.sway}×`
   sizeStage()
 }
 
@@ -152,6 +156,9 @@ function selectScene(s: Scene, keepCode = false) {
 }
 
 $<HTMLSelectElement>('scene').onchange = (e) => selectScene(ALL.find((s) => s.id === (e.target as HTMLSelectElement).value) ?? ALL[0])
+// fish count: the scene adds / removes fish live; plant sway: read when the plant starts
+$<HTMLInputElement>('fishCount').oninput = (e) => { reelOpts.fish = Number((e.target as HTMLInputElement).value); syncCam(); save() }
+$<HTMLInputElement>('sway').oninput = (e) => { reelOpts.sway = Number((e.target as HTMLInputElement).value); syncCam(); restartSoon(); save() }
 $<HTMLInputElement>('follow').onchange = (e) => { cam.follow = (e.target as HTMLInputElement).checked; save() }
 $<HTMLSelectElement>('code').onchange = (e) => { setCode((e.target as HTMLSelectElement).value); t0 = performance.now(); save() }
 $<HTMLInputElement>('startLine').onchange = (e) => { panel.startLine = Number((e.target as HTMLInputElement).value) || 1; t0 = performance.now(); save() }
@@ -210,6 +217,11 @@ function draw(now: number) {
   const p = lin * lin * (3 - 2 * lin) // soft start + stop
   let left = (pw - vw) * (cam.x + (cam.x2 - cam.x) * p)
   let top = (ph - vh) * cam.y
+  // the planned view (before follow): fish scenes keep their fish inside it
+  reelView.left = left
+  reelView.top = top
+  reelView.w = vw
+  reelView.h = vh
   // follow mode: the view centre glides after the scene's focus point (e.g. the fish)
   const fp = cam.follow ? mounted?.focus?.() : null
   if (fp) {
@@ -339,6 +351,7 @@ $('speedVal').textContent = String(panel.speed)
 if (was.handle !== undefined) $<HTMLInputElement>('handle').value = was.handle
 if (was.stats !== undefined) $<HTMLInputElement>('stats').value = was.stats
 if (was.cam) Object.assign(cam, was.cam)
+if (was.opts) Object.assign(reelOpts, was.opts)
 syncCam()
 
 document.fonts.load(`24px 'JetBrains Mono'`).finally(() => {

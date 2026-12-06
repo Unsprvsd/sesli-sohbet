@@ -45,15 +45,20 @@ keeps the page version; the reel swaps in the worker version).
 Settings are remembered in the browser (localStorage `reel-maker:v1`).
 The page draws at 1× pixel density (screen zoom only costs speed).
 
-## Reel scenes: one asset alone (`reelScenes.ts`)
+## Reel scenes (`reelScenes.ts`)
 
-At the top of the scene list. Same drawing code as the aquarium, on black:
-- **fish alone**: clownfish / angelfish / rainbowfish (fish v3), swimming in the tank's water
-  box; camera **follows the fish** (checkbox). Code starts at the fish `draw(time)`.
-- **plant alone**: green / red / navy plant, sea anemone — the tank's plants layer (worker)
-  with a one-item decor list (sizes / seeds from DECOR_ITEMS). Code starts at `function plant(`
-  / `function anemone(` in decor.ts.
-Each brings its own starting camera (zoom up to 6). New one = add an entry to `REEL_SCENES`.
+At the top of the scene list. Same drawing code as the aquarium, normal letter size, on black.
+- **fish**: clownfish / angelfish / rainbowfish — **fish count** slider (default 3), each fish
+  its own pattern (new Fish2 = new seed). The fish swim inside the part of the page the camera
+  shows (`reelView`, set by the reel page), so they all stay in the reel.
+- **plant + fish**: green / red / navy plant, sea anemone (tank plants layer in a worker, one
+  item) + fish of all 3 kinds, with the SAME interactions as the aquarium: plants bend away
+  from the fish (fish positions -> plants worker), fish behind the plant are hidden (depth
+  map), plant geometry via `tankGeo(..., [item])` (no stones = nothing hard).
+  **plant sway** slider (× the app's sway, default 3): the worker's own copy of DECOR gets
+  sway × k, flutter and anemone wave × √k. The app's plants are unchanged.
+- Code starts at the fish `draw(time)` / `function plant(` / `function anemone(`.
+Note: fish swim slowly; in a few seconds they may stay near one edge of the view.
 
 ## Reel ideas
 

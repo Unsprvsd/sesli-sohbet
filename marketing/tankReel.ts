@@ -14,6 +14,8 @@ export type TankReelOptions = {
   parts?: ('bg' | 'plants')[]
   /** a fixed decor list (e.g. one plant alone); default = the DECOR.layoutSeed tank */
   items?: DecorItem[]
+  /** plant sway times this (reels: bigger, easy to see); the app keeps its own values */
+  swayMul?: number
 }
 
 /** same arguments as startTankView (items: the studio passes none = the DECOR.layoutSeed tank) */
@@ -45,7 +47,7 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
         done = null
       }
     }
-    w.postMessage({ type: 'start', size: size(), font, part, seed: seed(), items: opts.items })
+    w.postMessage({ type: 'start', size: size(), font, part, seed: seed(), items: opts.items, swayMul: opts.swayMul })
     return {
       w,
       step: (ms: number) => new Promise<void>((r) => {

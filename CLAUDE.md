@@ -313,6 +313,9 @@ Discord/
   Reel-only scenes (one asset alone: 3 fish, 4 plants) in `marketing/reelScenes.ts`.
   REJECTED (reverted): big assets with tiny letters (3 px), 3 fish per scene, solid letter cells,
   fish workers — user wants the normal letter size; back to d59c8bb.
+  Now (normal letters): fish scenes with a fish-count slider (own patterns, kept in the camera
+  view); plant scenes = plant + fish with the aquarium interactions (bend away, depth map);
+  reel plant sway = app sway × 3 (slider, worker copy only).
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
