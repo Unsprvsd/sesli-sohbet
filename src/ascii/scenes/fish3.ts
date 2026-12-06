@@ -88,6 +88,7 @@ const base = () => ({
 export type Fish3Settings = ReturnType<typeof base>
 export const FISH3: Fish3Settings = base()
 FISH3.hueVary = 0 // clownfish: never towards yellow, only more / less orange (satVary)
+FISH3.patternColours = 'white' // clownfish: no random black spots; black only on its own band edges
 applyFinal(FISH3, 'fish3')
 // angelfish: silver body (blue-grey shadow -> silver -> white), dark slate stripes,
 // pale gold flashes; its parts sheets: angel3dp / angel3dq (tools/fish3d.py --parts)
