@@ -77,6 +77,11 @@ def parse():
                    help='"white_from,white_to,dark_from,dark_to" (skin grey): also write <kind>3dp.webp '
                         '(lossless): R = white amount, G = dark amount, B = light on the spot, A = alpha. '
                         'Same angles / frames as the 3dv sheet (fish v3 colours the letters with it).')
+    p.add_argument('--uv', action='store_true',
+                   help='also write <kind>3du.webp (lossless, half size): the BODY MAP for per-fish patterns. '
+                        'R = along the body (0 tail .. 1 nose), G = height (0 belly .. 1 back), '
+                        'B = side (255 right flank, 170 left flank, 85 fins). Same angles / frames / pose '
+                        'as the 3dv sheet: run it with the SAME pose options (--fins --thick --pec --mouth ...).')
     return p.parse_args()
 
 
@@ -566,18 +571,36 @@ def main():
             Tpup = (side_ & (de_ < er_ * 0.62)).astype(np.float32)
         ptiles = []
         qtiles = []
+    if a.uv:
+        # body map: every point keeps its place on the body (unposed model), so the pattern
+        # sticks to the skin while the fish turns and swims
+        hu = float(m['height_units'])
+        Tu = np.clip(P[:, 0] + 0.5, 0, 1).astype(np.float32)
+        Tv = np.clip(0.5 + (P[:, 1] - ymid) / hu, 0, 1).astype(np.float32)
+        onfin = (K == 1) | (part == 1) | (part == 2)
+        Ts = np.where(onfin, 85 / 255, np.where(P[:, 2] >= 0, 1.0, 170 / 255)).astype(np.float32)
+        UW, UH = W // 2, (H + 1) // 2  # half size, drawn into the same box as the 3dv picture
+        utiles = []
+    need_main = not a.no_sheet or bool(a.preview)
     tiles = []
     for ang in angles:
         row = []
         prow = []
         qrow = []
+        urow = []
         for f in range(a.frames):
             ph = 2 * math.pi * f / a.frames
             P1, N1 = pose_parts(P, N, part, info, ph, a)
             P2, N2 = swim(P1, N1, U, ph, a.swim, K, m['to_x'](m['xroot']), a.flutter)
             P2[:, 1] -= ymid
-            g, al = render(P2, N2, T, K, Aop, math.radians(ang), a, W, H)
-            row.append((g, al))
+            if need_main or a.parts:
+                g, al = render(P2, N2, T, K, Aop, math.radians(ang), a, W, H)
+                row.append((g, al))
+            if a.uv:
+                uv_u, ual = render(P2, N2, Tu, K, Aop, math.radians(ang), a, UW, UH, flat=True)
+                uv_v, _ = render(P2, N2, Tv, K, Aop, math.radians(ang), a, UW, UH, flat=True)
+                uv_s, _ = render(P2, N2, Ts, K, Aop, math.radians(ang), a, UW, UH, flat=True)
+                urow.append((uv_u, uv_v, uv_s, ual))
             if a.parts:
                 wv, _ = render(P2, N2, Twhite, K, Aop, math.radians(ang), a, W, H, flat=True)
                 dv, _ = render(P2, N2, Tdark, K, Aop, math.radians(ang), a, W, H, flat=True)
@@ -588,6 +611,8 @@ def main():
                 pv, _ = render(P2, N2, Tpup, K, Aop, math.radians(ang), a, W, H, flat=True)
                 qrow.append((fv, rv, pv, al))
         tiles.append(row)
+        if a.uv:
+            utiles.append(urow)
         if a.parts:
             ptiles.append(prow)
             qtiles.append(qrow)
@@ -615,6 +640,23 @@ def main():
         json.dump({'angles': len(angles), 'from': -90, 'to': 90, 'frames': a.frames, 'w': W, 'h': H,
                    'fishWidth': 0.8, 'cycle': 1.2}, open(os.path.join(OUT_DIR, qname + '.json'), 'w'), indent=2)
         print(f'wrote {qout} ({os.path.getsize(qout) // 1024} KB)')
+    if a.uv:
+        usheet = np.zeros((UH * len(angles), UW * a.frames, 4), np.uint8)
+        u8 = lambda x: np.clip(x * 255, 0, 255).astype(np.uint8)
+        for r, urow in enumerate(utiles):
+            for c, (uu, vv, ss, al) in enumerate(urow):
+                # B, G, R, A -> in the browser: R = along the body, G = height, B = side
+                usheet[r * UH:(r + 1) * UH, c * UW:(c + 1) * UW] = np.dstack([u8(ss), u8(vv), u8(uu), u8(al)])
+        # fewer steps = half the file (side 4, along / height 64, alpha 16)
+        q = lambda x, n: (np.round(x / (255 / (n - 1))) * (255 / (n - 1))).astype(np.uint8)
+        usheet = np.dstack([q(usheet[..., 0], 4), q(usheet[..., 1], 64), q(usheet[..., 2], 64), q(usheet[..., 3], 16)])
+        uname = a.kind + '3du'
+        uout = os.path.join(OUT_DIR, uname + '.webp')
+        cv2.imwrite(uout, usheet, [cv2.IMWRITE_WEBP_QUALITY, 101])  # lossless (channels must not mix)
+        json.dump({'angles': len(angles), 'from': -90, 'to': 90, 'frames': a.frames, 'w': UW, 'h': UH,
+                   'fishWidth': 0.8, 'cycle': 1.2, 'heightUnits': round(float(m['height_units']), 4)},
+                  open(os.path.join(OUT_DIR, uname + '.json'), 'w'), indent=2)
+        print(f'wrote {uout} ({os.path.getsize(uout) // 1024} KB)')
     if not a.no_sheet:
         sheet = np.zeros((H * len(angles), W * a.frames, 4), np.uint8)
         for r, row in enumerate(tiles):

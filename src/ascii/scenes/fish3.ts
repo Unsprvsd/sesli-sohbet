@@ -16,6 +16,10 @@ import { behindDecor, type DepthMap } from './depthmap'
 import { applyFinal } from '../tune'
 import { ShapeAscii } from '../shapeAscii'
 import { FISH2, Fish2 } from './fish2'
+import { makeFishLook, type FishLook } from './fishPattern'
+import clownUvMeta from '../fish/clown3du.json'
+import angelUvMeta from '../fish/angel3du.json'
+import rainbowUvMeta from '../fish/rainbow3du.json'
 
 const base = () => ({
   fontSize: 5, // letter size (5 = the same as the decor / plants)
@@ -68,6 +72,16 @@ const base = () => ({
   dotRise: 0.1, // how high they float (part of the screen height)
   dotLife: 3, // seconds one dot lives
   dotLetters: ".'*+o", // small -> big; colour = the flash colour (lightColor)
+  // ---- own pattern per fish (fishPattern.ts): from a seed, the aquarium uses the fish id ----
+  patterns: 'bar spots blotch saddle', // extra marks to pick from: spots freckles bar stripe blotch saddle
+  patternAmount: 0.7, // 0 = no extra marks .. 1 = up to 3 extra marks
+  patternColours: 'white dark', // colours of the extra marks (the kind's own white / dark)
+  patternSize: 1, // size of the extra marks
+  markWarp: 0.25, // how much the kind's own bands / stripes change per fish (thicker, thinner, wobbly)
+  markWarpSize: 1, // how big the wobbles are (higher = smaller, busier wobbles)
+  sideDiffer: 0.3, // 0 = both flanks the same .. 1 = quite different
+  shadeVary: 0.08, // body a bit lighter / darker per fish
+  tailVary: 0, // tail colour starts at another place per fish (only with tailBlend)
 })
 export type Fish3Settings = ReturnType<typeof base>
 export const FISH3: Fish3Settings = base()
@@ -91,6 +105,9 @@ export const FISH3_ANGEL: Fish3Settings = {
   finDark: 0.7,
   finLine: '#1a2230',
   eyeRing: '#e9eef3',
+  patterns: 'bar stripe blotch freckles',
+  patternAmount: 0.8,
+  patternColours: 'dark',
 }
 applyFinal(FISH3_ANGEL, 'fish3angel')
 // rainbowfish: vivid blue head (deep blue -> blue -> pale blue) blending into a warm orange
@@ -112,14 +129,17 @@ export const FISH3_RAINBOW: Fish3Settings = {
   lightColor: '#ffd9ef', // pink-gold flashes
   finLine: '#0f1530',
   eyeRing: '#eef4ff',
+  patterns: 'stripe spots freckles blotch',
+  patternColours: 'white dark',
+  tailVary: 0.3,
 }
 applyFinal(FISH3_RAINBOW, 'fish3rainbow')
 
 /** sheets of each fish: video (shape + motion) and the two parts sheets */
 export const FISH3_KINDS = {
-  clown: { video: 'clown-video', parts: 'clown-parts', parts2: 'clown-parts2' },
-  angel: { video: 'angel-video', parts: 'angel-parts', parts2: 'angel-parts2' },
-  rainbow: { video: 'rainbow-video', parts: 'rainbow-parts', parts2: 'rainbow-parts2' },
+  clown: { video: 'clown-video', parts: 'clown-parts', parts2: 'clown-parts2', uv: 'clown-uv', hu: clownUvMeta.heightUnits },
+  angel: { video: 'angel-video', parts: 'angel-parts', parts2: 'angel-parts2', uv: 'angel-uv', hu: angelUvMeta.heightUnits },
+  rainbow: { video: 'rainbow-video', parts: 'rainbow-parts', parts2: 'rainbow-parts2', uv: 'rainbow-uv', hu: rainbowUvMeta.heightUnits },
 }
 type Kinds3 = (typeof FISH3_KINDS)['clown']
 
@@ -163,6 +183,18 @@ function colourTables(S: Fish3Settings) {
   return c.t
 }
 
+// each fish's own pattern, worked out once (again only when its seed or the knobs change)
+const lookCache = new WeakMap<Fish2, { key: string; look: FishLook }>()
+function lookOf(f: Fish2, S: Fish3Settings, kinds: Kinds3): FishLook {
+  const key = [f.seed, kinds.uv, S.patterns, S.patternAmount, S.patternColours, S.patternSize, S.markWarp, S.markWarpSize, S.sideDiffer, S.shadeVary, S.tailVary].join('|')
+  let c = lookCache.get(f)
+  if (!c || c.key !== key) {
+    c = { key, look: makeFishLook(f.seed, kinds.uv, S, kinds.hu) }
+    lookCache.set(f, c)
+  }
+  return c.look
+}
+
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
 const hash = (a: number, b: number, k = 0) => {
   const s = Math.sin(a * 127.1 + b * 311.7 + k * 74.7) * 43758.5453
@@ -199,6 +231,8 @@ export class Fish3Layer {
   private pctx = this.partCv.getContext('2d', { willReadFrequently: true })!
   private part2Cv = document.createElement('canvas') // side fin + eye picture
   private qctx = this.part2Cv.getContext('2d', { willReadFrequently: true })!
+  private uvCv = document.createElement('canvas') // body map: where on the body (own pattern)
+  private uctx = this.uvCv.getContext('2d', { willReadFrequently: true })!
   private glowCv = document.createElement('canvas')
   private gx = this.glowCv.getContext('2d')!
   private matcher: ShapeAscii | null = null
@@ -236,8 +270,8 @@ export class Fish3Layer {
     this.matcher = new ShapeAscii(this.font, S.fontSize, this.cellW, this.lineH, {
       chars: S.letters, sub: [6, 9], contrast: S.edgeSharp, minInk: S.minInk,
     })
-    this.hidden.width = this.partCv.width = this.part2Cv.width = cols * this.matcher.sx
-    this.hidden.height = this.partCv.height = this.part2Cv.height = rows * this.matcher.sy
+    this.hidden.width = this.partCv.width = this.part2Cv.width = this.uvCv.width = cols * this.matcher.sx
+    this.hidden.height = this.partCv.height = this.part2Cv.height = this.uvCv.height = rows * this.matcher.sy
     this.glowCv.width = Math.max(1, Math.ceil(this.W / 4))
     this.glowCv.height = Math.max(1, Math.ceil(this.H / 4))
     this.gx.setTransform(0.25, 0, 0, 0.25, 0, 0)
@@ -362,9 +396,21 @@ export class Fish3Layer {
       tf(qctx)
       f.kind = look.kinds.parts2
       f.draw(qctx, this.H)
+      // 4) body map (same pose): where on the body each letter is -> this fish's own pattern
+      const uctx = this.uctx
+      uctx.setTransform(1, 0, 0, 1, 0, 0)
+      uctx.globalCompositeOperation = 'source-over'
+      uctx.clearRect(px0, py0, bw * sx, bh * sy)
+      tf(uctx)
+      f.kind = look.kinds.uv
+      f.draw(uctx, this.H)
       f.kind = kindBefore
       const pd = pctx.getImageData(px0, py0, bw * sx, bh * sy).data
       const qd = qctx.getImageData(px0, py0, bw * sx, bh * sy).data
+      const ud = uctx.getImageData(px0, py0, bw * sx, bh * sy).data
+      const pat = lookOf(f, S, look.kinds)
+      // the picture is mirrored when the fish faces left: then we see its OTHER flank
+      const mirrored = Math.cos(f.yaw) < 0 ? 1 : 0
       const rowW = bw * sx
       const fog = (1 - 0.6 * FISH2.depth * f.zn) * (f.sad ? 0.7 : 1) // far / sad (very hungry) = darker
       // behind a stone / plant nearer than this fish? (then the tank shows there, not the fish)
@@ -376,19 +422,20 @@ export class Fish3Layer {
       const half = Math.max(1, (FISH2.size * this.H * f.scale()) / 2)
       const dir = Math.cos(f.yaw) >= 0 ? 1 : -1
       const tailW = (x: number) =>
-        BL > 1 ? clamp01((S.tailFrom - ((x + cellW / 2 - f.x) * dir) / half) / Math.max(0.05, S.tailSoft)) * S.tailBlend : 0
+        BL > 1 ? clamp01((S.tailFrom + pat.tailShift - ((x + cellW / 2 - f.x) * dir) / half) / Math.max(0.05, S.tailSoft)) * S.tailBlend : 0
       const cov = new Float32Array(bw * bh)
       type Out = { x: number; y: number; ch: string; col: string; a: number; glow: boolean }
       const outs: Out[] = []
       const finA = new Float32Array(bw * bh) // side fin amount per cell
       const finD = new Float32Array(bw * bh) // how far from the fin root (0 root .. 1 far edge)
-      type C = { i: number; x: number; y: number; ch: string; g: number; wh: number; dk: number; li: number; ring: number; pup: number }
+      // pm = own pattern mark (> 0.5 white, < -0.5 dark), wh / dk already shifted by the pattern
+      type C = { i: number; x: number; y: number; ch: string; g: number; wh: number; dk: number; li: number; ring: number; pup: number; pm: number }
       const cells: C[] = []
       let glint: C | null = null // the pupil cell that gets the small shine
       for (let y = 0; y < bh; y++) {
         const line = lines[y] ?? ''
         for (let x = 0; x < bw; x++) {
-          let as = 0, ws = 0, ds = 0, ls = 0, gs = 0, fs = 0, fc2 = 0, rs = 0, ps = 0
+          let as = 0, ws = 0, ds = 0, ls = 0, gs = 0, fs = 0, fc2 = 0, rs = 0, ps = 0, ua = 0, us = 0, vs = 0, ss = 0
           for (let j = 0; j < sy; j++) {
             const o = ((y * sy + j) * rowW + x * sx) * 4
             for (let i = 0; i < sx; i++) {
@@ -406,6 +453,11 @@ export class Fish3Layer {
               }
               rs += qd[q + 1] * a2
               ps += qd[q + 2] * a2
+              const a3 = ud[q + 3] / 255
+              ua += a3
+              us += ud[q] * a3
+              vs += ud[q + 1] * a3
+              ss += ud[q + 2] * a3
             }
           }
           const n = sx * sy
@@ -415,7 +467,16 @@ export class Fish3Layer {
           const ring = as > 0.05 ? rs / as / 255 : 0, pup = as > 0.05 ? ps / as / 255 : 0
           const ch = line[x] ?? ' '
           if (as < 0.05) continue
-          const cell: C = { i: y * bw + x, x: ox + (c0 + x) * cellW, y: oy + (r0 + y) * lineH, ch, g: gs / n / 255, wh: ws / as / 255, dk: ds / as / 255, li: ls / as / 255, ring, pup }
+          const cell: C = { i: y * bw + x, x: ox + (c0 + x) * cellW, y: oy + (r0 + y) * lineH, ch, g: gs / n / 255, wh: ws / as / 255, dk: ds / as / 255, li: ls / as / 255, ring, pup, pm: 0 }
+          if (ua > 0.05 * n) {
+            // body map: side 255 = right flank, 170 = left flank, 85 = fins (no extra marks)
+            const side = ss / ua
+            const fl = side > 212 ? 0 : side > 127 ? 1 : -1
+            const k = pat.at(us / ua / 255, vs / ua / 255, fl < 0 ? 0 : fl ^ mirrored)
+            cell.wh += pat.white[k]
+            cell.dk += pat.dark[k]
+            if (fl >= 0) cell.pm = pat.mark[k]
+          }
           if (pup > 0.3 && (!glint || pup > glint.pup)) glint = cell
           // empty shape letter: inside the body it still gets a letter (no holes in dark
           // parts like the angelfish band); outside the body it stays empty (the eye always shows)
@@ -431,7 +492,7 @@ export class Fish3Layer {
         const rim = !inside(c.i - 1) || !inside(c.i + 1) || !inside(c.i - bw) || !inside(c.i + bw)
         // inside: letter by the picture brightness; outline: the shape-picked letter
         if (!rim && fill) c.ch = fill[Math.min(fill.length - 1, Math.floor(clamp01(c.g) * fill.length))]
-        const t = clamp01(((c.li - S.lightLo) / Math.max(0.01, S.lightHi - S.lightLo)) * S.bright + (rim ? S.rim : 0))
+        const t = clamp01(((c.li - S.lightLo) / Math.max(0.01, S.lightHi - S.lightLo)) * S.bright + (rim ? S.rim : 0) + pat.shade)
         // eye: black pupil on a small light patch, light ring around it
         if (c.pup > 0.3) {
           eyeBack.push(c)
@@ -465,7 +526,10 @@ export class Fish3Layer {
             }
           }
         }
-        if (c.wh >= S.whiteAt) outs.push({ x: c.x, y: c.y, ch: c.ch, col: wTab[step(t)], a: fog, glow: true })
+        // this fish's own extra marks (spots, bars, ...) first, then the kind's white / dark parts
+        if (c.pm > 0.5) outs.push({ x: c.x, y: c.y, ch: c.ch, col: wTab[step(t)], a: fog, glow: true })
+        else if (c.pm < -0.5) outs.push({ x: c.x, y: c.y, ch: c.ch, col: S.edge, a: fog * 0.9, glow: false })
+        else if (c.wh >= S.whiteAt) outs.push({ x: c.x, y: c.y, ch: c.ch, col: wTab[step(t)], a: fog, glow: true })
         else if (c.dk >= S.darkAt) outs.push({ x: c.x, y: c.y, ch: c.ch, col: S.edge, a: fog * 0.9, glow: false })
         else outs.push({ x: c.x, y: c.y, ch: c.ch, col: mainCol(t, tailW(c.x)), a: fog, glow: t > 0.55 })
       }
@@ -621,6 +685,11 @@ export function startFish3(canvas: HTMLCanvasElement, which: keyof typeof FISH3_
       canvas.removeEventListener('pointerdown', onDown)
     },
     newFish: spawn,
+    /** same fish, another random pattern */
+    newPattern: () => {
+      const f = layer.fish[0]
+      if (f) f.seed = Math.floor(Math.random() * 2 ** 31)
+    },
     layer,
     turnNow: () => layer.fish[0]?.turnAround(layer.W, layer.H),
   }

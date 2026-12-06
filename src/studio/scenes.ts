@@ -97,7 +97,7 @@ function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clow
       fishCv.remove()
       stopTank()
     },
-    actions: { 'new fish': fish.newFish, 'turn now': fish.turnNow },
+    actions: { 'new fish': fish.newFish, 'new pattern': fish.newPattern, 'turn now': fish.turnNow },
   }
 }
 
@@ -168,6 +168,17 @@ const FISH3_KNOBS: Knob[] = [
         n('dotRise', 'how high they float', 0.02, 0.5, 0.01, 'part of the screen height'),
         n('dotLife', 'life (seconds)', 0.5, 10, 0.5),
         { key: 'dotLetters', label: 'dot letters', kind: 'text', hint: 'small -> big; colour = flash colour' }),
+      ...grp('own pattern per fish',
+        { key: 'patterns', label: 'extra marks to pick from', kind: 'text', hint: 'spots freckles bar stripe blotch saddle ("new pattern" = another seed)' },
+        n('patternAmount', 'how many extra marks', 0, 1, 0.05, '0 = none .. 1 = up to 3'),
+        { key: 'patternColours', label: 'mark colours', kind: 'text', hint: 'white and / or dark' },
+        n('patternSize', 'mark size', 0.3, 3, 0.05)),
+      ...grp('own pattern: body',
+        n('markWarp', 'bands change per fish', 0, 0.8, 0.01, 'thicker / thinner / wobbly own bands and stripes'),
+        n('markWarpSize', 'wobble busyness', 0.2, 4, 0.05),
+        n('sideDiffer', 'left vs right flank', 0, 1, 0.05, '0 = same on both sides'),
+        n('shadeVary', 'lighter / darker per fish', 0, 0.4, 0.01),
+        n('tailVary', 'tail colour start per fish', 0, 1, 0.05, 'only with tail colour on')),
       n('sizeMul', 'fish size', 0.3, 1.5, 0.05, '1 = fish v2 size (press "new fish" after a change)'),
       n('fontSize', 'letter size', 3, 10, 1),
       n('contrast', 'picture contrast', 0.5, 3, 0.05, 'before the letters'),

@@ -6,6 +6,7 @@
 
 import { FISH2, Fish2 } from './fish2'
 import { Fish3Layer, fish3Size } from './fish3'
+import { seedOf } from './fishPattern'
 import { tankBoxAt, tankGeo, tankSurfaceY } from './tankview'
 import type { FishNear } from './decor'
 import type { DepthMap } from './depthmap'
@@ -56,6 +57,7 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
       if (!fishById.has(f.id)) {
         const fish = new Fish2(layer.W, layer.H, f.kind)
         fish.sizeMul = sizeOfGrowth(growth(f, Date.now())) * fish3Size(f.kind)
+        fish.seed = seedOf(f.id) // own pattern, the same on every friend's screen
         fishById.set(f.id, fish)
       }
     }

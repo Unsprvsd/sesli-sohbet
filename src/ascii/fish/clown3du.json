@@ -1,0 +1,11 @@
+{
+  "angles": 25,
+  "from": -90,
+  "to": 90,
+  "frames": 12,
+  "w": 80,
+  "h": 50,
+  "fishWidth": 0.8,
+  "cycle": 1.2,
+  "heightUnits": 0.4947
+}

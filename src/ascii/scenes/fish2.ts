@@ -38,6 +38,12 @@ import rainbowPartsUrl from '../fish/rainbow3dp.webp'
 import rainbowPartsMeta from '../fish/rainbow3dp.json'
 import rainbowParts2Url from '../fish/rainbow3dq.webp'
 import rainbowParts2Meta from '../fish/rainbow3dq.json'
+import clownUvUrl from '../fish/clown3du.webp'
+import clownUvMeta from '../fish/clown3du.json'
+import angelUvUrl from '../fish/angel3du.webp'
+import angelUvMeta from '../fish/angel3du.json'
+import rainbowUvUrl from '../fish/rainbow3du.webp'
+import rainbowUvMeta from '../fish/rainbow3du.json'
 
 type P2 = [number, number]
 
@@ -60,6 +66,11 @@ const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
   'angel-parts2': { url: angelParts2Url, meta: angelParts2Meta },
   'rainbow-parts': { url: rainbowPartsUrl, meta: rainbowPartsMeta },
   'rainbow-parts2': { url: rainbowParts2Url, meta: rainbowParts2Meta },
+  // fish v3 body maps (tools/fish3d.py --uv): R = along the body, G = height, B = side / fin
+  // -> every fish gets its own pattern from a seed (fish3.ts, fishPattern.ts)
+  'clown-uv': { url: clownUvUrl, meta: clownUvMeta },
+  'angel-uv': { url: angelUvUrl, meta: angelUvMeta },
+  'rainbow-uv': { url: rainbowUvUrl, meta: rainbowUvMeta },
 }
 
 export const BLOCKS = ' ░▒▓█'
@@ -165,6 +176,9 @@ export class Fish2 {
   speedMul = 1
   /** 1 = adult; smaller = baby. The studio never changes it. */
   sizeMul = 1
+  /** pattern seed (fish v3): same seed = same marks. The aquarium sets it from the fish id,
+   *  so every friend sees the same pattern on the same fish */
+  seed = Math.floor(Math.random() * 2 ** 31)
   /** sad fish stay low in the tank and look dim */
   sad = false
   /** which fish (KINDS key); null = the studio setting FISH2.kind */
