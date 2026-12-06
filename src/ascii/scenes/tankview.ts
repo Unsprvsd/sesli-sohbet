@@ -13,7 +13,7 @@
 
 import { applyFinal } from '../tune'
 import { NO_DECOR, type DepthMap } from './depthmap'
-import { currentDecor } from './decorSeed'
+import { currentDecor, tankSeedOf } from './decorSeed'
 import { DECOR, D_MOSS_LIT, decorColors, decorGlow, paintDecor, woodLimbs, type DecorGrid, type DecorItem, type FishNear } from './decor'
 
 export const TANKVIEW = {
@@ -664,7 +664,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = currentDe
 
     // draw: one text line per (row, colour, brightness); pebbles first, the rest over them
     ctx.clearRect(0, 0, W, H)
-    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
+    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors(tankSeedOf(items()))]
     // Speed: each (row, colour, brightness) is drawn as short pieces that start at their first
     // letter (monospace: x = column * cell width); a gap of more than MAX_GAP spaces starts a
     // new piece. Before, every piece started at the left edge = long strings of spaces.
@@ -711,7 +711,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = currentDe
       lx2.clearRect(0, 0, litCv.width, litCv.height)
       lx2.restore()
       lx2.font = `${S.fontSize}px ${font}`
-      lx2.fillStyle = DECOR.mossLit
+      lx2.fillStyle = colors[litLayer]
       let any = false
       for (let i = 0; i < bucket.length; i++) {
         const bk = bucket[i]
@@ -772,7 +772,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = currentDe
     if (!nP) return
     // same style together: sort the letters by colour + brightness
     const order = Array.from({ length: nP }, (_, k) => k).sort((p, q) => pK[p] - pK[q])
-    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors()]
+    const colors = [S.surfaceColor, S.beamColor, S.floorColor, S.glintColor, ...decorColors(tankSeedOf(items()))]
     const glowPx = decorGlow()
     const ox = cellW / 2, oy = lineH / 2
     const draw = (c2: Ctx2D, glowOnly: boolean) => {

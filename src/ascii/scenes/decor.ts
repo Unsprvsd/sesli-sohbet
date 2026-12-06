@@ -150,6 +150,13 @@ export const DECOR = {
   layoutStones: 1, // more / fewer stones (x)
   layoutMoss: 1, // more / fewer moss patches (x)
   layoutSizeVary: 0.18, // objects bigger / smaller than the recipe (+-)
+  // colours per tank seed (seed 0 = no change); each family (stones, green / red / navy plants,
+  // moss, wood, anemone) shifts as one, so base + tips keep matching
+  colorVary: 1, // 0 = standard colours for every seed
+  colorHue: 16, // hue slide (degrees, max); red plants x1.8, wood x0.6
+  colorSat: 0.22, // colour strength (+- part)
+  colorLight: 0.07, // brightness (+-)
+  stoneTint: 0.09, // stones: warm or cool tint (max colour strength)
 }
 applyFinal(DECOR, 'decor')
 
@@ -206,9 +213,67 @@ export const DECOR_ITEMS: DecorItem[] = [
 // colour layers (the tank view adds its own offset)
 export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_WOOD = 8, D_WOOD_EDGE = 9, D_MOSS_LIT = 10, D_NAVY = 11, D_NAVY_TIP = 12,
   D_ANEM = 13, D_ANEM_MID = 14, D_ANEM_TIP = 15, D_ANEM_DOT = 16
-export const decorColors = () => {
+/** colours per layer (order = the D_* numbers). tankSeed 0 = the standard colours. */
+export const decorColors = (tankSeed = 0) => {
   const S = DECOR
-  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit, S.navyColor, S.navyTip, S.anemBase, S.anemMid, S.anemTip, S.anemDot]
+  const c = [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit, S.navyColor, S.navyTip, S.anemBase, S.anemMid, S.anemTip, S.anemDot]
+  return tankSeed && S.colorVary > 0 ? seedColors(c, tankSeed) : c
+}
+
+// ---- colours from the tank seed
+function hexToHsl(hex: string): [number, number, number] {
+  const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16)
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2
+  if (mx === mn) return [0, 0, l]
+  const d = mx - mn
+  const s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn)
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h * 60, s, l]
+}
+function hslToHex(h: number, s: number, l: number) {
+  h = ((h % 360) + 360) % 360
+  s = clamp01(s)
+  l = clamp01(l)
+  const k = (n: number) => (n + h / 30) % 12
+  const a = s * Math.min(l, 1 - l)
+  const f = (n: number) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))))
+  return '#' + [f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, '0')).join('')
+}
+/** colour families: layer numbers that shift together + how far their hue may slide */
+const FAMILIES: { layers: number[]; hue: number; stone?: boolean }[] = [
+  { layers: [D_STONE, D_EDGE], hue: 0, stone: true },
+  { layers: [D_PLANT, D_TIP], hue: 1 },
+  { layers: [D_RED, D_RED_TIP], hue: 1.8 },
+  { layers: [D_MOSS, D_MOSS_TIP, D_MOSS_LIT], hue: 1 },
+  { layers: [D_WOOD, D_WOOD_EDGE], hue: 0.6 },
+  { layers: [D_NAVY, D_NAVY_TIP], hue: 1.2 },
+  { layers: [D_ANEM, D_ANEM_MID, D_ANEM_TIP, D_ANEM_DOT], hue: 1.5 },
+]
+let colKey = ''
+let colOut: string[] = []
+function seedColors(base: string[], tankSeed: number): string[] {
+  const S = DECOR
+  const key = [tankSeed, S.colorVary, S.colorHue, S.colorSat, S.colorLight, S.stoneTint, ...base].join('|')
+  if (key === colKey) return colOut
+  const rnd = rng(tankSeed * 6151 + 29)
+  const pm = () => rnd() * 2 - 1
+  const v = S.colorVary
+  const out = base.slice()
+  for (const f of FAMILIES) {
+    const dh = pm() * S.colorHue * f.hue * v, ds = pm() * S.colorSat * v, dl = pm() * S.colorLight * v
+    // stones: a light warm (brown) or cool (blue-green) tint instead of a hue slide
+    const tintH = rnd() < 0.5 ? 30 + pm() * 15 : 190 + pm() * 25, tintS = rnd() * S.stoneTint * v
+    for (const i of f.layers) {
+      const [h, s, l] = hexToHsl(base[i])
+      out[i] = f.stone
+        ? hslToHex(s < tintS ? tintH : h, Math.max(s, tintS * (1 - l * 0.6)), l + dl)
+        : hslToHex(h + dh, s * (1 + ds), l + dl)
+    }
+  }
+  colKey = key
+  colOut = out
+  return out
 }
 /** glow (px) per decor layer: plants and the lit moss line glow softly */
 export const decorGlow = () => {

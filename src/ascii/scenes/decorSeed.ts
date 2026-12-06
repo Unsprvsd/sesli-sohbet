@@ -113,8 +113,14 @@ export function decorFor(seed: number): DecorItem[] {
   for (const st of bigStones) if (chance(0.8 * Math.min(1, S.layoutMoss))) place('moss', sz(0.12), st.u - 0.08, st.u + 0.08, st.t - 0.14, st.t - 0.08)
 
   // draw order like the standard list: back first, front last
-  return out.sort((a, b) => b.t - a.t)
+  out.sort((a, b) => b.t - a.t)
+  seedOfList.set(out, seed)
+  return out
 }
+
+// which tank seed made a list (the tank view needs it for the colours); unknown list = 0
+const seedOfList = new WeakMap<DecorItem[], number>()
+export const tankSeedOf = (items: DecorItem[]) => seedOfList.get(items) ?? 0
 
 // remember the last list, so the tank view gets the SAME array every frame (its caches stay)
 let lastKey = ''

@@ -302,7 +302,7 @@ Discord/
 - Aquarium seeds (2026-12-06, local, studio only): standard look locked = git tag `aquarium-v1`.
   `src/ascii/scenes/decorSeed.ts`: `decorFor(seed)` makes the decor list (seed 0 = DECOR_ITEMS exactly),
   `currentDecor()` = tank view default; studio "aquarium decor" folder "seed + layout" + buttons
-  "new seed" / "standard". Seed driftwood = own shape (`wood` field: rise / lying / arch, `woodFromSeed`); standard log unchanged. Next: colours per seed, tank view seed, admin picks. Plan: vault/Aquarium seed plan.md.
+  "new seed" / "standard". Seed driftwood = own shape (`wood` field: rise / lying / arch, `woodFromSeed`); standard log unchanged. Colours per seed: `decorColors(tankSeed)` shifts each family (stones tint, green / red / navy plants, moss, wood, anemone) by hue / strength / light, studio folder "seed: colours"; `tankSeedOf(list)` tells the tank view which seed made a list. Next: tank view seed, admin picks. Plan: vault/Aquarium seed plan.md.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
