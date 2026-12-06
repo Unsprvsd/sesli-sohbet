@@ -4,6 +4,7 @@ import { cleanName, newId } from '../server'
 import {
   MAX_FISH,
   MAX_FISH_NAME,
+  MAX_SEED,
   adminLocalStore,
   emptyTank,
   fishPrice,
@@ -124,7 +125,7 @@ export function useTank({ srv, adminKey, adminPublicKey, isAdmin, selfId, users,
         ...cur.fish,
         { id: newId(), kind, name, bornAt: now, feeds: 0, lastFedAt: now, buyer },
       ]
-      setTank({ fish, ts: now })
+      setTank({ ...cur, fish, ts: now })
       return { ok: true }
     },
     [setTank],
@@ -206,7 +207,7 @@ export function useTank({ srv, adminKey, adminPublicKey, isAdmin, selfId, users,
       const now = Date.now()
       const eater = cur.fish.find((f) => f.id === fishId) ?? [...cur.fish].sort((a, b) => fullness(a, now) - fullness(b, now))[0]
       const fish = cur.fish.map((f) => (f.id === eater.id ? { ...f, feeds: f.feeds + 1, lastFedAt: now } : f))
-      setTank({ fish, ts: now })
+      setTank({ ...cur, fish, ts: now })
       sendAqua({ type: 'eaten', reqId, fishId: eater.id })
       emitFed({ reqId, x: 0, y: 0, fishId: eater.id, mine: false })
     },
@@ -318,10 +319,10 @@ export function useTank({ srv, adminKey, adminPublicKey, isAdmin, selfId, users,
           ...cur().fish,
           { id: newId(), kind, name, bornAt: now, feeds: 0, lastFedAt: now, buyer: 'dev' },
         ]
-        setTank({ fish, ts: now })
+        setTank({ ...cur(), fish, ts: now })
       },
       clear() {
-        setTank({ fish: [], ts: Date.now() })
+        setTank({ ...cur(), fish: [], ts: Date.now() })
       },
     }
     return () => {
@@ -329,6 +330,16 @@ export function useTank({ srv, adminKey, adminPublicKey, isAdmin, selfId, users,
     }
   }, [isAdmin, setTank])
 
+  // Admin: pick the decor seed (0 = standard) and tell everyone.
+  const setSeed = useCallback(
+    (seed: number) => {
+      const cur = tankRef.current
+      if (!cur) return
+      setTank({ ...cur, seed: Math.max(0, Math.min(MAX_SEED, Math.floor(seed))), ts: Date.now() })
+    },
+    [setTank],
+  )
+
   const adminOnline = isAdmin || users.some((u) => u.admin === true)
-  return { tank, adminOnline, buyFish, feedAt, onFed, ate, setTank: isAdmin ? setTank : undefined }
+  return { tank, adminOnline, buyFish, feedAt, onFed, ate, setTank: isAdmin ? setTank : undefined, setSeed: isAdmin ? setSeed : undefined }
 }

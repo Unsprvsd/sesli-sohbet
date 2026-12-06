@@ -5,15 +5,17 @@
 // OffscreenCanvas use the normal page version.
 
 import { startTankView } from '../ascii/scenes/tankview'
-import { DECOR_ITEMS } from '../ascii/scenes/decor'
+import { decorForCached } from '../ascii/scenes/decorSeed'
 import type { DepthMap } from '../ascii/scenes/depthmap'
 import type { FishNear } from '../ascii/scenes/decor'
 
 /** `onDepth` gets the decor depth map (fish swim behind the decor);
- *  `fish` = where the fish are now (plants bend away from them) */
-export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthMap) => void, fish?: () => FishNear[]): () => void {
+ *  `fish` = where the fish are now (plants bend away from them);
+ *  `seed` = the tank's decor seed now (0 = standard, see decorSeed.ts) */
+export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthMap) => void, fish?: () => FishNear[], seed: () => number = () => 0): () => void {
   const parent = place.parentElement
-  if (!parent || typeof OffscreenCanvas === 'undefined' || !('transferControlToOffscreen' in place)) return startTankView(place, () => DECOR_ITEMS, onDepth, fish)
+  const items = () => decorForCached(seed())
+  if (!parent || typeof OffscreenCanvas === 'undefined' || !('transferControlToOffscreen' in place)) return startTankView(place, items, onDepth, fish)
 
   // fresh canvases each time (a canvas can be handed to a worker only once)
   const bg = document.createElement('canvas')
@@ -46,12 +48,12 @@ export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthM
     plantWorker = mkWorker()
     const offBg = bg.transferControlToOffscreen()
     const offFront = front.transferControlToOffscreen()
-    bgWorker.postMessage({ type: 'start', bg: offBg, size: size(), font, part: 'bg' }, [offBg])
-    plantWorker.postMessage({ type: 'start', canvas: offFront, size: size(), font, part: 'plants' }, [offFront])
+    bgWorker.postMessage({ type: 'start', bg: offBg, size: size(), font, part: 'bg', seed: seed() }, [offBg])
+    plantWorker.postMessage({ type: 'start', canvas: offFront, size: size(), font, part: 'plants', seed: seed() }, [offFront])
   } catch {
     bg.remove()
     front.remove()
-    return startTankView(place, () => DECOR_ITEMS, onDepth, fish)
+    return startTankView(place, items, onDepth, fish)
   }
   const workers = [bgWorker, plantWorker]
 
@@ -59,13 +61,20 @@ export function startTankViewFast(place: HTMLCanvasElement, onDepth?: (m: DepthM
     if (e.data?.type === 'depth') onDepth?.(e.data.map as DepthMap)
   }
 
-  // the fish positions go to the plants worker every frame (a few numbers per fish)
+  // the fish positions go to the plants worker every frame (a few numbers per fish);
+  // a new decor seed goes to both workers
   let raf = 0
+  let lastSeed = seed()
   const sendFish = () => {
     raf = requestAnimationFrame(sendFish)
     if (fish) plantWorker.postMessage({ type: 'fish', list: fish() })
+    const s = seed()
+    if (s !== lastSeed) {
+      lastSeed = s
+      for (const w of workers) w.postMessage({ type: 'seed', seed: s })
+    }
   }
-  if (fish) raf = requestAnimationFrame(sendFish)
+  raf = requestAnimationFrame(sendFish)
 
   const ro = new ResizeObserver(() => {
     fit()

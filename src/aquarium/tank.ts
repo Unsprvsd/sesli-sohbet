@@ -19,6 +19,8 @@ export type TankFish = {
 
 export type Tank = {
   fish: TankFish[]
+  /** decor seed (decorSeed.ts): 0 / missing = the standard tank. Only the admin changes it. */
+  seed?: number
   /** time of the last change, newer wins */
   ts: number
 }
@@ -28,6 +30,8 @@ export type SignedTank = { body: string; sig: string }
 
 export const MAX_FISH = 12
 export const MAX_FISH_NAME = 20
+/** highest decor seed ("new" picks 1..9999) */
+export const MAX_SEED = 999_999
 
 /** Price of the next fish: 15 x (fish in the tank + 1). */
 export const fishPrice = (tank: Tank) => 15 * (tank.fish.length + 1)
@@ -94,7 +98,8 @@ export function parseTank(body: string): Tank | null {
         buyer: f.buyer,
       })
     }
-    return { fish, ts: t.ts }
+    const seed = Number.isInteger(t.seed) && (t.seed as number) >= 0 && (t.seed as number) <= MAX_SEED ? (t.seed as number) : 0
+    return { fish, ts: t.ts, seed }
   } catch {
     return null
   }

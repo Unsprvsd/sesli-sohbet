@@ -16,6 +16,8 @@ type Props = {
   env: EnvId
   /** the shared tank (null = not received yet) */
   tank: Tank | null
+  /** decor seed to show (the tank's, or the admin's preview); 0 = standard */
+  seed: number
   /** is the admin online (the tank comes from the admin) */
   adminOnline: boolean
   /** other people in this environment (names) */
@@ -35,7 +37,7 @@ type Props = {
   onLoud?: (fn: (clientY: number | null, y: number, p: number) => void) => () => void
 }
 
-export default function Environment({ env, tank, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed, onAte, onLoud }: Props) {
+export default function Environment({ env, tank, seed, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed, onAte, onLoud }: Props) {
   const ateRef = useRef(onAte)
   ateRef.current = onAte
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -44,6 +46,8 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
   const runRef = useRef<ReturnType<typeof startAquarium> | null>(null)
   const tankRef = useRef(tank)
   tankRef.current = tank
+  const seedRef = useRef(seed)
+  seedRef.current = seed
   const holdingRef = useRef(holding)
   holdingRef.current = holding
   const stopRef = useRef(onStopHolding)
@@ -134,7 +138,8 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
     const run = startAquarium(canvas.current, (id, fishId) => ateRef.current(id, fishId))
     runRef.current = run
     // the tank box runs in its own thread (Web Worker) so the page stays smooth
-    const stopBack = back.current ? startTankViewFast(back.current, (m) => run.setOcclusion(m), () => run.fishNear()) : () => {}
+    run.setSeed(seedRef.current)
+    const stopBack = back.current ? startTankViewFast(back.current, (m) => run.setOcclusion(m), () => run.fishNear(), () => seedRef.current) : () => {}
     if (tankRef.current) run.setFish(tankRef.current.fish.map((f) => ({ id: f.id, kind: sheetKind(f.kind), lastFedAt: f.lastFedAt, bornAt: f.bornAt, feeds: f.feeds })))
     return () => {
       runRef.current = null
@@ -142,6 +147,11 @@ export default function Environment({ env, tank, adminOnline, others, onLeave, h
       stopBack()
     }
   }, [env])
+
+  // A new decor seed: the fish swim around the new stones / wood (the tank view follows by itself)
+  useEffect(() => {
+    runRef.current?.setSeed(seed)
+  }, [seed])
 
   // Update the fish when the tank changes (the canvas keeps running).
   useEffect(() => {

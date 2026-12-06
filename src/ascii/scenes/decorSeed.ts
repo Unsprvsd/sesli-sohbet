@@ -150,16 +150,24 @@ export function decorFor(seed: number): DecorItem[] {
 const seedOfList = new WeakMap<DecorItem[], number>()
 export const tankSeedOf = (items: DecorItem[]) => seedOfList.get(items) ?? 0
 
-// remember the last list, so the tank view gets the SAME array every frame (its caches stay)
-let lastKey = ''
-let last: DecorItem[] = DECOR_ITEMS
-/** the decor list for the current knobs (studio) — tank view default */
-export function currentDecor(): DecorItem[] {
+// remember the lists, so the tank view gets the SAME array every frame for a seed (its caches stay)
+let knobKey = ''
+const cache = new Map<number, DecorItem[]>()
+/** decorFor(seed), but the same array every time (until a layout knob changes) */
+export function decorForCached(seed: number): DecorItem[] {
   const S = DECOR
-  const key = [S.layoutSeed, S.layoutOpen, S.layoutPlants, S.layoutStones, S.layoutMoss, S.layoutSizeVary, S.layoutSprigs].join(',')
-  if (key !== lastKey) {
-    lastKey = key
-    last = decorFor(S.layoutSeed)
+  const key = [S.layoutOpen, S.layoutPlants, S.layoutStones, S.layoutMoss, S.layoutSizeVary, S.layoutSprigs].join(',')
+  if (key !== knobKey) {
+    knobKey = key
+    cache.clear()
   }
-  return last
+  let list = cache.get(seed)
+  if (!list) {
+    if (cache.size > 20) cache.clear()
+    list = decorFor(seed)
+    cache.set(seed, list)
+  }
+  return list
 }
+/** the decor list for the studio's seed knob — tank view default */
+export const currentDecor = () => decorForCached(DECOR.layoutSeed)

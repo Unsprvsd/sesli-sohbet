@@ -6,7 +6,17 @@ import { fullness, growth, moodOf, type Tank } from '../aquarium/tank'
 // a small word for the age; no numbers
 const stage = (g: number) => (g < 0.34 ? ' · baby' : g < 1 ? ' · young' : '')
 
-export default function FishList({ tank }: { tank: Tank }) {
+/** admin only: the tank's decor seed + buttons (new = preview on my screen, keep = everyone) */
+export type LayoutControls = {
+  seed: number
+  preview: boolean
+  onNew: () => void
+  onKeep: () => void
+  onBack: () => void
+  onStandard: () => void
+}
+
+export default function FishList({ tank, layout }: { tank: Tank; layout?: LayoutControls }) {
   // re-render now and then so the bars move
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -20,6 +30,20 @@ export default function FishList({ tank }: { tank: Tank }) {
 
   return (
     <div className="fish-box">
+      {layout && (
+        <div className="tank-layout" title="Only you see these buttons (admin). 'new' and 'standard' show a tank on your screen only; 'keep' shows it to everyone.">
+          <small>
+            tank {layout.seed ? `#${layout.seed}` : 'standard'}
+            {layout.preview && ' · preview'}
+          </small>
+          <span>
+            <button type="button" onClick={layout.onNew}>new</button>
+            {layout.preview && <button type="button" onClick={layout.onKeep}>keep</button>}
+            {layout.preview && <button type="button" onClick={layout.onBack}>back</button>}
+            {!layout.preview && layout.seed !== 0 && <button type="button" onClick={layout.onStandard}>standard</button>}
+          </span>
+        </div>
+      )}
       <h2>Fish · {tank.fish.length}</h2>
       {rows.length === 0 && <div className="fish-empty">no fish yet</div>}
       <ul className="fish-list">

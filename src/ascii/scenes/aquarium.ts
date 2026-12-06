@@ -5,6 +5,7 @@
 // Each person's fish swim on their own (not the same positions for everyone).
 
 import { FISH2, Fish2 } from './fish2'
+import { decorForCached } from './decorSeed'
 import { Fish3Layer, fish3Size } from './fish3'
 import { seedOf } from './fishPattern'
 import { tankBoxAt, tankGeo, tankSurfaceY } from './tankview'
@@ -40,7 +41,8 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
   // fish stay inside the tank box at their depth (3D: far fish never swim over the front floor)
   layer.boxAt = (z) => tankBoxAt(layer.W, layer.H, z)
   // stones / wood are hard: the fish swim around them
-  layer.geoAt = () => (layer.W > 0 && layer.H > 0 ? tankGeo(layer.W, layer.H, FISH2.tankDepth * layer.H) : null)
+  let decorSeed = 0 // the tank's decor seed (setSeed): which stones / wood are there
+  layer.geoAt = () => (layer.W > 0 && layer.H > 0 ? tankGeo(layer.W, layer.H, FISH2.tankDepth * layer.H, decorForCached(decorSeed)) : null)
   const fishById = new Map<string, Fish2>()
   // double-click waves (fish flee, plants sway)
   const waves = makeWaves()
@@ -171,6 +173,10 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
     stop: () => {
       cancelAnimationFrame(raf)
       ro.disconnect()
+    },
+    /** the tank's decor seed (0 = standard): the fish swim around that seed's stones / wood */
+    setSeed: (s: number) => {
+      decorSeed = s
     },
     /** Put a food pellet in the tank (x, y = 0..1 of the canvas). Same id again = update it. */
     addPellet: (p: { id: string; x: number; y: number; mine: boolean }) => {

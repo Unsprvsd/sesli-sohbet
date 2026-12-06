@@ -428,7 +428,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   )
 
   // The shared aquarium tank (the admin's browser is the source of truth).
-  const { tank, adminOnline, buyFish, feedAt, onFed, ate } = useTank({
+  const { tank, adminOnline, buyFish, feedAt, onFed, ate, setSeed } = useTank({
     srv,
     adminKey,
     adminPublicKey: config?.adminKey ?? null,
@@ -439,6 +439,13 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onAqua,
   })
   const fishPriceNow = tank ? fishPrice(tank) : 0
+  // Admin: try a decor seed on my screen only ("new"), then "keep" = everyone gets it
+  const [previewSeed, setPreviewSeed] = useState<number | null>(null)
+  useEffect(() => {
+    if (env !== 'aquarium' || !isAdmin) setPreviewSeed(null)
+  }, [env, isAdmin])
+  const tankSeed = tank?.seed ?? 0
+  const shownSeed = previewSeed ?? tankSeed
 
   // Food in hand: the pointer is a pellet in the aquarium; a click drops it (1 point).
   const [holding, setHolding] = useState(false)
@@ -1225,6 +1232,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             <Environment
               env={env}
               tank={tank}
+              seed={shownSeed}
               adminOnline={adminOnline}
               others={users.filter((u) => u.env === env && u.id !== selfId).map((u) => u.name)}
               onLeave={() => setEnv(null)}
@@ -1364,7 +1372,26 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             ))}
           </ul>
         </div>
-        {env === 'aquarium' && tank && <FishList tank={tank} />}
+        {env === 'aquarium' && tank && (
+          <FishList
+            tank={tank}
+            layout={
+              setSeed
+                ? {
+                    seed: shownSeed,
+                    preview: previewSeed !== null && previewSeed !== tankSeed,
+                    onNew: () => setPreviewSeed(1 + Math.floor(Math.random() * 9999)),
+                    onStandard: () => setPreviewSeed(0),
+                    onKeep: () => {
+                      if (previewSeed !== null) setSeed(previewSeed)
+                      setPreviewSeed(null)
+                    },
+                    onBack: () => setPreviewSeed(null),
+                  }
+                : undefined
+            }
+          />
+        )}
         <Shop
           points={gullScore}
           flockCost={FLOCK_COST}

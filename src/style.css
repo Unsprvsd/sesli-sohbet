@@ -862,6 +862,27 @@ pre.logo {
   margin-top: 0;
 }
 
+/* admin: the tank's decor seed + new / keep / back / standard */
+.tank-layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tank-layout span {
+  display: flex;
+  gap: 4px;
+}
+
+.tank-layout button {
+  padding: 1px 6px;
+  font-size: 11px;
+}
+
 .fish-empty {
   font-size: 12px;
   color: var(--muted);

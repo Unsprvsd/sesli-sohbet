@@ -4,10 +4,12 @@
 // Messages in:  { type: 'start', canvas?, bg?, size, font, part }  (OffscreenCanvas; part = 'bg' | 'plants':
 //               two workers draw the two layers at the same time, see tankInWorker.ts)
 //               { type: 'size', size }   { type: 'stop' }   { type: 'fish', list }  (FishNear[])
+//               { type: 'seed', seed }  (decor seed, 0 = standard; also in 'start')
 // Messages out: { type: 'depth', map }  (DepthMap, see depthmap.ts)
 
 /// <reference lib="webworker" />
 import { runTankView } from '../ascii/scenes/tankview'
+import { decorForCached } from '../ascii/scenes/decorSeed'
 import type { FishNear } from '../ascii/scenes/decor'
 import fontUrl from '../assets/fonts/JetBrainsMono-Regular.woff2?url'
 
@@ -19,11 +21,14 @@ const onResize: (() => void)[] = []
 let stop: (() => void) | null = null
 /** the fish positions from the page (plants bend away from them) */
 let fish: FishNear[] = []
+/** the tank's decor seed */
+let seed = 0
 
 self.onmessage = async (e: MessageEvent) => {
   const m = e.data
   if (m.type === 'start') {
     size = m.size
+    seed = m.seed ?? 0
     // the app font in this thread too (workers do not see the page's @font-face)
     try {
       const face = new FontFace('JetBrains Mono', `url(${fontUrl})`, { weight: '400' })
@@ -52,7 +57,9 @@ self.onmessage = async (e: MessageEvent) => {
         const d = dm.d.slice()
         self.postMessage({ type: 'depth', map: { ...dm, d } }, [d.buffer])
       },
-    })
+    }, () => decorForCached(seed))
+  } else if (m.type === 'seed') {
+    seed = m.seed ?? 0
   } else if (m.type === 'fish') {
     fish = m.list
   } else if (m.type === 'size') {
