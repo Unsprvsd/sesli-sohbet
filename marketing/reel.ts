@@ -3,7 +3,7 @@
 // "record" renders frame by frame on a fake clock (clock.ts): each frame exactly 1/30 s,
 // sent to the dev server as a picture; ffmpeg joins them into marketing/out/<name>.mp4.
 
-import { freeze, realNow, realRaf, stepAll, unfreeze } from './clock' // FIRST: scenes must read time through it
+import { freeze, realRaf, stepAll, unfreeze } from './clock' // FIRST: scenes must read time through it
 import { SCENES, tankHook, type Mounted, type Scene } from '../src/studio/scenes'
 import { startTankReel } from './tankReel'
 import { REEL_SCENES, reelOpts, reelView, type Cam, type ReelMounted, type ReelScene } from './reelScenes'
@@ -123,8 +123,6 @@ function syncCam() {
   $<HTMLInputElement>('fishCount').value = String(reelOpts.fish)
   $('fishCountVal').textContent = String(reelOpts.fish)
   $<HTMLInputElement>('sway').value = String(reelOpts.sway)
-  $<HTMLInputElement>('fishSize').value = String(reelOpts.size)
-  $('fishSizeVal').textContent = `${reelOpts.size}×`
   $('swayVal').textContent = `${reelOpts.sway}×`
   sizeStage()
 }
@@ -134,7 +132,6 @@ function selectScene(s: Scene, keepCode = false) {
   mounted?.stop()
   if (!keepCode && 'cam' in s) {
     Object.assign(cam, (s as ReelScene).cam) // the scene's own starting camera
-    if ((s as ReelScene).fishSize) reelOpts.size = (s as ReelScene).fishSize!
     syncCam()
   }
   followAt = NaN
@@ -161,7 +158,6 @@ function selectScene(s: Scene, keepCode = false) {
 $<HTMLSelectElement>('scene').onchange = (e) => selectScene(ALL.find((s) => s.id === (e.target as HTMLSelectElement).value) ?? ALL[0])
 // fish count: the scene adds / removes fish live; plant sway: read when the plant starts
 $<HTMLInputElement>('fishCount').oninput = (e) => { reelOpts.fish = Number((e.target as HTMLInputElement).value); syncCam(); save() }
-$<HTMLInputElement>('fishSize').oninput = (e) => { reelOpts.size = Number((e.target as HTMLInputElement).value); syncCam(); save() }
 $<HTMLInputElement>('sway').oninput = (e) => { reelOpts.sway = Number((e.target as HTMLInputElement).value); syncCam(); restartSoon(); save() }
 $<HTMLInputElement>('follow').onchange = (e) => { cam.follow = (e.target as HTMLInputElement).checked; save() }
 $<HTMLSelectElement>('code').onchange = (e) => { setCode((e.target as HTMLSelectElement).value); t0 = performance.now(); save() }
@@ -317,7 +313,7 @@ $('rec').onclick = async () => {
   stopAsked = false
   $('rec').classList.add('on')
   $('rec').textContent = '■ stop'
-  const began = realNow() // real time (performance.now is the fake clock while recording)
+  const began = performance.now()
   try {
     await post(`/__marketing/start?name=${name}`)
     freeze() // from here time only moves one frame at a time
@@ -331,11 +327,7 @@ $('rec').onclick = async () => {
       const pic = await new Promise<Blob | null>((r) => reel.toBlob(r, 'image/jpeg', 0.95))
       if (!pic) throw new Error('could not read the picture')
       await post(`/__marketing/frame?name=${name}&i=${i}`, pic)
-      if (i % 10 === 9) {
-        const per = (realNow() - began) / (i + 1) // ms per frame so far
-        const left = (per * (total - i - 1)) / 60000
-        status(`frame ${i + 1} / ${total} · ${(per / 1000).toFixed(2)} s per frame · about ${left < 1 ? '<1' : left.toFixed(0)} min left`)
-      }
+      if (i % 10 === 0) status(`frame ${i} / ${total}  (${((performance.now() - began) / 1000).toFixed(0)} s)`)
     }
     unfreeze()
     status(`${i} frames done, making the mp4…`)
@@ -359,7 +351,7 @@ $('speedVal').textContent = String(panel.speed)
 if (was.handle !== undefined) $<HTMLInputElement>('handle').value = was.handle
 if (was.stats !== undefined) $<HTMLInputElement>('stats').value = was.stats
 if (was.cam) Object.assign(cam, was.cam)
-if (was.opts) Object.assign(reelOpts, { size: 1 }, was.opts)
+if (was.opts) Object.assign(reelOpts, was.opts)
 syncCam()
 
 document.fonts.load(`24px 'JetBrains Mono'`).finally(() => {

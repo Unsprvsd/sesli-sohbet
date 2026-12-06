@@ -18,14 +18,7 @@ import { startTankReel } from './tankReel'
 export type Cam = { screen: string; zoom: number; x: number; x2: number; y: number; follow: boolean }
 
 /** reel options set by the reel page before a scene starts */
-/** fish: how many; sway: plant sway × app; size: fish size × normal (bigger fish = MORE letters,
- *  the letter size stays the same; the camera zoom decides how big the letters look) */
-export const reelOpts = { fish: 3, sway: 3, size: 1 }
-
-/** every fish: its kind's normal size × the fish size slider (set every frame, so the slider works live) */
-function sizeFish(fish: Fish2[]) {
-  for (const f of fish) f.sizeMul = fish3Size(f.k) * reelOpts.size
-}
+export const reelOpts = { fish: 3, sway: 3 }
 
 /** the part of the page the camera shows (page CSS px); kept up to date by the reel page */
 export const reelView = { left: 0, top: 0, w: 0, h: 0 }
@@ -42,8 +35,6 @@ export type ReelScene = Scene & {
   codeStart?: RegExp
   /** camera to start with when this scene is picked */
   cam: Partial<Cam>
-  /** fish size (× normal) to start with */
-  fishSize?: number
   mount: (canvas: HTMLCanvasElement, stage: HTMLElement) => ReelMounted
 }
 
@@ -84,7 +75,6 @@ function keepFish(run: FishRun, kinds: string[]) {
       fl.fish.push(f)
     }
     if (fl.fish.length > want) fl.fish.length = want
-    sizeFish(fl.fish)
   }
   raf = requestAnimationFrame(fill)
   return () => cancelAnimationFrame(raf)
@@ -98,8 +88,7 @@ function fishScene(which: 'clown' | 'angel' | 'rainbow', name: string): ReelScen
     note: 'several fish v3 of one kind, each its own pattern, swimming inside the camera view (no tank drawn)',
     code: 'ascii/scenes/fish3.ts',
     codeStart: /^ {2}draw\(time/,
-    cam: { zoom: 2, x: 0.5, x2: 0.5, y: 0.5, follow: false },
-    fishSize: 2.5, // big fish with normal letters (more letters), camera less zoomed
+    cam: { zoom: 3.5, x: 0.5, x2: 0.5, y: 0.5, follow: false },
     mount: (canvas) => {
       const run = startFish3(canvas, which)
       viewBox(run)
@@ -129,7 +118,6 @@ function plantScene(id: string, name: string, item: DecorItem, cam: Partial<Cam>
     code: 'ascii/scenes/decor.ts',
     codeStart: item.kind === 'anemone' ? /^function anemone\(/ : /^function plant\(/,
     cam: { x: 0.5, x2: 0.5, follow: false, ...cam },
-    fishSize: 1,
     mount: (canvas, stage) => {
       let run: FishRun | null = null
       // like the studio aquarium (mountTankV3): the plants worker gets the fish positions
@@ -176,8 +164,7 @@ function clownCircles(): ReelScene {
     note: 'one clownfish at the front glass; two further back swim circles (flat ring, opposite sides)',
     code: 'ascii/scenes/fish3.ts',
     codeStart: /^ {2}draw\(time/,
-    cam: { zoom: 2, x: 0.5, x2: 0.5, y: 0.5, follow: false },
-    fishSize: 2.5, // big fish with normal letters (more letters), camera less zoomed
+    cam: { zoom: 3.5, x: 0.5, x2: 0.5, y: 0.5, follow: false },
     mount: (canvas) => {
       const run = startFish3(canvas, 'clown')
       viewBox(run)
@@ -239,7 +226,6 @@ function clownCircles(): ReelScene {
           f.speedMul = 1.5
         })
         if (fl.fish.length > 3) fl.fish.length = 3
-        sizeFish(fl.fish)
       }
       raf = requestAnimationFrame(direct)
       return {
