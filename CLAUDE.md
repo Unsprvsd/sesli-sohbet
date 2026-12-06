@@ -317,7 +317,8 @@ Discord/
   view); plant scenes = plant + fish with the aquarium interactions (bend away, depth map);
   reel plant sway = app sway × 3 (slider, worker copy only).
   Scene "3 clownfish: one in front, two circling behind" -> marketing/out/clown-circles.mp4 = the
-  look the user likes (zoom 3.5, normal size). Fish size slider + pattern variety were REVERTED.
+  look the user likes (zoom 3.5, normal size). Fish size slider REVERTED. Pattern variety slider
+  (default 0.3 = near-standard patterns) kept -> marketing/out/clown-circles-v2.mp4.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

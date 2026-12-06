@@ -123,6 +123,8 @@ function syncCam() {
   $<HTMLInputElement>('fishCount').value = String(reelOpts.fish)
   $('fishCountVal').textContent = String(reelOpts.fish)
   $<HTMLInputElement>('sway').value = String(reelOpts.sway)
+  $<HTMLInputElement>('variety').value = String(reelOpts.variety)
+  $('varietyVal').textContent = reelOpts.variety.toFixed(2)
   $('swayVal').textContent = `${reelOpts.sway}×`
   sizeStage()
 }
@@ -158,6 +160,7 @@ function selectScene(s: Scene, keepCode = false) {
 $<HTMLSelectElement>('scene').onchange = (e) => selectScene(ALL.find((s) => s.id === (e.target as HTMLSelectElement).value) ?? ALL[0])
 // fish count: the scene adds / removes fish live; plant sway: read when the plant starts
 $<HTMLInputElement>('fishCount').oninput = (e) => { reelOpts.fish = Number((e.target as HTMLInputElement).value); syncCam(); save() }
+$<HTMLInputElement>('variety').oninput = (e) => { reelOpts.variety = Number((e.target as HTMLInputElement).value); syncCam(); save() }
 $<HTMLInputElement>('sway').oninput = (e) => { reelOpts.sway = Number((e.target as HTMLInputElement).value); syncCam(); restartSoon(); save() }
 $<HTMLInputElement>('follow').onchange = (e) => { cam.follow = (e.target as HTMLInputElement).checked; save() }
 $<HTMLSelectElement>('code').onchange = (e) => { setCode((e.target as HTMLSelectElement).value); t0 = performance.now(); save() }
@@ -355,7 +358,7 @@ $('speedVal').textContent = String(panel.speed)
 if (was.handle !== undefined) $<HTMLInputElement>('handle').value = was.handle
 if (was.stats !== undefined) $<HTMLInputElement>('stats').value = was.stats
 if (was.cam) Object.assign(cam, was.cam)
-if (was.opts) Object.assign(reelOpts, was.opts)
+if (was.opts) Object.assign(reelOpts, { variety: 0.3 }, was.opts)
 syncCam()
 
 document.fonts.load(`24px 'JetBrains Mono'`).finally(() => {
