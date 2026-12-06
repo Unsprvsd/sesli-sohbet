@@ -10,6 +10,11 @@ Short videos of our ASCII art for Instagram, in the style of
    http://localhost:5173/marketing/reel.html (dev only, never on the live site).
 2. Pick a **scene** (every ASCII studio scene works) and the **code file** shown below.
    Set **start at line**, **code speed**, **scene height**, the corner texts.
+   **Page size + camera:** the scene runs at OUR page size (default 1536 × 730, like the
+   studio / app), so letters and layout look exactly like the normal page. It is never
+   squeezed: the camera shows a part of the page, **zoomed** evenly (zoom 1 = whole width),
+   and moves left → right from **start** to **end** during the video. When zoomed, the scene
+   draws at a higher density (devicePixelRatio up to 3), so letters stay sharp.
 3. Pick the length (5 s = quick test) and a **file name**, press **record**.
    Press again (■ stop) to stop early.
 4. The video is in `marketing/out/<name>.mp4` (1080 × 1920, 30 fps, H.264).

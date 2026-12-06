@@ -11,8 +11,11 @@ const W = 1080
 const H = 1920
 const GAP = 76 // text row between the scene and the code
 
-// the reel is 1080 px wide anyway: scenes draw at 1x (screen zoom would only cost speed)
-Object.defineProperty(window, 'devicePixelRatio', { get: () => 1 })
+// Scenes lay out by the page size (CSS px) and use devicePixelRatio only for sharpness.
+// So: the page = OUR size (like the studio / app), and the density is set so the zoomed-in
+// camera view still has a real pixel per reel pixel (crisp letters, same layout).
+let renderDpr = 1
+Object.defineProperty(window, 'devicePixelRatio', { get: () => renderDpr })
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
 // every code file a reel can show (text only, loaded at start)
@@ -39,6 +42,9 @@ let scene: Scene = SCENES[0]
 let mounted: Mounted | null = null
 let split = 0.6 // part of the reel the scene uses
 let t0 = performance.now()
+// camera: page size, zoom (1 = whole page width fits the reel), position 0..1, x moves start -> end
+const cam = { screen: '1536x730', zoom: 2, x: 0.3, x2: 0.7, y: 0.6 }
+const pageSize = () => cam.screen.split('x').map(Number) as [number, number]
 const panel: PanelState = { file: '', lines: [], startLine: 1, speed: 1.6, fps: 30 }
 
 // ---------------- controls ----------------
@@ -46,12 +52,12 @@ for (const s of SCENES) $<HTMLSelectElement>('scene').add(new Option(s.name, s.i
 for (const f of fileNames) $<HTMLSelectElement>('code').add(new Option(f.replace('/src/', ''), f))
 
 const SAVE_KEY = 'reel-maker:v1'
-type Saved = { scene?: string; code?: string; start?: number; speed?: number; split?: number; handle?: string; stats?: string }
+type Saved = { scene?: string; code?: string; start?: number; speed?: number; split?: number; handle?: string; stats?: string; cam?: typeof cam }
 const load = (): Saved => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}') } catch { return {} } }
 const save = () => {
   const v: Saved = {
     scene: scene.id, code: $<HTMLSelectElement>('code').value, start: panel.startLine, speed: panel.speed, split,
-    handle: $<HTMLInputElement>('handle').value, stats: $<HTMLInputElement>('stats').value,
+    handle: $<HTMLInputElement>('handle').value, stats: $<HTMLInputElement>('stats').value, cam,
   }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(v)) } catch { /* storage blocked: fine */ }
 }
@@ -65,10 +71,30 @@ function setCode(file: string, start?: number) {
   $<HTMLInputElement>('startLine').max = String(panel.lines.length)
 }
 
-function sizeStage() {
-  stage.style.width = `${W}px`
-  stage.style.height = `${Math.round(H * split)}px`
+/** reel pixels per page (CSS) pixel */
+const viewScale = () => (W / pageSize()[0]) * cam.zoom
+
+/** page = our size; density so the camera view is sharp. Returns true if the scene must restart. */
+function sizeStage(): boolean {
+  const [pw, ph] = pageSize()
+  stage.style.width = `${pw}px`
+  stage.style.height = `${ph}px`
   $('splitVal').textContent = `${Math.round(split * 100)} %`
+  $('zoomVal').textContent = `${cam.zoom.toFixed(2)}×`
+  $('camXVal').textContent = cam.x.toFixed(2)
+  $('camX2Val').textContent = cam.x2.toFixed(2)
+  $('camYVal').textContent = cam.y.toFixed(2)
+  const want = Math.min(3, Math.max(1, Math.ceil(viewScale() * 4) / 4)) // steps of 0.25
+  const changed = want !== renderDpr
+  renderDpr = want
+  return changed
+}
+
+// page size / density changed: restart the scene (scenes read them when they start)
+let restartTimer = 0
+function restartSoon() {
+  clearTimeout(restartTimer)
+  restartTimer = window.setTimeout(() => selectScene(scene, true), 250)
 }
 
 function selectScene(s: Scene, keepCode = false) {
@@ -98,6 +124,15 @@ $<HTMLSelectElement>('code').onchange = (e) => { setCode((e.target as HTMLSelect
 $<HTMLInputElement>('startLine').onchange = (e) => { panel.startLine = Number((e.target as HTMLInputElement).value) || 1; t0 = performance.now(); save() }
 $<HTMLInputElement>('speed').oninput = (e) => { panel.speed = Number((e.target as HTMLInputElement).value); $('speedVal').textContent = String(panel.speed); save() }
 $<HTMLInputElement>('split').oninput = (e) => { split = Number((e.target as HTMLInputElement).value); sizeStage(); save() }
+$<HTMLSelectElement>('screen').onchange = (e) => { cam.screen = (e.target as HTMLSelectElement).value; sizeStage(); restartSoon(); save() }
+for (const k of ['zoom', 'x', 'x2', 'y'] as const) {
+  const id = k === 'zoom' ? 'zoom' : k === 'x' ? 'camX' : k === 'x2' ? 'camX2' : 'camY'
+  $<HTMLInputElement>(id).oninput = (e) => {
+    cam[k] = Number((e.target as HTMLInputElement).value)
+    if (sizeStage()) restartSoon()
+    save()
+  }
+}
 $<HTMLInputElement>('handle').oninput = save
 $<HTMLInputElement>('stats').oninput = save
 
@@ -119,6 +154,7 @@ function frame() {
     const now = performance.now()
     frames++
     if (now - fpsAt > 1000) { panel.fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now }
+    if (now - t0 > (seconds + 1) * 1000) t0 = now // preview loops: camera + code start again
     draw(now)
   }
   realRaf(frame)
@@ -130,8 +166,54 @@ function draw(now: number) {
   const sh = Math.round(H * split)
   g.fillStyle = '#000'
   g.fillRect(0, 0, W, H)
-  // the scene: copy every canvas of the stage (tank, fish on top, ...) in page order
-  for (const c of stage.querySelectorAll('canvas')) if (c.width && c.height) g.drawImage(c, 0, 0, W, sh)
+  // the scene through the camera: a part of OUR page, zoomed evenly (never squeezed)
+  const [pw, ph] = pageSize()
+  const s = viewScale()
+  const vw = Math.min(pw, W / s) // page part we see (CSS px)
+  const vh = Math.min(ph, sh / s)
+  const lin = Math.min(1, Math.max(0, t / seconds)) // 0 .. 1 over the video
+  const p = lin * lin * (3 - 2 * lin) // soft start + stop
+  const left = (pw - vw) * (cam.x + (cam.x2 - cam.x) * p)
+  const top = (ph - vh) * cam.y
+  const dw = vw * s
+  const dh = vh * s
+  const dx = (W - dw) / 2
+  const dy = (sh - dh) / 2
+  g.save()
+  g.beginPath()
+  g.rect(0, 0, W, sh)
+  g.clip()
+  // every canvas of the stage (tank, fish on top, ...) in page order
+  for (const c of stage.querySelectorAll('canvas')) {
+    if (!c.width || !c.height) continue
+    const k = c.width / pw // canvas pixels per page pixel (= density)
+    g.drawImage(c, left * k, top * k, vw * k, vh * k, dx, dy, dw, dh)
+  }
+  // the mock app lines (spider / butterfly sit on them), like in the studio
+  const base = stage.getBoundingClientRect()
+  const X = (px: number) => dx + (px - left) * s
+  const Y = (py: number) => dy + (py - top) * s
+  for (const el of stage.querySelectorAll<HTMLElement>('.mock-layout *, .mock-form')) {
+    const r = el.getBoundingClientRect()
+    const cs = getComputedStyle(el)
+    const x0 = r.left - base.left, y0 = r.top - base.top, x1 = x0 + r.width, y1 = y0 + r.height
+    const side = (w: string, style: string, color: string, ax: number, ay: number, bx: number, by: number) => {
+      if (!parseFloat(w) || style === 'none') return
+      g.strokeStyle = color
+      g.lineWidth = Math.max(1, parseFloat(w) * s)
+      g.setLineDash(style === 'dashed' ? [4 * s, 4 * s] : [])
+      g.beginPath()
+      g.moveTo(X(ax), Y(ay))
+      g.lineTo(X(bx), Y(by))
+      g.stroke()
+    }
+    side(cs.borderTopWidth, cs.borderTopStyle, cs.borderTopColor, x0, y0, x1, y0)
+    side(cs.borderBottomWidth, cs.borderBottomStyle, cs.borderBottomColor, x0, y1, x1, y1)
+    side(cs.borderLeftWidth, cs.borderLeftStyle, cs.borderLeftColor, x0, y0, x0, y1)
+    side(cs.borderRightWidth, cs.borderRightStyle, cs.borderRightColor, x1, y0, x1, y1)
+  }
+  g.setLineDash([])
+  g.restore()
   // text row under the scene: handle left, stats right
   g.font = `24px 'JetBrains Mono', monospace`
   g.textBaseline = 'middle'
@@ -201,6 +283,12 @@ $<HTMLInputElement>('speed').value = String(panel.speed)
 $('speedVal').textContent = String(panel.speed)
 if (was.handle !== undefined) $<HTMLInputElement>('handle').value = was.handle
 if (was.stats !== undefined) $<HTMLInputElement>('stats').value = was.stats
+if (was.cam) Object.assign(cam, was.cam)
+$<HTMLSelectElement>('screen').value = cam.screen
+$<HTMLInputElement>('zoom').value = String(cam.zoom)
+$<HTMLInputElement>('camX').value = String(cam.x)
+$<HTMLInputElement>('camX2').value = String(cam.x2)
+$<HTMLInputElement>('camY').value = String(cam.y)
 sizeStage()
 
 document.fonts.load(`24px 'JetBrains Mono'`).finally(() => {

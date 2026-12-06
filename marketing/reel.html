@@ -27,9 +27,16 @@
   .row { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
   input[type=range] { width: 100%; accent-color: #ddd; }
   #status { color: #7c7c7c; min-height: 2.8em; white-space: pre-wrap; }
-  /* the scene runs here, off screen, at the reel's real size; we copy its canvases into the reel */
+  /* the scene runs here, off screen, at OUR page size; the camera copies a part of it into the reel */
   #stage { position: fixed; left: -5000px; top: 0; background: #000; overflow: hidden; }
   #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  /* same mock app layout as the studio (spider / butterfly climb these lines); drawn into the reel too */
+  .mock-layout { position: absolute; inset: 0; pointer-events: none; }
+  .mock-layout .sidebar { position: absolute; left: 0; top: 0; bottom: 0; width: 240px; border-right: 1px solid #262626; }
+  .mock-layout .sidebar-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 92px; border-top: 1px solid #262626; }
+  .mock-layout .people { position: absolute; right: 0; top: 0; bottom: 0; width: 210px; border-left: 1px solid #262626; }
+  .mock-form { position: absolute; left: 50%; top: 50%; width: 340px; height: 380px; transform: translate(-50%, -50%);
+    border: 1px dashed #333; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -42,6 +49,22 @@
   <label><span class="title">start at line</span><input id="startLine" type="number" min="1" value="1" /></label>
   <label><span class="title">code speed (lines / second) <b id="speedVal"></b></span>
     <input id="speed" type="range" min="0" max="6" step="0.1" value="1.6" /></label>
+  <label><span class="title">page size (the scene runs at OUR size, like the studio / app)</span>
+    <select id="screen">
+      <option value="1536x730">1536 × 730 (laptop browser)</option>
+      <option value="1920x1080">1920 × 1080 (Full HD)</option>
+      <option value="1366x650">1366 × 650 (small laptop)</option>
+      <option value="390x844">390 × 844 (phone)</option>
+    </select></label>
+  <div class="title">camera (shows a part of the page, zoomed in; never squeezes)</div>
+  <label><span class="title">zoom <b id="zoomVal"></b></span>
+    <input id="zoom" type="range" min="1" max="4" step="0.05" value="2" /></label>
+  <label><span class="title">camera left-right: start <b id="camXVal"></b></span>
+    <input id="camX" type="range" min="0" max="1" step="0.01" value="0.3" /></label>
+  <label><span class="title">camera left-right: end (moves slowly during the video) <b id="camX2Val"></b></span>
+    <input id="camX2" type="range" min="0" max="1" step="0.01" value="0.7" /></label>
+  <label><span class="title">camera up-down <b id="camYVal"></b></span>
+    <input id="camY" type="range" min="0" max="1" step="0.01" value="0.6" /></label>
   <label><span class="title">scene height (part of the reel) <b id="splitVal"></b></span>
     <input id="split" type="range" min="0.4" max="0.75" step="0.01" value="0.6" /></label>
   <label><span class="title">handle (corner text)</span><input id="handle" type="text" value="@unsprvsd" /></label>
