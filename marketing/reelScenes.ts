@@ -280,8 +280,8 @@ function circlesScene(which: 'clown' | 'angel', name: string): ReelScene {
   }
 }
 
-/** the whole aquarium (like the app: water, floor, stones, wood, plants) with 3 small clownfish,
- *  1 angelfish and 1 small rainbowfish; the camera glides from one end of the tank to the other.
+/** the whole aquarium (like the app: water, floor, stones, wood, plants) with 4 small clownfish,
+ *  2 angelfish and 3 small rainbowfish; the camera glides from one end of the tank to the other.
  *  Same links as the studio aquarium: plants bend away from the fish, fish hide behind nearer
  *  decor (depth map), stones / wood are solid (tankGeo). */
 function walkthroughScene(): ReelScene {
@@ -290,13 +290,17 @@ function walkthroughScene(): ReelScene {
     { kind: 'clown-video', size: 0.75 },
     { kind: 'clown-video', size: 0.75 },
     { kind: 'clown-video', size: 0.75 },
+    { kind: 'clown-video', size: 0.75 },
     { kind: 'angel-video', size: 1 },
+    { kind: 'angel-video', size: 1 },
+    { kind: 'rainbow-video', size: 0.75 },
+    { kind: 'rainbow-video', size: 0.75 },
     { kind: 'rainbow-video', size: 0.75 },
   ]
   return {
     ...base,
     id: 'reel-aquarium-walk',
-    name: 'aquarium walkthrough: 3 small clownfish (at the anemone), 1 angelfish, 1 small rainbowfish',
+    name: 'aquarium walkthrough: 4 small clownfish (at the anemone), 2 angelfish, 3 small rainbowfish',
     note: 'the whole tank; the camera glides from one end to the other (camera start / end)',
     code: 'ascii/scenes/tankview.ts',
     codeStart: /^export function runTankView\(/,

@@ -55,6 +55,12 @@ function studioSave(): Plugin {
  *   (H.264, yuv420p: what Instagram wants), then the frames are deleted.
  * Only from this computer.
  */
+/** standard video colours (what Instagram / phones expect): TV range, BT.709, tagged. Without
+ *  this ffmpeg kept the JPEG frames' full range + old BT.601 untagged -> players showed it pale. */
+const STD_COLOUR = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'
+const STD_TAGS = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
+  '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv'] // also in the H.264 stream itself
+
 function marketingSave(): Plugin {
   const dir = resolve(__dirname, 'marketing/out')
   return {
@@ -96,7 +102,7 @@ function marketingSave(): Plugin {
           const count = Math.floor(Number(url.searchParams.get('count')) || 0)
           const part = count > 0 ? ['-frames:v', String(count)] : []
           const args = ['-y', '-framerate', String(fps), '-start_number', String(start), '-i', resolve(frames, '%05d.jpg'),
-            ...part, '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4]
+            ...part, '-vf', STD_COLOUR, '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', ...STD_TAGS, '-movflags', '+faststart', mp4]
           execFile('ffmpeg', args, (err) => {
             if (err) { fail(`ffmpeg failed (frames kept in out/.frames-${name}): ${err}`); return }
             rmSync(frames, { recursive: true, force: true })
@@ -110,9 +116,9 @@ function marketingSave(): Plugin {
           const src = resolve(dir, `${name}.mp4`)
           const out = resolve(dir, `${name}-look.mp4`)
           const ch = `clip(((val/255)*${b}-0.5)*${c}+0.5\\,0\\,1)*255`
-          const filter = `[0:v]split[all][top];[top]crop=iw:${h}:0:0,lutrgb=r='${ch}':g='${ch}':b='${ch}',hue=s=${s}[t];[all][t]overlay=0:0`
+          const filter = `[0:v]split[all][top];[top]crop=iw:${h}:0:0,lutrgb=r='${ch}':g='${ch}':b='${ch}',hue=s=${s}[t];[all][t]overlay=0:0,${STD_COLOUR}`
           const args = ['-y', '-i', src, '-filter_complex', filter, '-c:v', 'libx264', '-preset', 'slow', '-crf', '17',
-            '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out]
+            ...STD_TAGS, '-movflags', '+faststart', out]
           execFile('ffmpeg', args, (err) => {
             if (err) { fail(`ffmpeg failed: ${String(err).slice(0, 300)}`); return }
             res.end(`saved marketing/out/${name}-look.mp4 (brightness ${b}, contrast ${c}, colour ${s}; scene area only)`)
