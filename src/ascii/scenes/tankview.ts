@@ -314,9 +314,14 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = currentDe
     return { x: vx + (X - vx) * s, y: vy + (Y - vy) * s, s }
   }
 
+  /** seed of the water (surface bands, light beams, glints): the tank seed, standard = S.seed */
+  const waterSeed = () => {
+    const ts = tankSeedOf(items())
+    return ts ? ts * 977 + 13 : S.seed
+  }
   const shapeKey = () =>
     [S.fontSize, S.lineHeight, S.margin, S.topY, S.bottomY, S.backScale, S.horizon, S.pebbleLetters,
-      S.pebbleFar, S.pebbleFont, S.pebbleGaps, S.floorTop, S.bedHeight, S.bedPeak, S.bedFade, S.seed, S.beams, S.beamWidth, S.beamSlant, S.surfaceBands,
+      S.pebbleFar, S.pebbleFont, S.pebbleGaps, S.floorTop, S.bedHeight, S.bedPeak, S.bedFade, waterSeed(), S.beams, S.beamWidth, S.beamSlant, S.surfaceBands,
       host.fontsStatus(), host.size().W, host.size().H].join('|')
 
   const build = () => {
@@ -468,13 +473,13 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = currentDe
     }
 
     // 5) surface layers: each its own brightness, shift and slide direction
-    const srand = rng(S.seed * 131 + 9)
+    const srand = rng(waterSeed() * 131 + 9)
     bands = []
     for (let j = 0; j < Math.max(1, Math.round(S.surfaceBands)); j++)
       bands.push({ mul: 0.35 + srand() * 0.65, shift: srand() * 10, dir: srand() < 0.5 ? -1 : 1 })
 
     // 6) light beams: start points on the surface
-    const brand = rng(S.seed * 31 + 5)
+    const brand = rng(waterSeed() * 31 + 5)
     beams = []
     for (let j = 0; j < S.beams; j++) {
       const slot = (j + 0.2 + brand() * 0.6) / Math.max(1, S.beams)
@@ -565,6 +570,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = currentDe
   /** background: water surface, beams, pebbles, stones, moss, glass -> bgCv */
   const bgFrame = (time: number) => {
     const ctx = bx
+    const ws = waterSeed()
     const surfLetters = S.surfaceLetters || '-'
     const beamLetters = S.beamLetters || '.'
     const dash = Math.max(1, S.dashLength)
@@ -628,7 +634,7 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = currentDe
             if (hash(run, r, 6) > 0.25 + 0.5 * rr) {
               const h = wave(c / cols, 0.3 + rr * 0.5, time)
               const f = (h + 1) / 2
-              ub = S.underBright * (0.3 + 0.7 * hash(r, 0, S.seed)) * Math.pow(1 - rr, 1.5) * (0.3 + 0.7 * f)
+              ub = S.underBright * (0.3 + 0.7 * hash(r, 0, ws)) * Math.pow(1 - rr, 1.5) * (0.3 + 0.7 * f)
               uch = surfLetters.charCodeAt(Math.min(surfLetters.length - 1, Math.floor(f * surfLetters.length)))
             }
           }
