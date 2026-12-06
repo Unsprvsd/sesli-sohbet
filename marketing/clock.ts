@@ -3,7 +3,8 @@
 // time only moves when we call step(), so each video frame is exactly 1/30 s apart,
 // however slow one frame is to draw. Result: a perfectly smooth video.
 
-const realNow = performance.now.bind(performance)
+/** real time (ms), also while frozen: for progress / time-left messages */
+export const realNow = performance.now.bind(performance)
 const realDateNow = Date.now.bind(Date)
 export const realRaf = window.requestAnimationFrame.bind(window)
 

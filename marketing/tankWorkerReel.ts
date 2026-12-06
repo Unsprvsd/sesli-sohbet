@@ -1,13 +1,13 @@
 // Reel version of src/aquarium/tankWorker.ts: draws one tank layer ('bg' or 'plants') in its
 // own thread, on its OWN OffscreenCanvas, and sends every frame to the page as a picture
 // (so the page can copy it into the reel). Follows the fake clock (workerClock.ts).
-// Messages in:  { type: 'start', size, font, part, seed, items? }  { type: 'size', size }
+// Messages in:  { type: 'start', size, font, part, seed, items?, settings? }  { type: 'size', size }
 //               { type: 'fish', list }  { type: 'seed', seed }  { type: 'stop' }  + clock messages
 // Messages out: { type: 'frame', bmp }  { type: 'depth', map }  { type: 'clock-done' }
 
 /// <reference lib="webworker" />
 import { hooks } from './workerClock' // FIRST: the tank must read time through it
-import { runTankView } from '../src/ascii/scenes/tankview'
+import { runTankView, TANKVIEW } from '../src/ascii/scenes/tankview'
 import { decorForCached } from '../src/ascii/scenes/decorSeed'
 import type { FishNear } from '../src/ascii/scenes/decor'
 import fontUrl from '../src/assets/fonts/JetBrainsMono-Regular.woff2?url'
@@ -33,6 +33,7 @@ self.addEventListener('message', async (e: MessageEvent) => {
   if (m.type === 'start') {
     size = m.size
     seed = m.seed ?? 0
+    if (m.settings) Object.assign(TANKVIEW, m.settings) // e.g. smaller letters for reels
     try {
       const face = new FontFace('JetBrains Mono', `url(${fontUrl})`, { weight: '400' })
       await face.load()

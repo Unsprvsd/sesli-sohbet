@@ -51,11 +51,17 @@
     <input id="speed" type="range" min="0" max="6" step="0.1" value="1.6" /></label>
   <label><span class="title">page size (the scene runs at OUR size, like the studio / app)</span>
     <select id="screen">
+      <option value="reel">reel area (1080 × scene height: big asset, small letters)</option>
       <option value="1536x730">1536 × 730 (laptop browser)</option>
       <option value="1920x1080">1920 × 1080 (Full HD)</option>
       <option value="1366x650">1366 × 650 (small laptop)</option>
       <option value="390x844">390 × 844 (phone)</option>
     </select></label>
+  <div class="title">one-asset scenes (top of the list): big asset, small letters</div>
+  <label><span class="title">letter size (px in the video) <b id="letterVal"></b></span>
+    <input id="letter" type="range" min="2" max="8" step="0.5" value="3" /></label>
+  <label><span class="title">asset size <b id="assetVal"></b></span>
+    <input id="asset" type="range" min="0.5" max="4" step="0.05" value="2.4" /></label>
   <div class="title">camera (shows a part of the page, zoomed in; never squeezes)</div>
   <label><span class="title">zoom <b id="zoomVal"></b></span>
     <input id="zoom" type="range" min="1" max="6" step="0.05" value="2" /></label>
