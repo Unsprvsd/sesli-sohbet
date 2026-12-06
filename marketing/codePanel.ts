@@ -10,7 +10,7 @@ export type CodeLook = {
 export const CODE_LOOK: CodeLook = { font: 25, lineH: 37, focusAt: 0.38 }
 
 // soft colours, dimmed so the scene above stays the star
-const C = {
+export const C = {
   bg: '#060606',
   frame: '#262626',
   head: '#8a8a8a',
@@ -34,7 +34,7 @@ const KEYWORDS = new Set(
     'async await yield readonly private public static').split(' '),
 )
 
-type Tok = { t: string; c: string }
+export type Tok = { t: string; c: string }
 
 /** split every line of a TypeScript file into coloured pieces (simple: good enough to look right) */
 export function tokenize(src: string): Tok[][] {

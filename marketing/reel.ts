@@ -7,6 +7,10 @@ import { freeze, realNow, realRaf, stepAll, unfreeze } from './clock' // FIRST: 
 import { SCENES, tankHook, type Mounted, type Scene } from '../src/studio/scenes'
 import { startTankReel } from './tankReel'
 import { REEL_SCENES, reelOpts, reelView, type Cam, type ReelMounted, type ReelScene } from './reelScenes'
+import { FEED_SCENES } from './feedScene'
+import { SEED_SCENES } from './seedScene'
+import { drawSeedMap } from './seedPanel'
+import { drawViz } from './vizPanels'
 import { drawCodePanel, firstGoodLine, stripComments, tokenize, type PanelState } from './codePanel'
 
 const W = 1080
@@ -40,7 +44,7 @@ const CODE_FOR: Record<string, string> = {
 const codeFileFor = (s: Scene) => ('code' in s ? `/src/${(s as ReelScene).code}` : null) ?? fileNames.find((f) => f.endsWith('/' + (CODE_FOR[s.id] ?? s.id + '.ts'))) ?? fileNames[0]
 
 /** reel scenes (one asset alone) first, then every studio scene */
-const ALL: Scene[] = [...REEL_SCENES, ...SCENES]
+const ALL: Scene[] = [...SEED_SCENES, ...FEED_SCENES, ...REEL_SCENES, ...SCENES]
 
 const reel = $<HTMLCanvasElement>('reel')
 const g = reel.getContext('2d')!
@@ -56,7 +60,7 @@ const pageSize = () => cam.screen.split('x').map(Number) as [number, number]
 const panel: PanelState = { file: '', lines: [], startLine: 1, speed: 1.6, fps: 30 }
 
 // ---------------- controls ----------------
-for (const [label, list] of [['reel: one asset alone', REEL_SCENES], ['studio scenes', SCENES]] as const) {
+for (const [label, list] of [['reel: procedural generation', SEED_SCENES], ['reel: functions running', FEED_SCENES], ['reel: one asset alone', REEL_SCENES], ['studio scenes', SCENES]] as const) {
   const grp = document.createElement('optgroup')
   grp.label = label
   for (const s of list) grp.appendChild(new Option(s.name, s.id))
@@ -227,7 +231,8 @@ function draw(now: number) {
   const vh = Math.min(ph, sh / s)
   const lin = Math.min(1, Math.max(0, t / seconds)) // 0 .. 1 over the video
   const p = lin * lin * (3 - 2 * lin) // soft start + stop
-  let left = (pw - vw) * (cam.x + (cam.x2 - cam.x) * p)
+  const sx = mounted?.camX?.() // some scenes fly the camera themselves (e.g. once per tank)
+  let left = (pw - vw) * (sx ?? cam.x + (cam.x2 - cam.x) * p)
   let top = (ph - vh) * cam.y
   // the planned view (before follow): fish scenes keep their fish inside it
   reelView.left = left
@@ -299,8 +304,11 @@ function draw(now: number) {
   g.fillText($<HTMLInputElement>('handle').value, 56, sh + GAP / 2)
   const stats = $<HTMLInputElement>('stats').value
   if (stats) { g.fillStyle = '#4a4a4a'; g.textAlign = 'right'; g.fillText(stats, W - 56, sh + GAP / 2); g.textAlign = 'left' }
-  // the code panel
-  drawCodePanel(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, panel, t)
+  // the code panel (or, for "functions running" scenes, the live view of the calls)
+  const viz = (scene as ReelScene).viz
+  if (viz === 'seedmap') drawSeedMap(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000)
+  else if (viz) drawViz(viz, g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000, panel.fps)
+  else drawCodePanel(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, panel, t)
 }
 
 // ---------------- recording ----------------
@@ -341,6 +349,7 @@ $('rec').onclick = async () => {
     await post(`/__marketing/start?name=${name}`)
     freeze() // from here time only moves one frame at a time
     t0 = performance.now() // code starts at the start line in every video
+    mounted?.onRecord?.() // scripted scenes start their script from the beginning
     followAt = NaN // the follow camera starts right on its target
     panel.fps = FPS
     let i = 0

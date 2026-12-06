@@ -19,7 +19,7 @@ export type TankReelOptions = {
 }
 
 /** same arguments as startTankView (items: the studio passes none = the DECOR.layoutSeed tank) */
-export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem[], onDepth?: (m: DepthMap) => void, fish?: () => FishNear[], opts: TankReelOptions = {}): () => void {
+export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem[], onDepth?: (m: DepthMap) => void, fish?: () => FishNear[], opts: TankReelOptions = {}): (() => void) & { ready: (seed: number) => boolean } {
   const parent = place.parentElement!
   const show = { bg: document.createElement('canvas'), plants: document.createElement('canvas') }
   for (const c of [show.bg, show.plants]) parent.insertBefore(c, place) // under the fish
@@ -32,9 +32,12 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
     const out = show[part]
     const g = out.getContext('2d')!
     let done: (() => void) | null = null
+    const last = { seed: -1, n: 0 } // the seed of the last picture + pictures since it changed
     w.onmessage = (e: MessageEvent) => {
       const m = e.data
       if (m.type === 'frame') {
+        last.seed = m.seed
+        last.n = m.n
         const b = m.bmp as ImageBitmap
         if (out.width !== b.width || out.height !== b.height) { out.width = b.width; out.height = b.height }
         g.clearRect(0, 0, out.width, out.height)
@@ -50,6 +53,7 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
     w.postMessage({ type: 'start', size: size(), font, part, seed: seed(), items: opts.items, swayMul: opts.swayMul })
     return {
       w,
+      last,
       step: (ms: number) => new Promise<void>((r) => {
         done = r
         w.postMessage({ type: 'clock-step', ms })
@@ -82,7 +86,7 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
   }
   workerHooks.add(hook)
 
-  return () => {
+  const stop = () => {
     workerHooks.delete(hook)
     ro.disconnect()
     cancelAnimationFrame(raf)
@@ -91,4 +95,7 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
     show.bg.remove()
     show.plants.remove()
   }
+  /** both workers have shown this seed's tank for a few pictures (no old tank left) */
+  const ready = (s: number) => workers.every((x) => x.last.seed === s && x.last.n >= 3)
+  return Object.assign(stop, { ready })
 }

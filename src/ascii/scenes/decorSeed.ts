@@ -11,7 +11,8 @@
 
 import { DECOR, DECOR_ITEMS, TONES, type DecorItem, type DecorKind, type WoodStyle } from './decor'
 
-function rng(seed: number) {
+/** the seed's stream of random numbers (exported: the reel maker draws it as a noise map) */
+export function rng(seed: number) {
   let a = (seed * 2654435761) >>> 0 || 1
   return () => {
     a = (a + 0x6d2b79f5) >>> 0
@@ -23,7 +24,7 @@ function rng(seed: number) {
 }
 
 /** how much room an object needs around it (u units, at its own depth) */
-const room = (it: DecorItem) =>
+export const room = (it: DecorItem) =>
   it.kind === 'stone' ? it.size * 0.55
     : it.kind === 'moss' ? it.size * 0.4
       : it.kind === 'anemone' ? it.size * 0.25

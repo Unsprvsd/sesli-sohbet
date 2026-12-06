@@ -170,6 +170,8 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
   ro.observe(canvas)
   raf = requestAnimationFrame(loop)
   return {
+    /** the fish layer (read-only use: e.g. the reel maker reads fish positions) */
+    layer,
     stop: () => {
       cancelAnimationFrame(raf)
       ro.disconnect()

@@ -21,12 +21,14 @@ const onResize: (() => void)[] = []
 let stop: (() => void) | null = null
 let fish: FishNear[] = []
 let seed = 0
+let sinceSeed = 0 // frames drawn since the last seed change (the page waits for the new tank)
 let shown: OffscreenCanvas | null = null // the layer this worker draws
 
 hooks.afterFrame = async () => {
   if (!shown || !shown.width || !shown.height) return
   const bmp = await createImageBitmap(shown)
-  self.postMessage({ type: 'frame', bmp }, [bmp])
+  sinceSeed++
+  self.postMessage({ type: 'frame', bmp, seed, n: sinceSeed }, [bmp])
 }
 
 self.addEventListener('message', async (e: MessageEvent) => {
@@ -72,6 +74,7 @@ self.addEventListener('message', async (e: MessageEvent) => {
     }, m.items ? () => m.items : () => decorForCached(seed)) // items = a fixed list (e.g. one plant alone)
   } else if (m.type === 'seed') {
     seed = m.seed ?? 0
+    sinceSeed = 0
   } else if (m.type === 'fish') {
     fish = m.list
   } else if (m.type === 'size') {

@@ -26,7 +26,7 @@ export const reelOpts = { fish: 3, sway: 3, variety: 0.3 }
 const VARY_KEYS = ['patternAmount', 'markWarp', 'sideDiffer', 'shadeVary', 'satVary', 'hueVary', 'tailVary', 'sizeVary', 'tailLenVary'] as const
 
 /** apply() every frame while a fish scene runs; restore() puts the app values back */
-function patternVariety() {
+export function patternVariety() {
   const saved = Object.values(FISH3_BY_VIDEO).map(({ S }) => ({ S, was: Object.fromEntries(VARY_KEYS.map((k) => [k, S[k]])) as Record<string, number> }))
   return {
     apply: () => {
@@ -46,6 +46,10 @@ export type ReelMounted = Mounted & {
   focus?: () => { x: number; y: number } | null
   /** is any fish touching an edge of its water box now? (the recorder skips those parts) */
   wallHit?: () => boolean
+  /** the scene moves the camera itself: left-right place 0..1 (instead of start -> end) */
+  camX?: () => number
+  /** recording starts: the scene starts its script from the beginning */
+  onRecord?: () => void
 }
 
 export type ReelScene = Scene & {
@@ -55,6 +59,8 @@ export type ReelScene = Scene & {
   codeStart?: RegExp
   /** camera to start with when this scene is picked */
   cam: Partial<Cam>
+  /** instead of the scrolling code: a panel that shows the functions running (vizPanels.ts) */
+  viz?: 'graph' | 'seedmap'
   mount: (canvas: HTMLCanvasElement, stage: HTMLElement) => ReelMounted
 }
 
