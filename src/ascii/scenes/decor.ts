@@ -161,6 +161,7 @@ export const DECOR = {
   toneHue: 7, // degrees (+-)
   toneSat: 0.12, // colour strength (+- part)
   toneLight: 0.04, // brightness (+-)
+  plantPale: 0.05, // plants + moss: how much weaker than the standard colour they may get (0 = never paler)
 }
 applyFinal(DECOR, 'decor')
 
@@ -271,7 +272,8 @@ let toneKey = ''
 let toneOut: string[] = []
 function withTones(fam: string[], tankSeed: number): string[] {
   const S = DECOR
-  const key = [tankSeed, S.toneHue, S.toneSat, S.toneLight, ...fam].join('|')
+  const std = decorColors0()
+  const key = [tankSeed, S.toneHue, S.toneSat, S.toneLight, S.plantPale, ...fam].join('|')
   if (key === toneKey) return toneOut
   const out = fam.slice(0, TONE_BASE)
   for (let v = 1; v < TONES; v++) {
@@ -282,7 +284,7 @@ function withTones(fam: string[], tankSeed: number): string[] {
       const dh = pm() * S.toneHue, ds = pm() * S.toneSat, dl = pm() * S.toneLight
       for (const i of [TONE_LAYERS[j], TONE_LAYERS[j + 1]]) {
         const [h, s, l] = hexToHsl(fam[i])
-        out.push(hslToHex(h + dh, s * (1 + ds), l + dl))
+        out.push(hslToHex(h + dh, notPale(i, hexToHsl(std[i])[1], s * (1 + ds)), l + dl))
       }
     }
   }
@@ -291,11 +293,20 @@ function withTones(fam: string[], tankSeed: number): string[] {
   return out
 }
 
+/** plants + moss must not look washed out: never much weaker colour than the standard (`std`) */
+const PALE_GUARD = new Set([D_PLANT, D_TIP, D_RED, D_RED_TIP, D_NAVY, D_NAVY_TIP, D_MOSS, D_MOSS_TIP, D_MOSS_LIT])
+const notPale = (layer: number, std: number, s: number) => (PALE_GUARD.has(layer) ? Math.max(s, std * (1 - DECOR.plantPale)) : s)
+/** the standard colours (no seed) */
+const decorColors0 = () => {
+  const S = DECOR
+  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit, S.navyColor, S.navyTip, S.anemBase, S.anemMid, S.anemTip, S.anemDot]
+}
+
 let colKey = ''
 let colOut: string[] = []
 function seedColors(base: string[], tankSeed: number): string[] {
   const S = DECOR
-  const key = [tankSeed, S.colorVary, S.colorHue, S.colorSat, S.colorLight, S.stoneTint, ...base].join('|')
+  const key = [tankSeed, S.colorVary, S.colorHue, S.colorSat, S.colorLight, S.stoneTint, S.plantPale, ...base].join('|')
   if (key === colKey) return colOut
   const rnd = rng(tankSeed * 6151 + 29)
   const pm = () => rnd() * 2 - 1
@@ -309,7 +320,7 @@ function seedColors(base: string[], tankSeed: number): string[] {
       const [h, s, l] = hexToHsl(base[i])
       out[i] = f.stone
         ? hslToHex(s < tintS ? tintH : h, Math.max(s, tintS * (1 - l * 0.6)), l + dl)
-        : hslToHex(h + dh, s * (1 + ds), l + dl)
+        : hslToHex(h + dh, notPale(i, s, s * (1 + ds)), l + dl)
     }
   }
   colKey = key
