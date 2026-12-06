@@ -150,6 +150,7 @@ export const DECOR = {
   layoutStones: 1, // more / fewer stones (x)
   layoutMoss: 1, // more / fewer moss patches (x)
   layoutSizeVary: 0.18, // objects bigger / smaller than the recipe (+-)
+  layoutSprigs: 1, // short single plants (1–3 stems) scattered front to back + between stones (x)
   // colours per tank seed (seed 0 = no change); each family (stones, green / red / navy plants,
   // moss, wood, anemone) shifts as one, so base + tips keep matching
   colorVary: 1, // 0 = standard colours for every seed
@@ -176,6 +177,8 @@ export type DecorItem = {
   wood?: WoodStyle
   /** plants only: own tone 0..TONES-1 around the family colour (seed tanks). Missing / 0 = family colour. */
   tone?: number
+  /** plants only: exact number of stems (seed sprigs: 1–3). Missing = the usual count. */
+  stems?: number
 }
 
 // layout like the concept art: tall plants at the sides, red ones inside them,
@@ -624,7 +627,7 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
   if (H0 < g.lineH * 2) return
   const spread = H0 * 0.22 * S.plantSpread
   const rnd = rng(it.seed * 104729 + 11)
-  const nStems = Math.max(1, Math.round(P.stems * (0.7 + rnd() * 0.6)))
+  const nStems = it.stems ?? Math.max(1, Math.round(P.stems * (0.7 + rnd() * 0.6)))
   const df = 1 - S.backDim * it.t
   const body = P.body
   const tipL = P.tip

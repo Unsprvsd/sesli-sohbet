@@ -112,6 +112,32 @@ export function decorFor(seed: number): DecorItem[] {
   for (let i = count(3, 5, S.layoutMoss); i > 0; i--) place('moss', sz(0.17), 0.04, 0.96, 0.03, 0.08)
   for (const st of bigStones) if (chance(0.8 * Math.min(1, S.layoutMoss))) place('moss', sz(0.12), st.u - 0.08, st.u + 0.08, st.t - 0.14, st.t - 0.08)
 
+  // sprigs: short single plants (1–3 stems), alone or in small groups, from the front to the back;
+  // some grow out between / at the edge of stones (they may stand close to a stone)
+  // (added last, so the objects above stay where they were for every seed)
+  const sprigKind = (): DecorKind => (r() < 0.75 ? 'plant' : r() < 0.6 ? 'red' : 'navy')
+  const sprig = (kind: DecorKind, u: number, t: number) =>
+    out.push({ kind, u: Math.min(0.98, Math.max(0.02, u)), t: Math.min(0.97, Math.max(0.03, t)), size: sz(0.15) * between(0.7, 1.3), seed: 1 + Math.floor(r() * 99999), stems: 1 + Math.floor(r() * 3) })
+  const groups = count(3, 6, S.layoutSprigs)
+  for (let k = 0; k < groups; k++) {
+    const kind = sprigKind()
+    const stones = out.filter((o) => o.kind === 'stone')
+    let u: number, t: number
+    if (stones.length && r() < 0.4) {
+      // at a stone: just beside its edge, a little in front of it (or between two stones)
+      const st = stones[Math.floor(r() * stones.length)]
+      u = st.u + (r() < 0.5 ? -1 : 1) * room(st) * between(0.6, 1.05)
+      t = st.t - between(0.01, 0.06)
+    } else {
+      u = between(0.04, 0.96)
+      t = between(0.05, 0.9)
+      // fewer in the open middle (only low ones there anyway)
+      if (Math.abs(u - 0.5) < open && r() < 0.5) u = u < 0.5 ? u - open : u + open
+    }
+    const n = r() < 0.5 ? 1 : r() < 0.6 ? 2 : 3
+    for (let i = 0; i < n; i++) sprig(kind, u + (i ? between(-0.035, 0.035) : 0), t + (i ? between(-0.04, 0.04) : 0))
+  }
+
   // draw order like the standard list: back first, front last
   out.sort((a, b) => b.t - a.t)
   // every plant its own tone around its family colour (from its own seed, so layouts stay the same)
@@ -130,7 +156,7 @@ let last: DecorItem[] = DECOR_ITEMS
 /** the decor list for the current knobs (studio) — tank view default */
 export function currentDecor(): DecorItem[] {
   const S = DECOR
-  const key = [S.layoutSeed, S.layoutOpen, S.layoutPlants, S.layoutStones, S.layoutMoss, S.layoutSizeVary].join(',')
+  const key = [S.layoutSeed, S.layoutOpen, S.layoutPlants, S.layoutStones, S.layoutMoss, S.layoutSizeVary, S.layoutSprigs].join(',')
   if (key !== lastKey) {
     lastKey = key
     last = decorFor(S.layoutSeed)

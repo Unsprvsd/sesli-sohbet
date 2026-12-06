@@ -354,6 +354,7 @@ export const SCENES: Scene[] = [
         n('layoutPlants', 'plants (more / fewer)', 0.3, 2, 0.05),
         n('layoutStones', 'stones (more / fewer)', 0, 2, 0.05),
         n('layoutMoss', 'moss patches (more / fewer)', 0, 2, 0.05),
+        n('layoutSprigs', 'short single plants (more / fewer)', 0, 3, 0.05),
         n('layoutSizeVary', 'size spread', 0, 0.5, 0.01)),
       ...grp('seed: colours',
         n('colorVary', 'colour change per seed', 0, 2, 0.05, '0 = standard colours for every seed'),
