@@ -3,7 +3,7 @@
 // "record" renders frame by frame on a fake clock (clock.ts): each frame exactly 1/30 s,
 // sent to the dev server as a picture; ffmpeg joins them into marketing/out/<name>.mp4.
 
-import { freeze, realRaf, stepAll, unfreeze } from './clock' // FIRST: scenes must read time through it
+import { freeze, realNow, realRaf, stepAll, unfreeze } from './clock' // FIRST: scenes must read time through it
 import { SCENES, tankHook, type Mounted, type Scene } from '../src/studio/scenes'
 import { startTankReel } from './tankReel'
 import { REEL_SCENES, reelOpts, reelView, type Cam, type ReelMounted, type ReelScene } from './reelScenes'
@@ -313,7 +313,7 @@ $('rec').onclick = async () => {
   stopAsked = false
   $('rec').classList.add('on')
   $('rec').textContent = '■ stop'
-  const began = performance.now()
+  const began = realNow() // real time (performance.now is the fake clock while recording)
   try {
     await post(`/__marketing/start?name=${name}`)
     freeze() // from here time only moves one frame at a time
@@ -327,7 +327,11 @@ $('rec').onclick = async () => {
       const pic = await new Promise<Blob | null>((r) => reel.toBlob(r, 'image/jpeg', 0.95))
       if (!pic) throw new Error('could not read the picture')
       await post(`/__marketing/frame?name=${name}&i=${i}`, pic)
-      if (i % 10 === 0) status(`frame ${i} / ${total}  (${((performance.now() - began) / 1000).toFixed(0)} s)`)
+      if (i % 10 === 9) {
+        const per = (realNow() - began) / (i + 1) // ms per frame so far
+        const left = (per * (total - i - 1)) / 60000
+        status(`frame ${i + 1} / ${total} · ${(per / 1000).toFixed(2)} s per frame · about ${left < 1 ? '<1' : left.toFixed(0)} min left`)
+      }
     }
     unfreeze()
     status(`${i} frames done, making the mp4…`)
