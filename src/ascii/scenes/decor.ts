@@ -862,6 +862,15 @@ function woodFromSeed(
     const q = at(l, s)
     return add(limb(q.x, q.y, d, ang, between(-0.3, 0.3), length, q.r * thin, q.r * 0.3))
   }
+  /** n spots along a limb (lo..hi), at least `gap` apart, so branches never bunch up side by side */
+  const spots = (n: number, lo: number, hi: number, gap: number) => {
+    const out: number[] = []
+    for (let tries = 0; out.length < n && tries < 40; tries++) {
+      const s = between(lo, hi)
+      if (out.every((o) => Math.abs(o - s) >= gap)) out.push(s)
+    }
+    return out.sort((a, b) => a - b)
+  }
   const R = R0 * between(0.8, 1.25) * (it.wood === 'lying' ? 1.4 : 1) // lying logs: thicker, they sit low
   let main: WoodPt[]
   if (it.wood === 'lying') {
@@ -869,10 +878,11 @@ function woodFromSeed(
     const tilt = between(-0.02, 0.06)
     main = add(limb(p.x - side * len * 0.5, p.y - R * 0.7, side, tilt, between(-0.12, 0.1), len, R, R * between(0.5, 0.8)))
     // broken stubs / short branches standing up
-    const n = Math.floor(between(1, 3.99))
-    for (let k = 0; k < n; k++) {
-      const s = between(0.25, 0.9)
-      branch(main, s, rnd() < 0.7 ? side : -side, between(0.6, 1.35), len * between(0.1, 0.3))
+    // stubs well apart, leaning alternately forward / back
+    let d = rnd() < 0.5 ? side : -side
+    for (const sp of spots(Math.floor(between(1, 3.99)), 0.25, 0.9, 0.22)) {
+      branch(main, sp, d, between(0.75, 1.35), len * between(0.1, 0.3))
+      d = -d
     }
     // root clump at the thick end: short roots fanning out
     if (rnd() < 0.6) {
@@ -886,17 +896,20 @@ function woodFromSeed(
   } else if (it.wood === 'arch') {
     const a = between(0.45, 0.8)
     main = add(limb(p.x - side * len * 0.5, p.y - R * 0.7, side, a, -2 * a * between(0.9, 1.05), len, R, R * 0.7))
-    const n = Math.floor(between(1, 2.99))
-    for (let k = 0; k < n; k++) branch(main, between(0.3, 0.7), rnd() < 0.5 ? side : -side, between(0.7, 1.4), len * between(0.15, 0.32))
+    let d = rnd() < 0.5 ? side : -side
+    for (const sp of spots(Math.floor(between(1, 2.99)), 0.25, 0.75, 0.3)) {
+      branch(main, sp, d, between(0.8, 1.4), len * between(0.15, 0.32))
+      d = -d
+    }
   } else {
     // rise: like the standard, but its own angle, bend and branches
     const a0 = between(0.3, 0.75)
     main = add(limb(p.x - side * len * 0.08, p.y - R * 0.7, side, a0 * between(0.1, 0.5), a0 * between(0.5, 1.2), len, R, R * between(0.35, 0.6)))
-    const n = Math.floor(between(0, 3.99))
-    for (let k = 0; k < n; k++) {
-      const s = between(0.45, 0.92)
-      const up = rnd() < 0.5
-      branch(main, s, side, a0 + (up ? between(0.3, 0.8) : -between(0.25, 0.55)), len * between(0.15, 0.38), 0.85)
+    // 0–2 branches, far apart; one goes up, the next one down (never two parallel ones)
+    let up = rnd() < 0.5
+    for (const sp of spots(Math.floor(between(0, 2.99)), 0.45, 0.92, 0.25)) {
+      branch(main, sp, side, a0 + (up ? between(0.55, 0.95) : -between(0.45, 0.7)), len * between(0.15, 0.38), 0.85)
+      up = !up
     }
     if (rnd() < 0.6) branch(main, between(0.08, 0.2), rnd() < 0.7 ? side : -side, between(1.0, 1.5), len * between(0.08, 0.15), 0.7)
   }
