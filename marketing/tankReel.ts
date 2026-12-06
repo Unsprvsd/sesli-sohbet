@@ -7,7 +7,10 @@ import { workerHooks } from './clock'
 import { DECOR } from '../src/ascii/scenes/decor'
 import type { DepthMap } from '../src/ascii/scenes/depthmap'
 import type { FishNear } from '../src/ascii/scenes/decor'
-import type { DecorItem } from '../src/ascii/scenes/decor'
+import type { DecorItem, ProbeEntry } from '../src/ascii/scenes/decor'
+
+/** the plants worker's push / spring numbers of its last picture (when opts.probe is on) */
+export const tankProbe = { list: [] as ProbeEntry[], at: 0 }
 
 export type TankReelOptions = {
   /** layers to draw (default both); ['plants'] = only the moving plants, no water / floor */
@@ -16,6 +19,8 @@ export type TankReelOptions = {
   items?: DecorItem[]
   /** plant sway times this (reels: bigger, easy to see); the app keeps its own values */
   swayMul?: number
+  /** report every stem's / leaf's push + spring (collision reels) into tankProbe */
+  probe?: boolean
 }
 
 /** same arguments as startTankView (items: the studio passes none = the DECOR.layoutSeed tank) */
@@ -38,6 +43,7 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
       if (m.type === 'frame') {
         last.seed = m.seed
         last.n = m.n
+        if (m.probe && part === 'plants') { tankProbe.list = m.probe; tankProbe.at = performance.now() } // only the plants worker has plants
         const b = m.bmp as ImageBitmap
         if (out.width !== b.width || out.height !== b.height) { out.width = b.width; out.height = b.height }
         g.clearRect(0, 0, out.width, out.height)
@@ -50,7 +56,7 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
         done = null
       }
     }
-    w.postMessage({ type: 'start', size: size(), font, part, seed: seed(), items: opts.items, swayMul: opts.swayMul })
+    w.postMessage({ type: 'start', size: size(), font, part, seed: seed(), items: opts.items, swayMul: opts.swayMul, probe: opts.probe })
     return {
       w,
       last,

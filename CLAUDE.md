@@ -327,6 +327,12 @@ Discord/
   output looked pale). Latest videos: aquarium-walk-bright, clown-bright, angel-bright.mp4.
   Captions + hashtags were written in chat (coding style, true to how it's built: fish shapes
   come from video picture sheets, so never claim "no images").
+- LOGIC REELS (2026-12-07, local, committed, not pushed): reel scenes that show how it works, panel
+  instead of scrolling code: "feed + scare · function graph" (real calls traced -> call graph),
+  "procedural generation" (kept tank seeds 4 s each, camera flyover, black until the new tank is
+  ready, B/W blurred noise map of the seed), "angelfish through plants · function graph" (plants
+  worker probe `decorProbe` in decor.ts, OFF in the app). User picked the function graph style
+  both times; no rainbowfish in reels. Guide: marketing/README.md. vault/Decisions/051.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

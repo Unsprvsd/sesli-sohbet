@@ -9,8 +9,8 @@
 import { hooks } from './workerClock' // FIRST: the tank must read time through it
 import { runTankView } from '../src/ascii/scenes/tankview'
 import { decorForCached } from '../src/ascii/scenes/decorSeed'
-import { DECOR } from '../src/ascii/scenes/decor'
-import type { FishNear } from '../src/ascii/scenes/decor'
+import { DECOR, decorProbe } from '../src/ascii/scenes/decor'
+import type { FishNear, ProbeEntry } from '../src/ascii/scenes/decor'
 import fontUrl from '../src/assets/fonts/JetBrainsMono-Regular.woff2?url'
 
 type Size = { W: number; H: number; dpr: number }
@@ -21,6 +21,7 @@ const onResize: (() => void)[] = []
 let stop: (() => void) | null = null
 let fish: FishNear[] = []
 let seed = 0
+let probe: Map<string, ProbeEntry> | null = null // push / spring numbers since the last picture (probe on)
 let sinceSeed = 0 // frames drawn since the last seed change (the page waits for the new tank)
 let shown: OffscreenCanvas | null = null // the layer this worker draws
 
@@ -28,7 +29,9 @@ hooks.afterFrame = async () => {
   if (!shown || !shown.width || !shown.height) return
   const bmp = await createImageBitmap(shown)
   sinceSeed++
-  self.postMessage({ type: 'frame', bmp, seed, n: sinceSeed }, [bmp])
+  const list = probe ? [...probe.values()] : undefined
+  probe?.clear()
+  self.postMessage({ type: 'frame', bmp, seed, n: sinceSeed, probe: list }, [bmp])
 }
 
 self.addEventListener('message', async (e: MessageEvent) => {
@@ -36,6 +39,11 @@ self.addEventListener('message', async (e: MessageEvent) => {
   if (m.type === 'start') {
     size = m.size
     seed = m.seed ?? 0
+    if (m.probe) {
+      // collision reels: report every stem (and every leaf / tentacle that moves)
+      probe = new Map()
+      decorProbe.on = (e) => { if (e.part === 'stem' || e.goal !== 0 || e.p !== 0) probe!.set(`${e.part}${e.key}`, e) }
+    }
     if (m.swayMul && m.swayMul !== 1) {
       // reels: this worker's own copy of the plant settings moves more (the app is unchanged);
       // leaves flutter a bit more too, but less than the stems (stays calm, not jittery)

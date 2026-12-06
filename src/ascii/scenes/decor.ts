@@ -400,11 +400,17 @@ function wavePush(g: DecorGrid, it: DecorItem, X: number, Y: number) {
  *  after the fish has gone) with its own stiffness, so they all go their own way.
  *  Kept per object + part key; works in the worker too. */
 type Spring = { g: number; p: number; v: number; last: number }
+/** REEL MAKER ONLY (marketing/): when `on` is set, every push + spring is reported (the app
+ *  never sets it = no cost). X / Y = the part's point (front-glass px), rx / ry = its reach. */
+export type ProbeEntry = { part: 'stem' | 'leaf' | 'tent'; key: number; X: number; Y: number; rx: number; ry: number; goal: number; p: number; v: number }
+export const decorProbe: { on: ((e: ProbeEntry) => void) | null } = { on: null }
+let probeAt = { X: 0, Y: 0, rx: 0, ry: 0 } // the point of the last fishPush (for the probe)
 const springs = new WeakMap<DecorItem, Map<number, Spring>>()
 /** how hard the fish push at a point (front-glass px X / Y), away from them: -1..1.
  *  rx / ry = how far the push reaches from that point (without the fish size) */
 function fishPush(g: DecorGrid, it: DecorItem, X: number, Y: number, rx: number, ry: number) {
   const S = DECOR
+  if (decorProbe.on) probeAt = { X, Y, rx, ry }
   if (S.plantPush <= 0 || !g.fish.length) return 0
   let goal = wavePush(g, it, X, Y)
   const zr = 0.12 * S.pushReach
@@ -423,7 +429,7 @@ function fishPush(g: DecorGrid, it: DecorItem, X: number, Y: number, rx: number,
   return Math.max(-1, Math.min(1, goal))
 }
 /** the spring of one part (key) of an object: follows `goal`; `stiff` = this part's own speed */
-function spring(it: DecorItem, key: number, time: number, goal: number, stiff: number) {
+function spring(it: DecorItem, key: number, time: number, goal: number, stiff: number, part: ProbeEntry['part'] = 'stem') {
   const S = DECOR
   let m = springs.get(it)
   if (!m) springs.set(it, (m = new Map()))
@@ -431,7 +437,10 @@ function spring(it: DecorItem, key: number, time: number, goal: number, stiff: n
   if (!st) m.set(key, (st = { g: 0, p: 0, v: 0, last: time }))
   const dt = Math.min(0.1, Math.max(0, time - st.last))
   st.last = time
-  if (goal === 0 && Math.abs(st.g) < 1e-4 && Math.abs(st.p) < 1e-4 && Math.abs(st.v) < 1e-4) return 0 // at rest
+  if (goal === 0 && Math.abs(st.g) < 1e-4 && Math.abs(st.p) < 1e-4 && Math.abs(st.v) < 1e-4) {
+    decorProbe.on?.({ part, key, ...probeAt, goal: 0, p: 0, v: 0 })
+    return 0 // at rest
+  }
   // ease in / ease out, like water: 1) the goal itself glides (no jumps), 2) a critically
   // damped spring follows it: starts with no speed, slows down at the end, no bouncing
   const sp = S.pushSpring * stiff
@@ -444,6 +453,7 @@ function spring(it: DecorItem, key: number, time: number, goal: number, stiff: n
     st.v += ((st.g - st.p) * kS - st.v * damp) * h
     st.p += st.v * h
   }
+  decorProbe.on?.({ part, key, ...probeAt, goal, p: st.p, v: st.v })
   return st.p * S.plantPush
 }
 
@@ -727,7 +737,7 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
         // each leaf also has its own spring: the fish right next to it flick it aside
         const lk = sd * 1000 + k * 2 + (sg > 0 ? 1 : 0)
         const lGoal = fishPush(g, it, fX(x + sg * len * 0.5), fY(y), (len * 0.6) / p.s, (len * 0.5) / p.s)
-        const lPush = spring(it, lk, time, lGoal, 0.8 + 1.4 * hash(lk, 3))
+        const lPush = spring(it, lk, time, lGoal, 0.8 + 1.4 * hash(lk, 3), 'leaf')
         const ang0 = 0.25 + P.up * (0.6 + 0.9 * s)
         // flutter: each leaf its own rhythm, smooth noise + a slow wave (never in step)
         const lf = 0.75 + 0.6 * hash(lk, 7)
@@ -815,7 +825,7 @@ function anemone(g: DecorGrid, it: DecorItem, time: number) {
     // this tentacle's own push: a fish near its middle bends it away (own spring speed)
     const mx = x0 + Math.sin(open) * tn.len * 0.5, my = y0 - Math.cos(open) * tn.len * 0.5
     const goal = fishPush(g, it, X + (mx - p.x) / p.s, g.FLOOR_Y + (my - p.y) / p.s, (g.cellW * 2) / p.s, (tn.len * 0.5) / p.s)
-    const push = spring(it, tn.sd, time, goal, 0.6 + 0.9 * hash(tn.sd, 5)) * 1.2
+    const push = spring(it, tn.sd, time, goal, 0.6 + 0.9 * hash(tn.sd, 5), 'tent') * 1.2
     const steps = Math.max(4, Math.ceil(tn.len / (g.lineH * 0.55)))
     const thick0 = g.cellW * 1.5 * S.anemThick
     let x = x0, y = y0, ang = open, px = x0, py = y0

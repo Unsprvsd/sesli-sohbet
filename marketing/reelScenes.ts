@@ -60,7 +60,7 @@ export type ReelScene = Scene & {
   /** camera to start with when this scene is picked */
   cam: Partial<Cam>
   /** instead of the scrolling code: a panel that shows the functions running (vizPanels.ts) */
-  viz?: 'graph' | 'seedmap'
+  viz?: 'graph' | 'seedmap' | 'cgraph'
   mount: (canvas: HTMLCanvasElement, stage: HTMLElement) => ReelMounted
 }
 

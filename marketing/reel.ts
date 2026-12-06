@@ -9,6 +9,8 @@ import { startTankReel } from './tankReel'
 import { REEL_SCENES, reelOpts, reelView, type Cam, type ReelMounted, type ReelScene } from './reelScenes'
 import { FEED_SCENES } from './feedScene'
 import { SEED_SCENES } from './seedScene'
+import { COLLISION_SCENES } from './collisionScene'
+import { drawCollision } from './collisionPanels'
 import { drawSeedMap } from './seedPanel'
 import { drawViz } from './vizPanels'
 import { drawCodePanel, firstGoodLine, stripComments, tokenize, type PanelState } from './codePanel'
@@ -44,7 +46,7 @@ const CODE_FOR: Record<string, string> = {
 const codeFileFor = (s: Scene) => ('code' in s ? `/src/${(s as ReelScene).code}` : null) ?? fileNames.find((f) => f.endsWith('/' + (CODE_FOR[s.id] ?? s.id + '.ts'))) ?? fileNames[0]
 
 /** reel scenes (one asset alone) first, then every studio scene */
-const ALL: Scene[] = [...SEED_SCENES, ...FEED_SCENES, ...REEL_SCENES, ...SCENES]
+const ALL: Scene[] = [...COLLISION_SCENES, ...SEED_SCENES, ...FEED_SCENES, ...REEL_SCENES, ...SCENES]
 
 const reel = $<HTMLCanvasElement>('reel')
 const g = reel.getContext('2d')!
@@ -60,7 +62,7 @@ const pageSize = () => cam.screen.split('x').map(Number) as [number, number]
 const panel: PanelState = { file: '', lines: [], startLine: 1, speed: 1.6, fps: 30 }
 
 // ---------------- controls ----------------
-for (const [label, list] of [['reel: procedural generation', SEED_SCENES], ['reel: functions running', FEED_SCENES], ['reel: one asset alone', REEL_SCENES], ['studio scenes', SCENES]] as const) {
+for (const [label, list] of [['reel: collision', COLLISION_SCENES], ['reel: procedural generation', SEED_SCENES], ['reel: functions running', FEED_SCENES], ['reel: one asset alone', REEL_SCENES], ['studio scenes', SCENES]] as const) {
   const grp = document.createElement('optgroup')
   grp.label = label
   for (const s of list) grp.appendChild(new Option(s.name, s.id))
@@ -307,6 +309,7 @@ function draw(now: number) {
   // the code panel (or, for "functions running" scenes, the live view of the calls)
   const viz = (scene as ReelScene).viz
   if (viz === 'seedmap') drawSeedMap(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000)
+  else if (viz === 'cgraph') drawCollision(viz, g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000, panel.fps)
   else if (viz) drawViz(viz, g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000, panel.fps)
   else drawCodePanel(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, panel, t)
 }

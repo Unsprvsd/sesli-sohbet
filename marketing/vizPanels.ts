@@ -138,7 +138,7 @@ function direct(now: number) {
 }
 
 // ---------------- drawing helpers ----------------
-function frameBox(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, title: string, fps: number, now: number) {
+export function frameBox(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, title: string, fps: number, now: number) {
   const headH = 58
   g.fillStyle = C.bg
   g.fillRect(x, y, w, h)
@@ -169,7 +169,7 @@ function frameBox(g: CanvasRenderingContext2D, x: number, y: number, w: number, 
 }
 
 /** one line of real code in its colours; returns the x after it */
-function codeLine(g: CanvasRenderingContext2D, toks: Tok[], x: number, y: number, maxX: number, alpha = 1, trim = false) {
+export function codeLine(g: CanvasRenderingContext2D, toks: Tok[], x: number, y: number, maxX: number, alpha = 1, trim = false) {
   g.globalAlpha = alpha
   let cx = x
   let first = trim
@@ -186,7 +186,7 @@ function codeLine(g: CanvasRenderingContext2D, toks: Tok[], x: number, y: number
 }
 
 /** "name value" chips in a row; returns the width used */
-function chips(g: CanvasRenderingContext2D, vals: [string, string][], x: number, y: number, size: number, alpha = 1) {
+export function chips(g: CanvasRenderingContext2D, vals: [string, string][], x: number, y: number, size: number, alpha = 1) {
   g.font = `${size}px ${FONT}`
   g.textBaseline = 'middle'
   let cx = x
@@ -203,7 +203,7 @@ function chips(g: CanvasRenderingContext2D, vals: [string, string][], x: number,
   return cx - x
 }
 
-const fade = (now: number, at: number, life: number) => Math.max(0, 1 - (now - at) / life)
+export const fade = (now: number, at: number, life: number) => Math.max(0, 1 - (now - at) / life)
 
 // ---------------- the function graph ----------------
 type GNode = { id: string; label: string; u: number; v: number; fn?: string }

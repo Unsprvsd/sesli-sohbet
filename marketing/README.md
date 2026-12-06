@@ -64,6 +64,28 @@ Note: fish swim slowly; in a few seconds they may stay near one edge of the view
 and keeps the first part of the chosen length where no fish touches an edge of its water box
 (a fish stopped at the edge looks like hitting a wall). Status shows where it was cut.
 
+## Reels that show the logic (top of the scene list)
+
+Instead of the scrolling code, these scenes draw their own panel (`viz` on the scene,
+`reel.ts` picks the drawer). All numbers are REAL: they come from the running app code.
+- **feed + scare · function graph** (`feedScene.ts`, `vizPanels.ts`, `trace.ts`): the real
+  aquarium (2 clownfish + 1 angelfish, no rainbowfish: user). A scripted pointer drops food twice
+  (fish race, the first mouth eats: puff), then double-clicks a wave (fish flee). Camera follows
+  the food / wave; fish start apart. Real calls (addPellet, puff, onAte, waves.add, scare) are
+  written to the trace; the panel is a call graph with pulses + the running function's lines.
+- **procedural generation** (`seedScene.ts`, `seedPanel.ts`): tank seeds, 4 s each (5 = 20 s),
+  camera flies left -> right per tank. Buttons: new random tank / keep it / remove last / clear
+  list / play kept (kept list in localStorage `reel-maker:seeds`; recording plays the kept ones).
+  Between tanks: fade to black, seed changes while black, stays black until both tank workers
+  show the new seed (`ready(seed)` in tankReel.ts), then fade in. Panel = black-and-white blurred
+  noise map: the seed's real random numbers (`rng` from decorSeed.ts) + every placed object.
+- **angelfish through plants · function graph** (`collisionScene.ts`, `collisionPanels.ts`): one
+  angelfish weaves LOW (14-32 % of the water) through 4 green plants and turns inside the row;
+  water + floor shown. The plants worker reports every stem / leaf push + spring
+  (`decorProbe` in decor.ts, off in the app -> `tankProbe`); panel = call graph page -> worker
+  -> fishPush -> spring with live d / goal / p.
+- Scenes can drive the camera themselves (`camX`) and restart their script on record (`onRecord`).
+
 ## Reel ideas
 
 - Aquarium: clownfish / angelfish / rainbowfish v3 + `fish3.ts`
