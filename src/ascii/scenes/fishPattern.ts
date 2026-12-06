@@ -27,6 +27,7 @@ export type PatternSettings = {
   shadeVary: number
   tailVary: number
   hueVary: number
+  satVary: number
 }
 
 /** the pattern of one fish, ready to look up */
@@ -37,6 +38,8 @@ export type FishLook = {
   tailShift: number
   /** colour slides a little to its neighbours on the colour wheel (degrees, + / -) */
   hue: number
+  /** colour strength: 1 = as set, > 1 more vivid (more orange), < 1 paler */
+  sat: number
   /** grid index of (u, v, flank 0 / 1) */
   at: (u: number, v: number, flank: number) => number
   /** extra mark: > 0 = white, < 0 = dark (soft edge, |x| > 0.5 = drawn) */
@@ -188,6 +191,7 @@ export function makeFishLook(seed: number, kind: string, S: PatternSettings, hei
   const tailShift = R(-1, 1) * S.tailVary
   // (drawn last, so the marks above stay the same for a seed)
   const hue = R(-1, 1) * S.hueVary
+  const sat = 1 + R(-1, 1) * S.satVary
   const mark = new Float32Array(N * N * 2), white = new Float32Array(N * N * 2), dark = new Float32Array(N * N * 2)
   for (let fl = 0; fl < 2; fl++)
     for (let iv = 0; iv < N; iv++)
@@ -211,5 +215,5 @@ export function makeFishLook(seed: number, kind: string, S: PatternSettings, hei
     const iv = Math.min(N - 1, Math.max(0, Math.round(v * (N - 1))))
     return (flank * N + iv) * N + iu
   }
-  return { shade, tailShift, hue, at, mark, white, dark }
+  return { shade, tailShift, hue, sat, at, mark, white, dark }
 }

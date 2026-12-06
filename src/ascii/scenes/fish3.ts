@@ -82,10 +82,12 @@ const base = () => ({
   sideDiffer: 0.3, // 0 = both flanks the same .. 1 = quite different
   shadeVary: 0.08, // body a bit lighter / darker per fish
   tailVary: 0, // tail colour starts at another place per fish (only with tailBlend)
-  hueVary: 10, // colour slides up to this many degrees to its neighbours (orange -> redder / yellower)
+  hueVary: 4, // colour slides up to this many degrees to its neighbours (keep small: same colour)
+  satVary: 0.2, // colour strength per fish: a bit more vivid / a bit paler (0.2 = +-20 %)
 })
 export type Fish3Settings = ReturnType<typeof base>
 export const FISH3: Fish3Settings = base()
+FISH3.hueVary = 0 // clownfish: never towards yellow, only more / less orange (satVary)
 applyFinal(FISH3, 'fish3')
 // angelfish: silver body (blue-grey shadow -> silver -> white), dark slate stripes,
 // pale gold flashes; its parts sheets: angel3dp / angel3dq (tools/fish3d.py --parts)
@@ -156,21 +158,22 @@ export const fish3Size = (videoKind: string) => FISH3_BY_VIDEO[videoKind]?.S.siz
 // colour tables per settings (letter by letter gradient, 16 steps; 8 head -> tail mix steps)
 const STEPS = 16
 const tabCache = new WeakMap<Fish3Settings, Map<string, ReturnType<typeof makeTables>>>()
-/** turn a colour around the colour wheel by `deg` degrees (same lightness, same strength) */
-function hueTurn(c: number[], deg: number) {
-  if (!deg) return c
+/** turn a colour around the colour wheel by `deg` degrees and scale its strength by `sat`
+ *  (same lightness) */
+function hueTurn(c: number[], deg: number, sat = 1) {
+  if (!deg && sat === 1) return c
   const [r, g, b] = c.map((v) => v / 255)
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn
   if (d < 1e-6) return c
-  const s = d / (1 - Math.abs(2 * l - 1))
+  const s = Math.min(1, (d / (1 - Math.abs(2 * l - 1))) * sat)
   let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4
   h = (((h * 60 + deg) % 360) + 360) % 360
   const C = (1 - Math.abs(2 * l - 1)) * s, X = C * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - C / 2
   const [a, bb, cc] = h < 60 ? [C, X, 0] : h < 120 ? [X, C, 0] : h < 180 ? [0, C, X] : h < 240 ? [0, X, C] : h < 300 ? [X, 0, C] : [C, 0, X]
   return [a, bb, cc].map((v) => Math.round((v + m) * 255))
 }
-function makeTables(S: Fish3Settings, hue = 0) {
-  const H = (h: string) => hueTurn(hex(h), hue)
+function makeTables(S: Fish3Settings, hue = 0, sat = 1) {
+  const H = (h: string) => hueTurn(hex(h), hue, sat)
   const oD = H(S.orangeDark), oM = H(S.orange), oL = H(S.orangeLight)
   const wS = hex(S.whiteShade), wW = hex(S.white)
   const orangeAt = (t: number) => (t < 0.5 ? mix(oD, oM, t * 2) : mix(oM, oL, (t - 0.5) * 2))
@@ -189,15 +192,16 @@ function makeTables(S: Fish3Settings, hue = 0) {
   return { mainCol, wTab, step, BL, edge: rgb(H(S.edge)) }
 }
 /** colour tables per settings + hue turn (whole degrees, so fish share tables) */
-function colourTables(S: Fish3Settings, hue = 0) {
+function colourTables(S: Fish3Settings, hue = 0, sat = 1) {
   const h = Math.round(hue)
-  const key = [S.orangeDark, S.orange, S.orangeLight, S.white, S.whiteShade, S.edge, S.tailBlend, S.tailDark, S.tailColor, S.tailLight, h].join('|')
+  const st = Math.round(sat * 50) / 50 // 2 % steps, so fish share tables
+  const key = [S.orangeDark, S.orange, S.orangeLight, S.white, S.whiteShade, S.edge, S.tailBlend, S.tailDark, S.tailColor, S.tailLight, h, st].join('|')
   let m = tabCache.get(S)
   if (!m) tabCache.set(S, (m = new Map()))
   let t = m.get(key)
   if (!t) {
     if (m.size > 200) m.clear() // old knob values
-    m.set(key, (t = makeTables(S, h)))
+    m.set(key, (t = makeTables(S, h, st)))
   }
   return t
 }
@@ -205,7 +209,7 @@ function colourTables(S: Fish3Settings, hue = 0) {
 // each fish's own pattern, worked out once (again only when its seed or the knobs change)
 const lookCache = new WeakMap<Fish2, { key: string; look: FishLook }>()
 function lookOf(f: Fish2, S: Fish3Settings, kinds: Kinds3): FishLook {
-  const key = [f.seed, kinds.uv, S.patterns, S.patternAmount, S.patternColours, S.patternSize, S.markWarp, S.markWarpSize, S.sideDiffer, S.shadeVary, S.tailVary, S.hueVary].join('|')
+  const key = [f.seed, kinds.uv, S.patterns, S.patternAmount, S.patternColours, S.patternSize, S.markWarp, S.markWarpSize, S.sideDiffer, S.shadeVary, S.tailVary, S.hueVary, S.satVary].join('|')
   let c = lookCache.get(f)
   if (!c || c.key !== key) {
     c = { key, look: makeFishLook(f.seed, kinds.uv, S, kinds.hu) }
@@ -376,7 +380,7 @@ export class Fish3Layer {
       const S = look.S
       // this fish's own pattern (+ its own small colour turn)
       const pat = lookOf(f, S, look.kinds)
-      const { mainCol, wTab, step, BL, edge: edgeCol } = colourTables(S, pat.hue)
+      const { mainCol, wTab, step, BL, edge: edgeCol } = colourTables(S, pat.hue, pat.sat)
       const b = f.box(this.H)
       // the letter grid moves with the fish: shift by its part-cell position
       const ox = ((f.x % cellW) + cellW) % cellW
