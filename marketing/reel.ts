@@ -65,12 +65,12 @@ for (const [label, list] of [['reel: one asset alone', REEL_SCENES], ['studio sc
 for (const f of fileNames) $<HTMLSelectElement>('code').add(new Option(f.replace('/src/', ''), f))
 
 const SAVE_KEY = 'reel-maker:v1'
-type Saved = { scene?: string; code?: string; start?: number; speed?: number; split?: number; handle?: string; stats?: string; cam?: typeof cam; opts?: typeof reelOpts; look?: typeof look }
+type Saved = { scene?: string; code?: string; start?: number; speed?: number; split?: number; handle?: string; stats?: string; cam?: typeof cam; opts?: typeof reelOpts; look2?: typeof look }
 const load = (): Saved => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}') } catch { return {} } }
 const save = () => {
   const v: Saved = {
     scene: scene.id, code: $<HTMLSelectElement>('code').value, start: panel.startLine, speed: panel.speed, split,
-    handle: $<HTMLInputElement>('handle').value, stats: $<HTMLInputElement>('stats').value, cam, opts: reelOpts, look,
+    handle: $<HTMLInputElement>('handle').value, stats: $<HTMLInputElement>('stats').value, cam, opts: reelOpts, look2: look,
   }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(v)) } catch { /* storage blocked: fine */ }
 }
@@ -189,7 +189,9 @@ document.querySelectorAll<HTMLButtonElement>('#lengths button').forEach((b) => {
 
 // ---------------- drawing ----------------
 // look of the scene picture (not the code panel): brightness / contrast / colour strength, 1 = as drawn
-const look = { brightness: 1, contrast: 1, saturate: 1 }
+/** reels start brighter (user): 1.4 keeps every letter and makes the whites shine */
+const LOOK_DEFAULT = { brightness: 1.4, contrast: 1, saturate: 1 }
+const look = { ...LOOK_DEFAULT }
 const lookFilter = () => look.brightness === 1 && look.contrast === 1 && look.saturate === 1
   ? 'none'
   : `brightness(${look.brightness}) contrast(${look.contrast}) saturate(${look.saturate})`
@@ -397,7 +399,7 @@ if (was.handle !== undefined) $<HTMLInputElement>('handle').value = was.handle
 if (was.stats !== undefined) $<HTMLInputElement>('stats').value = was.stats
 if (was.cam) Object.assign(cam, was.cam)
 if (was.opts) Object.assign(reelOpts, { variety: 0.3 }, was.opts)
-if (was.look) Object.assign(look, was.look)
+if (was.look2) Object.assign(look, was.look2) // (look2: older saved looks at 1 are ignored)
 // look sliders (live preview; recordings use them too)
 const syncLook = () => {
   for (const k of ['brightness', 'contrast', 'saturate'] as const) {
@@ -408,7 +410,7 @@ const syncLook = () => {
 for (const k of ['brightness', 'contrast', 'saturate'] as const) {
   $<HTMLInputElement>(`look-${k}`).oninput = (e) => { look[k] = Number((e.target as HTMLInputElement).value); syncLook(); save() }
 }
-$('look-reset').onclick = () => { Object.assign(look, { brightness: 1, contrast: 1, saturate: 1 }); syncLook(); save() }
+$('look-reset').onclick = () => { Object.assign(look, LOOK_DEFAULT); syncLook(); save() }
 syncLook()
 // the same look on a video already recorded (scene area only) -> <name>-look.mp4
 $('look-apply').onclick = async () => {

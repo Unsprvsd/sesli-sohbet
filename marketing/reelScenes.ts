@@ -117,7 +117,7 @@ function fishScene(which: 'clown' | 'angel' | 'rainbow', name: string): ReelScen
     name: `fish: ${name}`,
     note: 'several fish v3 of one kind, each its own pattern, swimming inside the camera view (no tank drawn)',
     code: 'ascii/scenes/fish3.ts',
-    codeStart: /^ {2}draw\(time/,
+    codeStart: /^ {6}for \(let y = 0; y < bh; y\+\+\) \{/, // the per-letter loop: letter, colour, eye, fin, sparkle
     cam: { zoom: 3.5, x: 0.5, x2: 0.5, y: 0.5, follow: false },
     mount: (canvas) => {
       const vary = patternVariety() // close to the standard look (user)
@@ -150,7 +150,8 @@ function plantScene(id: string, name: string, item: DecorItem, cam: Partial<Cam>
     name: `plant + fish: ${name}`,
     note: 'one decor plant on black (tank plants layer, no water / floor) + fish; plants bend away from the fish, fish hide behind the plant',
     code: 'ascii/scenes/decor.ts',
-    codeStart: item.kind === 'anemone' ? /^function anemone\(/ : /^function plant\(/,
+    // drawing code: the anemone's tentacle loop / the plant's sway wave + leaves
+    codeStart: item.kind === 'anemone' ? /^ {4}const steps = Math\.max\(4/ : /^ {2}const swayX = /,
     cam: { x: 0.5, x2: 0.5, follow: false, ...cam },
     mount: (canvas, stage) => {
       let run: FishRun | null = null
@@ -198,7 +199,7 @@ function circlesScene(which: 'clown' | 'angel', name: string): ReelScene {
     name: `3 ${name}: one in front, two circling behind`,
     note: `one ${name.replace(/fish$/, 'fish')} at the front glass; two further back swim circles (flat ring, opposite sides)`,
     code: 'ascii/scenes/fish3.ts',
-    codeStart: /^ {2}draw\(time/,
+    codeStart: /^ {6}for \(let y = 0; y < bh; y\+\+\) \{/, // the per-letter loop: letter, colour, eye, fin, sparkle
     cam: { zoom: 3.5, x: 0.5, x2: 0.5, y: 0.5, follow: false },
     mount: (canvas) => {
       const vary = patternVariety() // close to the standard clownfish (user)
@@ -303,7 +304,7 @@ function walkthroughScene(): ReelScene {
     name: 'aquarium walkthrough: 4 small clownfish (at the anemone), 2 angelfish, 3 small rainbowfish',
     note: 'the whole tank; the camera glides from one end to the other (camera start / end)',
     code: 'ascii/scenes/tankview.ts',
-    codeStart: /^export function runTankView\(/,
+    codeStart: /^ {2}const bgFrame = /, // water, light, letter grid -> drawGrid -> plantFrame
     cam: { zoom: 2.2, x: 0, x2: 1, y: 0.55, follow: false },
     mount: (canvas, stage) => {
       const vary = patternVariety() // near-standard patterns (user)
