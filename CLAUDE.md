@@ -321,6 +321,12 @@ Discord/
   (default 0.3 = near-standard patterns) kept -> marketing/out/clown-circles-v2.mp4.
   Also: angelfish circles (angel-clean.mp4) and aquarium walkthrough (aquarium-walk.mp4: whole tank,
   camera left -> right, 3 small clown AT THE ANEMONE (aquarium-walk-anemone.mp4) + angel + small rainbow). Recorder: "clean part only", look sliders.
+  FINAL STATE (2026-12-06, all local): walkthrough = 9 fish (4 small clown at the anemone, 2 angel,
+  3 small rainbow); look default brightness 1.4; code panel starts INSIDE the drawing code
+  (`codeStart` per scene); every MP4 = yuv420p TV range BT.709 tagged (full-range JPEG-style
+  output looked pale). Latest videos: aquarium-walk-bright, clown-bright, angel-bright.mp4.
+  Captions + hashtags were written in chat (coding style, true to how it's built: fish shapes
+  come from video picture sheets, so never claim "no images").
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
