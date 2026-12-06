@@ -7,15 +7,14 @@
 
 import type { Mounted, Scene } from '../src/studio/scenes'
 import type { DecorItem } from '../src/ascii/scenes/decor'
-import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, startFish3 } from '../src/ascii/scenes/fish3'
-import { Fish2 } from '../src/ascii/scenes/fish2'
+import { startFishReel } from './fishReel'
 import { startTankReel } from './tankReel'
 
 export type Cam = { screen: string; zoom: number; x: number; x2: number; y: number; follow: boolean }
 
 /** look of the one-asset scenes (set by the reel page before a scene starts) */
-export type Look = { letter: number; size: number }
-export const reelLook: Look = { letter: 3, size: 4 }
+export type Look = { letter: number; size: number; fill: number }
+export const reelLook: Look = { letter: 3, size: 4, fill: 0.5 }
 
 export type ReelMounted = Mounted & {
   /** the point the camera follows (page CSS px), if the scene has one */
@@ -40,58 +39,19 @@ const FISH_COUNT = 3
 
 // size = times the studio size (final.json: clown 0.6, angel 0.8, rainbow 1) -> all about 2.4
 function fishScene(which: 'clown' | 'angel' | 'rainbow', name: string, size: number): ReelScene {
-  const S = { clown: FISH3, angel: FISH3_ANGEL, rainbow: FISH3_RAINBOW }[which]
   return {
     ...base,
     id: `reel-fish-${which}`,
     name: `fish: ${name} × ${FISH_COUNT}`,
-    note: `${FISH_COUNT} fish v3, each its own pattern, big + small letters, in the tank water box (no tank drawn)`,
+    note: `${FISH_COUNT} fish v3, each its own pattern + its own worker thread, big + small letters`,
     code: 'ascii/scenes/fish3.ts',
     codeStart: /^ {2}draw\(time/,
     cam: REEL_CAM,
-    look: { letter: 3, size }, // letter 3: solid + smooth (4-5 looked striped at this size)
+    look: { letter: 3, size, fill: 0.5 }, // letter 3: solid + smooth (4-5 looked striped at this size)
     mount: (canvas) => {
-      // big fish, small letters (restored when the scene stops)
-      const was = { fontSize: S.fontSize, sizeMul: S.sizeMul }
-      S.fontSize = reelLook.letter
-      S.sizeMul = was.sizeMul * reelLook.size
-      const run = startFish3(canvas, which)
-      const fl = run.layer
-      // water box = almost the whole scene area (the tank box left the lower half empty);
-      // further back = a bit smaller, towards the middle (a little depth)
-      const box = (z: number) => {
-        const k = 1 - 0.15 * Math.max(0, Math.min(1, z))
-        const cx = fl.W / 2, cy = fl.H / 2
-        return { top: cy - fl.H * 0.46 * k, floor: cy + fl.H * 0.46 * k, left: cx - fl.W * 0.5 * k, right: cx + fl.W * 0.5 * k }
-      }
-      fl.boxAt = box
-      fl.surfaceAt = (z) => box(z).top
-      // the scene makes one fish; add the others (each new Fish2 = a new random pattern seed)
-      let raf = 0
-      const fill = () => {
-        raf = requestAnimationFrame(fill)
-        if (fl.fish.length >= 1 && fl.fish.length < FISH_COUNT && fl.W > 0) {
-          while (fl.fish.length < FISH_COUNT) {
-            const f = new Fish2(fl.W, fl.H, fl.kinds.video)
-            f.sizeMul = S.sizeMul
-            fl.fish.push(f)
-          }
-        }
-      }
-      raf = requestAnimationFrame(fill)
-      return {
-        stop: () => {
-          cancelAnimationFrame(raf)
-          run.stop()
-          S.fontSize = was.fontSize
-          S.sizeMul = was.sizeMul
-        },
-        actions: { 'new fish': run.newFish, 'new pattern': run.newPattern, 'turn now': run.turnNow },
-        focus: () => {
-          const f = fl.fish[0]
-          return f ? { x: f.x, y: f.y } : null
-        },
-      }
+      // each fish in its own worker (3 CPU cores at once), unchanged fish code (fish3.ts)
+      const run = startFishReel(canvas, { which, count: FISH_COUNT, letter: reelLook.letter, sizeMul: reelLook.size, cellFill: reelLook.fill })
+      return { stop: run.stop, focus: run.focus }
     },
   }
 }
@@ -105,7 +65,7 @@ function plantAlone(id: string, name: string, item: DecorItem, size: number): Re
     code: 'ascii/scenes/decor.ts',
     codeStart: item.kind === 'anemone' ? /^function anemone\(/ : /^function plant\(/,
     cam: REEL_CAM,
-    look: { letter: 3, size },
+    look: { letter: 3, size, fill: 0.5 },
     mount: (canvas) => ({
       stop: startTankReel(canvas, undefined, undefined, undefined, {
         parts: ['plants'],

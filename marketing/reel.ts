@@ -126,6 +126,8 @@ function syncCam() {
   $<HTMLInputElement>('asset').value = String(reelLook.size)
   $('letterVal').textContent = String(reelLook.letter)
   $('assetVal').textContent = `${reelLook.size.toFixed(2)}×`
+  $<HTMLInputElement>('fill').value = String(reelLook.fill)
+  $('fillVal').textContent = reelLook.fill.toFixed(2)
   sizeStage()
 }
 
@@ -159,7 +161,7 @@ function selectScene(s: Scene, keepCode = false) {
 }
 
 $<HTMLSelectElement>('scene').onchange = (e) => selectScene(ALL.find((s) => s.id === (e.target as HTMLSelectElement).value) ?? ALL[0])
-for (const [id, key] of [['letter', 'letter'], ['asset', 'size']] as const) {
+for (const [id, key] of [['letter', 'letter'], ['asset', 'size'], ['fill', 'fill']] as const) {
   $<HTMLInputElement>(id).oninput = (e) => {
     reelLook[key] = Number((e.target as HTMLInputElement).value)
     syncCam()
@@ -358,7 +360,7 @@ $('speedVal').textContent = String(panel.speed)
 if (was.handle !== undefined) $<HTMLInputElement>('handle').value = was.handle
 if (was.stats !== undefined) $<HTMLInputElement>('stats').value = was.stats
 if (was.cam) Object.assign(cam, was.cam)
-if (was.look) Object.assign(reelLook, was.look)
+if (was.look) Object.assign(reelLook, { fill: 0.5 }, was.look)
 syncCam()
 
 document.fonts.load(`24px 'JetBrains Mono'`).finally(() => {
