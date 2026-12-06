@@ -102,6 +102,21 @@ function marketingSave(): Plugin {
             rmSync(frames, { recursive: true, force: true })
             res.end(`saved marketing/out/${name}.mp4 (1080 x 1920, ${fps} fps, for Instagram)`)
           })
+        } else if (url.pathname === '/look') {
+          // the reel page's look on a recorded video, scene area only (top h px): same math as the
+          // canvas filter brightness(b) contrast(c) saturate(s) -> <name>-look.mp4 (original kept)
+          const num = (k: string, lo: number, hi: number, d: number) => Math.min(hi, Math.max(lo, Number(url.searchParams.get(k)) || d))
+          const b = num('b', 0.1, 4, 1), c = num('c', 0.1, 4, 1), s = num('s', 0, 4, 1), h = Math.round(num('h', 2, 1920, 1152) / 2) * 2
+          const src = resolve(dir, `${name}.mp4`)
+          const out = resolve(dir, `${name}-look.mp4`)
+          const ch = `clip(((val/255)*${b}-0.5)*${c}+0.5\\,0\\,1)*255`
+          const filter = `[0:v]split[all][top];[top]crop=iw:${h}:0:0,lutrgb=r='${ch}':g='${ch}':b='${ch}',hue=s=${s}[t];[all][t]overlay=0:0`
+          const args = ['-y', '-i', src, '-filter_complex', filter, '-c:v', 'libx264', '-preset', 'slow', '-crf', '17',
+            '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out]
+          execFile('ffmpeg', args, (err) => {
+            if (err) { fail(`ffmpeg failed: ${String(err).slice(0, 300)}`); return }
+            res.end(`saved marketing/out/${name}-look.mp4 (brightness ${b}, contrast ${c}, colour ${s}; scene area only)`)
+          })
         } else {
           res.statusCode = 404
           res.end('unknown step')

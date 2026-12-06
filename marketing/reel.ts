@@ -65,12 +65,12 @@ for (const [label, list] of [['reel: one asset alone', REEL_SCENES], ['studio sc
 for (const f of fileNames) $<HTMLSelectElement>('code').add(new Option(f.replace('/src/', ''), f))
 
 const SAVE_KEY = 'reel-maker:v1'
-type Saved = { scene?: string; code?: string; start?: number; speed?: number; split?: number; handle?: string; stats?: string; cam?: typeof cam; opts?: typeof reelOpts }
+type Saved = { scene?: string; code?: string; start?: number; speed?: number; split?: number; handle?: string; stats?: string; cam?: typeof cam; opts?: typeof reelOpts; look?: typeof look }
 const load = (): Saved => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}') } catch { return {} } }
 const save = () => {
   const v: Saved = {
     scene: scene.id, code: $<HTMLSelectElement>('code').value, start: panel.startLine, speed: panel.speed, split,
-    handle: $<HTMLInputElement>('handle').value, stats: $<HTMLInputElement>('stats').value, cam, opts: reelOpts,
+    handle: $<HTMLInputElement>('handle').value, stats: $<HTMLInputElement>('stats').value, cam, opts: reelOpts, look,
   }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(v)) } catch { /* storage blocked: fine */ }
 }
@@ -188,6 +188,13 @@ document.querySelectorAll<HTMLButtonElement>('#lengths button').forEach((b) => {
 })
 
 // ---------------- drawing ----------------
+// look of the scene picture (not the code panel): brightness / contrast / colour strength, 1 = as drawn
+const look = { brightness: 1, contrast: 1, saturate: 1 }
+const lookFilter = () => look.brightness === 1 && look.contrast === 1 && look.saturate === 1
+  ? 'none'
+  : `brightness(${look.brightness}) contrast(${look.contrast}) saturate(${look.saturate})`
+const sceneCv = document.createElement('canvas') // the scene layers put together
+const sg = sceneCv.getContext('2d')!
 const follow = { x: 0, y: 0 } // smoothed camera centre in follow mode
 let followAt = NaN // time of the last follow step (NaN = jump straight to the target)
 let frames = 0
@@ -246,12 +253,18 @@ function draw(now: number) {
   g.beginPath()
   g.rect(0, 0, W, sh)
   g.clip()
-  // every canvas of the stage (tank, fish on top, ...) in page order
+  // every canvas of the stage (tank, fish on top, ...) in page order, put together first,
+  // then the look (brightness / contrast / colour) on the whole scene picture at once
+  if (sceneCv.width !== W || sceneCv.height !== sh) { sceneCv.width = W; sceneCv.height = sh }
+  sg.clearRect(0, 0, W, sh)
   for (const c of stage.querySelectorAll('canvas')) {
     if (!c.width || !c.height) continue
     const k = c.width / pw // canvas pixels per page pixel (= density)
-    g.drawImage(c, left * k, top * k, vw * k, vh * k, dx, dy, dw, dh)
+    sg.drawImage(c, left * k, top * k, vw * k, vh * k, dx, dy, dw, dh)
   }
+  g.filter = lookFilter()
+  g.drawImage(sceneCv, 0, 0)
+  g.filter = 'none'
   // the mock app lines (spider / butterfly sit on them), like in the studio
   const base = stage.getBoundingClientRect()
   const X = (px: number) => dx + (px - left) * s
@@ -384,6 +397,29 @@ if (was.handle !== undefined) $<HTMLInputElement>('handle').value = was.handle
 if (was.stats !== undefined) $<HTMLInputElement>('stats').value = was.stats
 if (was.cam) Object.assign(cam, was.cam)
 if (was.opts) Object.assign(reelOpts, { variety: 0.3 }, was.opts)
+if (was.look) Object.assign(look, was.look)
+// look sliders (live preview; recordings use them too)
+const syncLook = () => {
+  for (const k of ['brightness', 'contrast', 'saturate'] as const) {
+    $<HTMLInputElement>(`look-${k}`).value = String(look[k])
+    $(`look-${k}-val`).textContent = look[k].toFixed(2)
+  }
+}
+for (const k of ['brightness', 'contrast', 'saturate'] as const) {
+  $<HTMLInputElement>(`look-${k}`).oninput = (e) => { look[k] = Number((e.target as HTMLInputElement).value); syncLook(); save() }
+}
+$('look-reset').onclick = () => { Object.assign(look, { brightness: 1, contrast: 1, saturate: 1 }); syncLook(); save() }
+syncLook()
+// the same look on a video already recorded (scene area only) -> <name>-look.mp4
+$('look-apply').onclick = async () => {
+  const src = $<HTMLInputElement>('look-src').value.trim().replace(/\.mp4$/i, '')
+  status(`applying the look to ${src}.mp4…`)
+  try {
+    status(await post(`/__marketing/look?name=${encodeURIComponent(src)}&b=${look.brightness}&c=${look.contrast}&s=${look.saturate}&h=${Math.round(H * split)}`))
+  } catch (e) {
+    status(`failed: ${String(e)}`)
+  }
+}
 syncCam()
 
 document.fonts.load(`24px 'JetBrains Mono'`).finally(() => {
