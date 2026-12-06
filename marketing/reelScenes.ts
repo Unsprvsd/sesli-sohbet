@@ -12,6 +12,7 @@ import type { DecorItem } from '../src/ascii/scenes/decor'
 import { FISH3_BY_VIDEO, fish3Size, startFish3 } from '../src/ascii/scenes/fish3'
 import { FISH2, Fish2 } from '../src/ascii/scenes/fish2'
 import { tankBoxAt, tankGeo, tankSurfaceY } from '../src/ascii/scenes/tankview'
+import { currentDecor } from '../src/ascii/scenes/decorSeed'
 import { fishNearOf } from '../src/ascii/scenes/aquarium'
 import { startTankReel } from './tankReel'
 
@@ -285,7 +286,7 @@ function circlesScene(which: 'clown' | 'angel', name: string): ReelScene {
  *  decor (depth map), stones / wood are solid (tankGeo). */
 function walkthroughScene(): ReelScene {
   // who swims in the tank: kind + size (× the kind's normal size; "small" = 0.75)
-  const CAST: { kind: string; size: number }[] = [
+  const CAST: { kind: string; size: number }[] = [ // clownfish stay around the anemone
     { kind: 'clown-video', size: 0.75 },
     { kind: 'clown-video', size: 0.75 },
     { kind: 'clown-video', size: 0.75 },
@@ -295,7 +296,7 @@ function walkthroughScene(): ReelScene {
   return {
     ...base,
     id: 'reel-aquarium-walk',
-    name: 'aquarium walkthrough: 3 small clownfish, 1 angelfish, 1 small rainbowfish',
+    name: 'aquarium walkthrough: 3 small clownfish (at the anemone), 1 angelfish, 1 small rainbowfish',
     note: 'the whole tank; the camera glides from one end to the other (camera start / end)',
     code: 'ascii/scenes/tankview.ts',
     codeStart: /^export function runTankView\(/,
@@ -317,6 +318,23 @@ function walkthroughScene(): ReelScene {
       fl.surfaceAt = (z) => tankSurfaceY(fl.H, z)
       fl.boxAt = (z) => tankBoxAt(fl.W, fl.H, z)
       fl.geoAt = () => (fl.W > 0 && fl.H > 0 ? tankGeo(fl.W, fl.H, FISH2.tankDepth * fl.H) : null)
+      /** around the anemone (screen x / y, depth px): a bit left / right, from just above the
+       *  floor up to the tentacle tops, a bit in front of / behind it. null = no anemone */
+      const anemoneZone = () => {
+        const a = currentDecor().find((it) => it.kind === 'anemone')
+        if (!a) return null
+        const b = tankBoxAt(fl.W, fl.H, a.t)
+        const D = FISH2.tankDepth * fl.H
+        const x = b.left + a.u * (b.right - b.left)
+        const tall = (b.floor - b.top) * Math.min(0.5, a.size * 1.1) // about the tentacle height
+        const hw = fl.W * 0.045 // close around it (a wider / higher zone had them among the plants)
+        return {
+          x0: x - hw, x1: x + hw,
+          y0: b.floor - tall * 0.85, y1: b.floor - tall * 0.1,
+          z0: Math.max(0, a.t - 0.1) * D, z1: Math.min(1, a.t + 0.1) * D,
+        }
+      }
+      const home = new WeakSet<Fish2>() // clownfish already placed at the anemone
       let raf = 0
       const cast = () => {
         raf = requestAnimationFrame(cast)
@@ -325,6 +343,25 @@ function walkthroughScene(): ReelScene {
         while (fl.fish.length < CAST.length) fl.fish.push(new Fish2(fl.W, fl.H, CAST[fl.fish.length].kind))
         // the first fish was made by the scene as a clownfish = CAST[0]; sizes every frame
         fl.fish.forEach((f, i) => { f.sizeMul = fish3Size(CAST[i].kind) * CAST[i].size })
+        // clownfish live in the anemone: a new swim target outside its zone -> a place near it
+        const zone = anemoneZone()
+        if (!zone) return
+        fl.fish.forEach((f, i) => {
+          if (CAST[i].kind !== 'clown-video') return
+          const st = f as unknown as Steer
+          if (!home.has(f)) {
+            // start right at the anemone
+            home.add(f)
+            f.x = zone.x0 + Math.random() * (zone.x1 - zone.x0)
+            f.y = zone.y0 + Math.random() * (zone.y1 - zone.y0)
+            f.zPos = zone.z0 + Math.random() * (zone.z1 - zone.z0)
+          }
+          const inside = st.tx >= zone.x0 && st.tx <= zone.x1 && st.ty >= zone.y0 && st.ty <= zone.y1 && st.tz >= zone.z0 && st.tz <= zone.z1
+          if (inside) return
+          st.tx = zone.x0 + Math.random() * (zone.x1 - zone.x0)
+          st.ty = zone.y0 + Math.random() * (zone.y1 - zone.y0)
+          st.tz = zone.z0 + Math.random() * (zone.z1 - zone.z0)
+        })
       }
       raf = requestAnimationFrame(cast)
       const r = run
