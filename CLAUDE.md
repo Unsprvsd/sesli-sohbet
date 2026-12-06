@@ -294,7 +294,7 @@ Discord/
   -> wave from the LEFT edge, level with the speaker's voice room row (`data-voice-room`), longer
   reach (`loudRange`). 0.2 is a guess: tune after a real-mic test. Tank now in TWO workers (part
   'bg' / 'plants', tankInWorker.ts): plants 23 -> 43 FPS; the studio still runs it on one thread.
-- Own pattern per fish (2026-12-06, local, not pushed): body map sheets `<kind>3du.webp`
+- Own pattern per fish (2026-12-06, LIVE 58a40bb): body map sheets `<kind>3du.webp`
   (`fish3d.py ... --no-sheet --uv`, same pose options as 3dv), `src/ascii/scenes/fishPattern.ts`
   (seed → warped own bands + extra marks + shade + colour strength `satVary` 0.2; hue slide `hueVary` 4°, clownfish 0 — user: never towards yellow; clownfish marks white only;
   size +-6 % `sizeVary`, tail length +-12 % `tailLenVary` = tail piece stretched, `TAIL_ROOT` in fish2.ts), `Fish2.seed` = `seedOf(fish id)` in the aquarium.
