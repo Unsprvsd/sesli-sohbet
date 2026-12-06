@@ -151,8 +151,98 @@ function plantScene(id: string, name: string, item: DecorItem, cam: Partial<Cam>
   }
 }
 
+/** private steering fields of a fish (its target point and rest timer) */
+type Steer = { tx: number; ty: number; tz: number; restLeft: number }
+
+/** 3 clownfish: one near the front glass, two further back swimming round a flat ring
+ *  (left-right + front-back, so we see them turn towards / away from us), on opposite sides */
+function clownCircles(): ReelScene {
+  return {
+    ...base,
+    id: 'reel-clown-circles',
+    name: '3 clownfish: one in front, two circling behind',
+    note: 'one clownfish at the front glass; two further back swim circles (flat ring, opposite sides)',
+    code: 'ascii/scenes/fish3.ts',
+    codeStart: /^ {2}draw\(time/,
+    cam: { zoom: 3.5, x: 0.5, x2: 0.5, y: 0.5, follow: false },
+    mount: (canvas) => {
+      const run = startFish3(canvas, 'clown')
+      viewBox(run)
+      const fl = run.layer
+      // the circling fish must turn tighter + swim a bit faster (one round ~10 s); this
+      // scene only, put back when it stops
+      const turnWas = FISH2.turnRate
+      FISH2.turnRate = 55
+      const D = () => FISH2.tankDepth * fl.H // depth in px (0 front .. D back)
+      const ring = () => ({
+        cx: reelView.w > 0 ? reelView.left + reelView.w / 2 : fl.W / 2,
+        cy: reelView.w > 0 ? reelView.top + reelView.h * 0.45 : fl.H / 2,
+        rx: Math.max(90, (reelView.w > 0 ? reelView.w : fl.W) * 0.27),
+        cz: 0.66 * D(),
+        rz: 0.24 * D(),
+      })
+      let placed = false
+      let raf = 0
+      const direct = () => {
+        raf = requestAnimationFrame(direct)
+        if (fl.fish.length < 1 || fl.W <= 0 || reelView.w <= 0) return
+        while (fl.fish.length < 3) {
+          const f = new Fish2(fl.W, fl.H, 'clown-video')
+          f.sizeMul = fish3Size('clown-video')
+          fl.fish.push(f)
+        }
+        const R = ring()
+        if (!placed) {
+          // start: front fish in the middle at the glass, the other two on the ring
+          placed = true
+          const front = fl.fish[0]
+          front.zPos = 0.03 * D()
+          front.x = R.cx - reelView.w * 0.15
+          front.y = reelView.top + reelView.h * 0.62
+          fl.fish.slice(1).forEach((f, i) => {
+            const a = i * Math.PI
+            f.x = R.cx + R.rx * Math.cos(a)
+            f.zPos = R.cz + R.rz * Math.sin(a)
+            f.y = R.cy + (i ? 0.06 : -0.04) * reelView.h
+            f.yaw = Math.PI / 2 + a // already swimming along the ring
+            f.speedMul = 1.5
+          })
+        }
+        // front fish: at the front glass, slowly left-right
+        const fs = fl.fish[0] as unknown as Steer
+        fs.tz = 0.03 * D()
+        // slow left-right path across the view (it got stuck at the edge on its own)
+        fs.tx = R.cx + Math.sin(performance.now() / 1000 * 0.35) * reelView.w * 0.3
+        fs.ty = reelView.top + reelView.h * 0.62
+        fs.restLeft = 0
+        // back fish: target a bit ahead on the ring = they keep circling
+        fl.fish.slice(1, 3).forEach((f, i) => {
+          const st = f as unknown as Steer
+          const a = Math.atan2((f.zPos - R.cz) / R.rz, (f.x - R.cx) / R.rx) + 0.7 // 0.7 rad ahead
+          st.tx = R.cx + R.rx * Math.cos(a)
+          st.tz = R.cz + R.rz * Math.sin(a)
+          st.ty = R.cy + (i ? 0.06 : -0.04) * reelView.h
+          st.restLeft = 0 // no resting while circling
+          f.speedMul = 1.5
+        })
+        if (fl.fish.length > 3) fl.fish.length = 3
+      }
+      raf = requestAnimationFrame(direct)
+      return {
+        stop: () => {
+          cancelAnimationFrame(raf)
+          run.stop()
+          FISH2.turnRate = turnWas
+        },
+        actions: { 'new patterns': run.newPattern },
+      }
+    },
+  }
+}
+
 // sizes / seeds as in the standard tank (DECOR_ITEMS), placed in the middle
 export const REEL_SCENES: ReelScene[] = [
+  clownCircles(),
   fishScene('clown', 'clownfish'),
   fishScene('angel', 'angelfish'),
   fishScene('rainbow', 'rainbowfish'),
