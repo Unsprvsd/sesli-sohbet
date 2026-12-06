@@ -14,8 +14,6 @@ export type TankReelOptions = {
   parts?: ('bg' | 'plants')[]
   /** a fixed decor list (e.g. one plant alone); default = the DECOR.layoutSeed tank */
   items?: DecorItem[]
-  /** tank settings to change in the workers (e.g. { fontSize: 4 } = smaller letters) */
-  settings?: Record<string, number>
 }
 
 /** same arguments as startTankView (items: the studio passes none = the DECOR.layoutSeed tank) */
@@ -47,7 +45,7 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
         done = null
       }
     }
-    w.postMessage({ type: 'start', size: size(), font, part, seed: seed(), items: opts.items, settings: opts.settings })
+    w.postMessage({ type: 'start', size: size(), font, part, seed: seed(), items: opts.items })
     return {
       w,
       step: (ms: number) => new Promise<void>((r) => {

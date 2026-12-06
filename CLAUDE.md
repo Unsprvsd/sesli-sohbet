@@ -310,8 +310,7 @@ Discord/
   (gitignored). Save endpoint `marketingSave` in vite.config.ts. vault/Decisions/050.
   Scenes run at OUR page size (1536 × 730) + camera zoom / pan / follow (never squeezed);
   tank in 2 workers on the fake clock; video 60 fps; code panel without comments.
-  Reel-only scenes in `marketing/reelScenes.ts`: page = reel area, BIG asset + SMALL letters
-  (letter 3); fish scenes = 3 fish of one kind with own patterns (slow: ~0.5 s / frame); 4 plants.
+  Reel-only scenes (one asset alone: 3 fish, 4 plants) in `marketing/reelScenes.ts`.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

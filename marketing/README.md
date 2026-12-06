@@ -48,19 +48,12 @@ The page draws at 1× pixel density (screen zoom only costs speed).
 ## Reel scenes: one asset alone (`reelScenes.ts`)
 
 At the top of the scene list. Same drawing code as the aquarium, on black:
-NOT the normal page look: the asset is BIG and the letters SMALL (more letters = more
-detail). Page size **"reel area"** (1080 × scene height, drawn at 2×), sliders **letter size**
-(default 3: solid + smooth; 4–5 looked striped on big fish) and **asset size**.
-- **fish × 3**: clownfish / angelfish / rainbowfish — 3 fish v3 of one kind, each its own
-  pattern (new Fish2 = new seed), at different depths; own water box over the whole scene
-  area. Size × studio size: clown 4, angel 3, rainbow 2.4 (final.json makes them differ).
-  Code starts at the fish `draw(time)`. SLOW: ~0.5 s per frame (many letters, main thread)
-  → a 20 s reel takes ~10 min at 60 fps, ~5 min at 30 fps; the video is still smooth.
-- **plant alone**: green / red / navy plant, sea anemone — the tank's plants layer (worker,
-  letter size sent as `settings`) with a one-item decor list. Code starts at `function plant(`
+- **fish alone**: clownfish / angelfish / rainbowfish (fish v3), swimming in the tank's water
+  box; camera **follows the fish** (checkbox). Code starts at the fish `draw(time)`.
+- **plant alone**: green / red / navy plant, sea anemone — the tank's plants layer (worker)
+  with a one-item decor list (sizes / seeds from DECOR_ITEMS). Code starts at `function plant(`
   / `function anemone(` in decor.ts.
-The status line shows seconds per frame + minutes left while recording.
-New one = add an entry to `REEL_SCENES`.
+Each brings its own starting camera (zoom up to 6). New one = add an entry to `REEL_SCENES`.
 
 ## Reel ideas
 

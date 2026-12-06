@@ -3,10 +3,10 @@
 // "record" renders frame by frame on a fake clock (clock.ts): each frame exactly 1/30 s,
 // sent to the dev server as a picture; ffmpeg joins them into marketing/out/<name>.mp4.
 
-import { freeze, realNow, realRaf, stepAll, unfreeze } from './clock' // FIRST: scenes must read time through it
+import { freeze, realRaf, stepAll, unfreeze } from './clock' // FIRST: scenes must read time through it
 import { SCENES, tankHook, type Mounted, type Scene } from '../src/studio/scenes'
 import { startTankReel } from './tankReel'
-import { REEL_SCENES, reelLook, type Cam, type ReelMounted, type ReelScene } from './reelScenes'
+import { REEL_SCENES, type Cam, type ReelMounted, type ReelScene } from './reelScenes'
 import { drawCodePanel, firstGoodLine, stripComments, tokenize, type PanelState } from './codePanel'
 
 const W = 1080
@@ -52,8 +52,7 @@ let split = 0.6 // part of the reel the scene uses
 let t0 = performance.now()
 // camera: page size, zoom (1 = whole page width fits the reel), position 0..1, x moves start -> end
 const cam: Cam = { screen: '1536x730', zoom: 2, x: 0.3, x2: 0.7, y: 0.6, follow: false }
-/** page size in CSS px; 'reel' = the reel's scene area itself (1 page px = 1 video px at zoom 1) */
-const pageSize = (): [number, number] => cam.screen === 'reel' ? [W, Math.round(H * split)] : cam.screen.split('x').map(Number) as [number, number]
+const pageSize = () => cam.screen.split('x').map(Number) as [number, number]
 const panel: PanelState = { file: '', lines: [], startLine: 1, speed: 1.6, fps: 30 }
 
 // ---------------- controls ----------------
@@ -66,12 +65,12 @@ for (const [label, list] of [['reel: one asset alone', REEL_SCENES], ['studio sc
 for (const f of fileNames) $<HTMLSelectElement>('code').add(new Option(f.replace('/src/', ''), f))
 
 const SAVE_KEY = 'reel-maker:v1'
-type Saved = { scene?: string; code?: string; start?: number; speed?: number; split?: number; handle?: string; stats?: string; cam?: typeof cam; look?: typeof reelLook }
+type Saved = { scene?: string; code?: string; start?: number; speed?: number; split?: number; handle?: string; stats?: string; cam?: typeof cam }
 const load = (): Saved => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}') } catch { return {} } }
 const save = () => {
   const v: Saved = {
     scene: scene.id, code: $<HTMLSelectElement>('code').value, start: panel.startLine, speed: panel.speed, split,
-    handle: $<HTMLInputElement>('handle').value, stats: $<HTMLInputElement>('stats').value, cam, look: reelLook,
+    handle: $<HTMLInputElement>('handle').value, stats: $<HTMLInputElement>('stats').value, cam,
   }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(v)) } catch { /* storage blocked: fine */ }
 }
@@ -100,8 +99,7 @@ function sizeStage(): boolean {
   $('camXVal').textContent = cam.x.toFixed(2)
   $('camX2Val').textContent = cam.x2.toFixed(2)
   $('camYVal').textContent = cam.y.toFixed(2)
-  // reel area: draw at 2x and let the reel scale it down = smooth small letters
-  const want = Math.min(4, Math.max(cam.screen === 'reel' ? 2 : 1, Math.ceil(viewScale() * 4) / 4)) // steps of 0.25
+  const want = Math.min(4, Math.max(1, Math.ceil(viewScale() * 4) / 4)) // steps of 0.25
   const changed = want !== renderDpr
   renderDpr = want
   return changed
@@ -122,10 +120,6 @@ function syncCam() {
   $<HTMLInputElement>('camX2').value = String(cam.x2)
   $<HTMLInputElement>('camY').value = String(cam.y)
   $<HTMLInputElement>('follow').checked = cam.follow
-  $<HTMLInputElement>('letter').value = String(reelLook.letter)
-  $<HTMLInputElement>('asset').value = String(reelLook.size)
-  $('letterVal').textContent = String(reelLook.letter)
-  $('assetVal').textContent = `${reelLook.size.toFixed(2)}×`
   sizeStage()
 }
 
@@ -134,7 +128,6 @@ function selectScene(s: Scene, keepCode = false) {
   mounted?.stop()
   if (!keepCode && 'cam' in s) {
     Object.assign(cam, (s as ReelScene).cam) // the scene's own starting camera
-    Object.assign(reelLook, (s as ReelScene).look) // and its letter / asset size
     syncCam()
   }
   followAt = NaN
@@ -159,19 +152,11 @@ function selectScene(s: Scene, keepCode = false) {
 }
 
 $<HTMLSelectElement>('scene').onchange = (e) => selectScene(ALL.find((s) => s.id === (e.target as HTMLSelectElement).value) ?? ALL[0])
-for (const [id, key] of [['letter', 'letter'], ['asset', 'size']] as const) {
-  $<HTMLInputElement>(id).oninput = (e) => {
-    reelLook[key] = Number((e.target as HTMLInputElement).value)
-    syncCam()
-    restartSoon() // the scene reads them when it starts
-    save()
-  }
-}
 $<HTMLInputElement>('follow').onchange = (e) => { cam.follow = (e.target as HTMLInputElement).checked; save() }
 $<HTMLSelectElement>('code').onchange = (e) => { setCode((e.target as HTMLSelectElement).value); t0 = performance.now(); save() }
 $<HTMLInputElement>('startLine').onchange = (e) => { panel.startLine = Number((e.target as HTMLInputElement).value) || 1; t0 = performance.now(); save() }
 $<HTMLInputElement>('speed').oninput = (e) => { panel.speed = Number((e.target as HTMLInputElement).value); $('speedVal').textContent = String(panel.speed); save() }
-$<HTMLInputElement>('split').oninput = (e) => { split = Number((e.target as HTMLInputElement).value); sizeStage(); if (cam.screen === 'reel') restartSoon(); save() }
+$<HTMLInputElement>('split').oninput = (e) => { split = Number((e.target as HTMLInputElement).value); sizeStage(); save() }
 $<HTMLSelectElement>('screen').onchange = (e) => { cam.screen = (e.target as HTMLSelectElement).value; sizeStage(); restartSoon(); save() }
 for (const k of ['zoom', 'x', 'x2', 'y'] as const) {
   const id = k === 'zoom' ? 'zoom' : k === 'x' ? 'camX' : k === 'x2' ? 'camX2' : 'camY'
@@ -316,7 +301,7 @@ $('rec').onclick = async () => {
   stopAsked = false
   $('rec').classList.add('on')
   $('rec').textContent = '■ stop'
-  const began = realNow() // real time (performance.now is the fake clock while recording)
+  const began = performance.now()
   try {
     await post(`/__marketing/start?name=${name}`)
     freeze() // from here time only moves one frame at a time
@@ -330,11 +315,7 @@ $('rec').onclick = async () => {
       const pic = await new Promise<Blob | null>((r) => reel.toBlob(r, 'image/jpeg', 0.95))
       if (!pic) throw new Error('could not read the picture')
       await post(`/__marketing/frame?name=${name}&i=${i}`, pic)
-      if (i % 10 === 9) {
-        const per = (realNow() - began) / (i + 1) // ms per frame so far
-        const left = (per * (total - i - 1)) / 60000
-        status(`frame ${i + 1} / ${total} · ${(per / 1000).toFixed(2)} s per frame · about ${left < 1 ? '<1' : left.toFixed(0)} min left`)
-      }
+      if (i % 10 === 0) status(`frame ${i} / ${total}  (${((performance.now() - began) / 1000).toFixed(0)} s)`)
     }
     unfreeze()
     status(`${i} frames done, making the mp4…`)
@@ -358,7 +339,6 @@ $('speedVal').textContent = String(panel.speed)
 if (was.handle !== undefined) $<HTMLInputElement>('handle').value = was.handle
 if (was.stats !== undefined) $<HTMLInputElement>('stats').value = was.stats
 if (was.cam) Object.assign(cam, was.cam)
-if (was.look) Object.assign(reelLook, was.look)
 syncCam()
 
 document.fonts.load(`24px 'JetBrains Mono'`).finally(() => {
