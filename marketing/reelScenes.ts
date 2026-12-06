@@ -9,7 +9,7 @@
 
 import type { Mounted, Scene } from '../src/studio/scenes'
 import type { DecorItem } from '../src/ascii/scenes/decor'
-import { fish3Size, startFish3 } from '../src/ascii/scenes/fish3'
+import { FISH3_BY_VIDEO, fish3Size, startFish3 } from '../src/ascii/scenes/fish3'
 import { FISH2, Fish2 } from '../src/ascii/scenes/fish2'
 import { tankBoxAt, tankGeo, tankSurfaceY } from '../src/ascii/scenes/tankview'
 import { fishNearOf } from '../src/ascii/scenes/aquarium'
@@ -20,7 +20,24 @@ export type Cam = { screen: string; zoom: number; x: number; x2: number; y: numb
 /** reel options set by the reel page before a scene starts */
 /** fish: how many; sway: plant sway × app; size: fish size × normal (bigger fish = MORE letters,
  *  the letter size stays the same; the camera zoom decides how big the letters look) */
-export const reelOpts = { fish: 3, sway: 3, size: 1 }
+export const reelOpts = { fish: 3, sway: 3, size: 1, variety: 0.3 }
+
+/** pattern settings scaled by the "pattern variety" slider (0 = every fish the standard look,
+ *  1 = as varied as in the app); each fish's pattern is rebuilt when they change */
+const VARY_KEYS = ['patternAmount', 'markWarp', 'sideDiffer', 'shadeVary', 'satVary', 'hueVary', 'tailVary', 'sizeVary', 'tailLenVary'] as const
+
+/** call every frame while a fish scene runs; returns "put the app values back" */
+function patternVariety() {
+  const saved = Object.values(FISH3_BY_VIDEO).map(({ S }) => ({ S, was: Object.fromEntries(VARY_KEYS.map((k) => [k, S[k]])) as Record<string, number> }))
+  return {
+    apply: () => {
+      for (const { S, was } of saved) for (const k of VARY_KEYS) (S as Record<string, unknown>)[k] = was[k] * reelOpts.variety
+    },
+    restore: () => {
+      for (const { S, was } of saved) for (const k of VARY_KEYS) (S as Record<string, unknown>)[k] = was[k]
+    },
+  }
+}
 
 /** every fish: its kind's normal size × the fish size slider (set every frame, so the slider works live) */
 function sizeFish(fish: Fish2[]) {
@@ -44,6 +61,8 @@ export type ReelScene = Scene & {
   cam: Partial<Cam>
   /** fish size (× normal) to start with */
   fishSize?: number
+  /** pattern variety (0 standard .. 1 like the app) to start with */
+  variety?: number
   mount: (canvas: HTMLCanvasElement, stage: HTMLElement) => ReelMounted
 }
 
@@ -66,11 +85,12 @@ function viewBox(run: FishRun) {
 
 /** keeps reelOpts.fish fish in the layer (the scene makes the first one); kinds are used in
  *  turn; each new Fish2 = its own random pattern. Returns "stop". */
-function keepFish(run: FishRun, kinds: string[]) {
+function keepFish(run: FishRun, kinds: string[], everyFrame?: () => void) {
   const fl = run.layer
   let raf = 0
   const fill = () => {
     raf = requestAnimationFrame(fill)
+    everyFrame?.()
     const want = Math.max(1, Math.round(reelOpts.fish))
     if (fl.fish.length < 1 || fl.W <= 0) return
     while (fl.fish.length < want) {
@@ -100,14 +120,18 @@ function fishScene(which: 'clown' | 'angel' | 'rainbow', name: string): ReelScen
     codeStart: /^ {2}draw\(time/,
     cam: { zoom: 2, x: 0.5, x2: 0.5, y: 0.5, follow: false },
     fishSize: 2.5, // big fish with normal letters (more letters), camera less zoomed
+    variety: 0.3, // close to the standard clownfish (user)
     mount: (canvas) => {
+      const vary = patternVariety()
+      vary.apply()
       const run = startFish3(canvas, which)
       viewBox(run)
-      const stopFill = keepFish(run, [run.layer.kinds.video])
+      const stopFill = keepFish(run, [run.layer.kinds.video], vary.apply)
       return {
         stop: () => {
           stopFill()
           run.stop()
+          vary.restore()
         },
         actions: { 'new fish': run.newFish, 'new pattern': run.newPattern, 'turn now': run.turnNow },
         focus: () => {
@@ -178,7 +202,10 @@ function clownCircles(): ReelScene {
     codeStart: /^ {2}draw\(time/,
     cam: { zoom: 2, x: 0.5, x2: 0.5, y: 0.5, follow: false },
     fishSize: 2.5, // big fish with normal letters (more letters), camera less zoomed
+    variety: 0.3, // close to the standard clownfish (user)
     mount: (canvas) => {
+      const vary = patternVariety()
+      vary.apply()
       const run = startFish3(canvas, 'clown')
       viewBox(run)
       const fl = run.layer
@@ -198,6 +225,7 @@ function clownCircles(): ReelScene {
       let raf = 0
       const direct = () => {
         raf = requestAnimationFrame(direct)
+        vary.apply()
         if (fl.fish.length < 1 || fl.W <= 0 || reelView.w <= 0) return
         while (fl.fish.length < 3) {
           const f = new Fish2(fl.W, fl.H, 'clown-video')
@@ -247,6 +275,7 @@ function clownCircles(): ReelScene {
           cancelAnimationFrame(raf)
           run.stop()
           FISH2.turnRate = turnWas
+          vary.restore()
         },
         actions: { 'new patterns': run.newPattern },
       }

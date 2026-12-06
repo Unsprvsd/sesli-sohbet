@@ -124,6 +124,8 @@ function syncCam() {
   $('fishCountVal').textContent = String(reelOpts.fish)
   $<HTMLInputElement>('sway').value = String(reelOpts.sway)
   $<HTMLInputElement>('fishSize').value = String(reelOpts.size)
+  $<HTMLInputElement>('variety').value = String(reelOpts.variety)
+  $('varietyVal').textContent = reelOpts.variety.toFixed(2)
   $('fishSizeVal').textContent = `${reelOpts.size}×`
   $('swayVal').textContent = `${reelOpts.sway}×`
   sizeStage()
@@ -135,6 +137,7 @@ function selectScene(s: Scene, keepCode = false) {
   if (!keepCode && 'cam' in s) {
     Object.assign(cam, (s as ReelScene).cam) // the scene's own starting camera
     if ((s as ReelScene).fishSize) reelOpts.size = (s as ReelScene).fishSize!
+    if ((s as ReelScene).variety !== undefined) reelOpts.variety = (s as ReelScene).variety!
     syncCam()
   }
   followAt = NaN
@@ -161,6 +164,7 @@ function selectScene(s: Scene, keepCode = false) {
 $<HTMLSelectElement>('scene').onchange = (e) => selectScene(ALL.find((s) => s.id === (e.target as HTMLSelectElement).value) ?? ALL[0])
 // fish count: the scene adds / removes fish live; plant sway: read when the plant starts
 $<HTMLInputElement>('fishCount').oninput = (e) => { reelOpts.fish = Number((e.target as HTMLInputElement).value); syncCam(); save() }
+$<HTMLInputElement>('variety').oninput = (e) => { reelOpts.variety = Number((e.target as HTMLInputElement).value); syncCam(); save() }
 $<HTMLInputElement>('fishSize').oninput = (e) => { reelOpts.size = Number((e.target as HTMLInputElement).value); syncCam(); save() }
 $<HTMLInputElement>('sway').oninput = (e) => { reelOpts.sway = Number((e.target as HTMLInputElement).value); syncCam(); restartSoon(); save() }
 $<HTMLInputElement>('follow').onchange = (e) => { cam.follow = (e.target as HTMLInputElement).checked; save() }
@@ -359,7 +363,7 @@ $('speedVal').textContent = String(panel.speed)
 if (was.handle !== undefined) $<HTMLInputElement>('handle').value = was.handle
 if (was.stats !== undefined) $<HTMLInputElement>('stats').value = was.stats
 if (was.cam) Object.assign(cam, was.cam)
-if (was.opts) Object.assign(reelOpts, { size: 1 }, was.opts)
+if (was.opts) Object.assign(reelOpts, { size: 1, variety: 0.3 }, was.opts)
 syncCam()
 
 document.fonts.load(`24px 'JetBrains Mono'`).finally(() => {
