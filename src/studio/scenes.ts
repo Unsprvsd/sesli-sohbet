@@ -492,6 +492,7 @@ export const SCENES: Scene[] = [
       ...grp('plants: all',
         n('plantBright', 'plant brightness', 0, 2, 0.05),
         n('plantGlow', 'plant glow', 0, 20, 0.5, 'px, 0 = off'),
+        n('plantCover', 'plants hide the stone behind them', 0, 1, 0.05, '1 = plant looks solid in front of stones, 0 = letters mix'),
         n('plantSpread', 'plant width', 0.2, 3, 0.05),
         n('branches', 'side branches', 0, 1, 0.05, 'chance per stem'),
         n('flutter', 'leaf flutter', 0, 2, 0.05),

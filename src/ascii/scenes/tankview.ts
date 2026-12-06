@@ -803,6 +803,18 @@ export function runTankView(host: TankHost, items: () => DecorItem[] = currentDe
       }
       c2.globalAlpha = 1
     }
+    // plants in front of a stone / wood: hide the stone letter behind each plant letter (black
+    // cell), else both mix and the plant looks hollow (user, 2026-12-06)
+    if (DECOR.plantCover > 0) {
+      ctx.fillStyle = '#000'
+      ctx.globalAlpha = Math.min(1, DECOR.plantCover)
+      for (const i of used) {
+        if (!solid[i]) continue
+        const k = occ[i]
+        ctx.fillRect(pX[k] - ox - 0.5, pY[k] - oy - 0.5, cellW + 1, lineH + 1)
+      }
+      ctx.globalAlpha = 1
+    }
     // glow: the plants drawn small, then stretched back up = soft blur, added as light
     if (DECOR.plantGlow > 0) {
       gx.save()

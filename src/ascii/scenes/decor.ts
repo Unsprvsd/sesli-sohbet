@@ -77,6 +77,7 @@ export const DECOR = {
   navyGlow: 1, // glow of the dark navy plants (x the plant glow; above 1 = extra strong)
   // all plants
   plantBright: 1.1,
+  plantCover: 1, // plant letters in front of stones / wood hide the stone letter behind (0 = mix)
   plantGlow: 6, // soft glow around the plant letters (px, 0 = off)
   plantSpread: 1, // how wide one plant is
   flutter: 0.6, // leaves move a little in the water
