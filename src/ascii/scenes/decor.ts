@@ -157,6 +157,10 @@ export const DECOR = {
   colorSat: 0.22, // colour strength (+- part)
   colorLight: 0.07, // brightness (+-)
   stoneTint: 0.09, // stones: warm or cool tint (max colour strength)
+  // inside one seed every plant has its own tone around its family colour (small differences)
+  toneHue: 7, // degrees (+-)
+  toneSat: 0.12, // colour strength (+- part)
+  toneLight: 0.04, // brightness (+-)
 }
 applyFinal(DECOR, 'decor')
 
@@ -169,6 +173,8 @@ export type DecorItem = {
   kind: DecorKind; u: number; t: number; size: number; seed: number; flip?: boolean
   /** wood only: shape made from the seed (decorSeed.ts). Missing = the standard log (aquarium-v1). */
   wood?: WoodStyle
+  /** plants only: own tone 0..TONES-1 around the family colour (seed tanks). Missing / 0 = family colour. */
+  tone?: number
 }
 
 // layout like the concept art: tall plants at the sides, red ones inside them,
@@ -213,11 +219,21 @@ export const DECOR_ITEMS: DecorItem[] = [
 // colour layers (the tank view adds its own offset)
 export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_WOOD = 8, D_WOOD_EDGE = 9, D_MOSS_LIT = 10, D_NAVY = 11, D_NAVY_TIP = 12,
   D_ANEM = 13, D_ANEM_MID = 14, D_ANEM_TIP = 15, D_ANEM_DOT = 16
-/** colours per layer (order = the D_* numbers). tankSeed 0 = the standard colours. */
+/** plant tones: after the 17 normal layers come (TONES - 1) copies of the plant layers, each a
+ *  little different. Layer of tone v (1..) of plant layer j = TONE_BASE + (v - 1) * 6 + j. */
+export const TONES = 6
+const TONE_LAYERS = [D_PLANT, D_TIP, D_RED, D_RED_TIP, D_NAVY, D_NAVY_TIP]
+const TONE_BASE = D_ANEM_DOT + 1
+/** the layer to draw plant layer `layer` in, for this plant's tone */
+export const toneLayer = (layer: number, tone = 0) =>
+  tone > 0 ? TONE_BASE + (tone - 1) * TONE_LAYERS.length + TONE_LAYERS.indexOf(layer) : layer
+
+/** colours per layer (order = the D_* numbers, then the plant tones). tankSeed 0 = the standard colours. */
 export const decorColors = (tankSeed = 0) => {
   const S = DECOR
   const c = [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit, S.navyColor, S.navyTip, S.anemBase, S.anemMid, S.anemTip, S.anemDot]
-  return tankSeed && S.colorVary > 0 ? seedColors(c, tankSeed) : c
+  const fam = tankSeed && S.colorVary > 0 ? seedColors(c, tankSeed) : c
+  return withTones(fam, tankSeed)
 }
 
 // ---- colours from the tank seed
@@ -250,6 +266,31 @@ const FAMILIES: { layers: number[]; hue: number; stone?: boolean }[] = [
   { layers: [D_NAVY, D_NAVY_TIP], hue: 1.2 },
   { layers: [D_ANEM, D_ANEM_MID, D_ANEM_TIP, D_ANEM_DOT], hue: 1.5 },
 ]
+/** add the plant tone layers: each tone = the family colour, shifted a little (body + tip together) */
+let toneKey = ''
+let toneOut: string[] = []
+function withTones(fam: string[], tankSeed: number): string[] {
+  const S = DECOR
+  const key = [tankSeed, S.toneHue, S.toneSat, S.toneLight, ...fam].join('|')
+  if (key === toneKey) return toneOut
+  const out = fam.slice(0, TONE_BASE)
+  for (let v = 1; v < TONES; v++) {
+    const rnd = rng(tankSeed * 7177 + v * 131 + 5)
+    const pm = () => rnd() * 2 - 1
+    for (let j = 0; j < TONE_LAYERS.length; j += 2) {
+      // one shift per (tone, plant kind), the same for body (j) + tip (j + 1)
+      const dh = pm() * S.toneHue, ds = pm() * S.toneSat, dl = pm() * S.toneLight
+      for (const i of [TONE_LAYERS[j], TONE_LAYERS[j + 1]]) {
+        const [h, s, l] = hexToHsl(fam[i])
+        out.push(hslToHex(h + dh, s * (1 + ds), l + dl))
+      }
+    }
+  }
+  toneKey = key
+  toneOut = out
+  return out
+}
+
 let colKey = ''
 let colOut: string[] = []
 function seedColors(base: string[], tankSeed: number): string[] {
@@ -280,7 +321,9 @@ export const decorGlow = () => {
   const g = DECOR.plantGlow
   const a = DECOR.anemGlow
   const r = g * DECOR.redGlow, n = g * DECOR.navyGlow
-  return [0, 0, g * 0.6, g, r * 0.6, r, 0, g * 0.5, 0, 0, DECOR.mossGlow, n * 0.6, n, a * 0.6, a * 0.8, a, a]
+  const base = [0, 0, g * 0.6, g, r * 0.6, r, 0, g * 0.5, 0, 0, DECOR.mossGlow, n * 0.6, n, a * 0.6, a * 0.8, a, a]
+  for (let v = 1; v < TONES; v++) for (const j of TONE_LAYERS) base.push(base[j]) // tones glow like their plant
+  return base
 }
 
 /** What the tank view gives us to draw into. */
@@ -558,6 +601,10 @@ function plant(g: DecorGrid, it: DecorItem, time: number, kind: DecorKind) {
     : kind === 'navy'
       ? { body: D_NAVY, tip: D_NAVY_TIP, height: S.navyHeight, stems: S.navyStems, leaf: S.navyLeaf, width: S.navyLeafWidth, every: S.navyLeafEvery, up: S.navyLeafUp, bright: S.navyBright }
       : { body: D_PLANT, tip: D_TIP, height: S.plantHeight, stems: S.stems, leaf: S.leafSize, width: S.leafWidth, every: S.leafEvery, up: S.leafUp, bright: 1 }
+  if (it.tone) {
+    P.body = toneLayer(P.body, it.tone)
+    P.tip = toneLayer(P.tip, it.tone)
+  }
   const tw = g.R - g.L
   const X = g.L + it.u * tw
   const p = g.proj(X, g.FLOOR_Y, it.t)

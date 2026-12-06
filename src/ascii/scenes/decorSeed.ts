@@ -9,7 +9,7 @@
 // Knobs: DECOR.layout* (studio "aquarium decor" → folder "seed + layout").
 // Plan: vault/Aquarium seed plan.md
 
-import { DECOR, DECOR_ITEMS, type DecorItem, type DecorKind, type WoodStyle } from './decor'
+import { DECOR, DECOR_ITEMS, TONES, type DecorItem, type DecorKind, type WoodStyle } from './decor'
 
 function rng(seed: number) {
   let a = (seed * 2654435761) >>> 0 || 1
@@ -114,6 +114,8 @@ export function decorFor(seed: number): DecorItem[] {
 
   // draw order like the standard list: back first, front last
   out.sort((a, b) => b.t - a.t)
+  // every plant its own tone around its family colour (from its own seed, so layouts stay the same)
+  for (const it of out) if (it.kind === 'plant' || it.kind === 'red' || it.kind === 'navy') it.tone = it.seed % TONES
   seedOfList.set(out, seed)
   return out
 }
