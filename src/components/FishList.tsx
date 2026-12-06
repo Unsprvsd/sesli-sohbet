@@ -6,10 +6,17 @@ import { fullness, growth, moodOf, type Tank } from '../aquarium/tank'
 // a small word for the age; no numbers
 const stage = (g: number) => (g < 0.34 ? ' · baby' : g < 1 ? ' · young' : '')
 
-/** admin only: the tank's decor seed + buttons (new = preview on my screen, keep = everyone) */
+/** the tank's look (decor seed) + buttons: new / standard / back = preview on my screen (free),
+ *  keep = everyone sees it (costs `price` points) */
 export type LayoutControls = {
   seed: number
+  /** who picked the current look */
+  by?: string
   preview: boolean
+  price: number
+  canPay: boolean
+  /** answer / problem to show (e.g. "no answer from the admin") */
+  msg: string
   onNew: () => void
   onKeep: () => void
   onBack: () => void
@@ -31,19 +38,24 @@ export default function FishList({ tank, layout }: { tank: Tank; layout?: Layout
   return (
     <div className="fish-box">
       {layout && (
-        <div className="tank-layout" title="Only you see these buttons (admin). 'new' and 'standard' show a tank on your screen only; 'keep' shows it to everyone.">
+        <div className="tank-layout" title={`'new' and 'standard' show a tank on your screen only (free); 'keep' shows it to everyone for ${layout.price} points.`}>
           <small>
             tank {layout.seed ? `#${layout.seed}` : 'standard'}
-            {layout.preview && ' · preview'}
+            {layout.preview ? ' · preview' : layout.by ? ` · ${layout.by}` : ''}
           </small>
           <span>
             <button type="button" onClick={layout.onNew}>new</button>
-            {layout.preview && <button type="button" onClick={layout.onKeep}>keep</button>}
+            {layout.preview && (
+              <button type="button" onClick={layout.onKeep} disabled={!layout.canPay} title={layout.canPay ? `everyone sees this tank (${layout.price} points)` : `needs ${layout.price} points`}>
+                keep · {layout.price}
+              </button>
+            )}
             {layout.preview && <button type="button" onClick={layout.onBack}>back</button>}
             {!layout.preview && layout.seed !== 0 && <button type="button" onClick={layout.onStandard}>standard</button>}
           </span>
         </div>
       )}
+      {layout?.msg && <div className="tank-layout-msg">{layout.msg}</div>}
       <h2>Fish · {tank.fish.length}</h2>
       {rows.length === 0 && <div className="fish-empty">no fish yet</div>}
       <ul className="fish-list">

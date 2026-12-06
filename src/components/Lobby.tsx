@@ -4,7 +4,7 @@ import { useTank } from '../aquarium/useTank'
 import { ufoPid, useUfo } from '../games/useUfo'
 import { useBlackjack } from '../games/useBlackjack'
 import { usePoker } from '../games/usePoker'
-import { MAX_FISH, fishPrice } from '../aquarium/tank'
+import { LOOK_PRICE, MAX_FISH, fishPrice } from '../aquarium/tank'
 import {
   MAX_CHANNEL_NAME,
   MAX_CHANNELS,
@@ -428,7 +428,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   )
 
   // The shared aquarium tank (the admin's browser is the source of truth).
-  const { tank, adminOnline, buyFish, feedAt, onFed, ate, setSeed } = useTank({
+  const { tank, adminOnline, buyFish, feedAt, onFed, ate, changeLook } = useTank({
     srv,
     adminKey,
     adminPublicKey: config?.adminKey ?? null,
@@ -439,11 +439,17 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onAqua,
   })
   const fishPriceNow = tank ? fishPrice(tank) : 0
-  // Admin: try a decor seed on my screen only ("new"), then "keep" = everyone gets it
+  // Anyone: try a decor seed on my screen only ("new", free), then "keep" = everyone gets it
+  // (LOOK_PRICE points, taken only when the admin's browser said yes)
   const [previewSeed, setPreviewSeed] = useState<number | null>(null)
+  const [lookBusy, setLookBusy] = useState(false)
+  const [lookMsg, setLookMsg] = useState('')
   useEffect(() => {
-    if (env !== 'aquarium' || !isAdmin) setPreviewSeed(null)
-  }, [env, isAdmin])
+    if (env !== 'aquarium') {
+      setPreviewSeed(null)
+      setLookMsg('')
+    }
+  }, [env])
   const tankSeed = tank?.seed ?? 0
   const shownSeed = previewSeed ?? tankSeed
 
@@ -1376,17 +1382,39 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           <FishList
             tank={tank}
             layout={
-              setSeed
+              adminOnline
                 ? {
                     seed: shownSeed,
+                    by: previewSeed === null ? tank.seedBy : undefined,
                     preview: previewSeed !== null && previewSeed !== tankSeed,
-                    onNew: () => setPreviewSeed(1 + Math.floor(Math.random() * 9999)),
-                    onStandard: () => setPreviewSeed(0),
-                    onKeep: () => {
-                      if (previewSeed !== null) setSeed(previewSeed)
+                    price: LOOK_PRICE,
+                    canPay: gullScore >= LOOK_PRICE && !lookBusy,
+                    msg: lookMsg,
+                    onNew: () => {
+                      setLookMsg('')
+                      setPreviewSeed(1 + Math.floor(Math.random() * 9999))
+                    },
+                    onStandard: () => {
+                      setLookMsg('')
+                      setPreviewSeed(0)
+                    },
+                    onKeep: async () => {
+                      if (previewSeed === null || lookBusy) return
+                      if (scoreNowRef.current < LOOK_PRICE) return setLookMsg(`needs ${LOOK_PRICE} ~v~`)
+                      setLookBusy(true)
+                      setLookMsg('asking the admin…')
+                      const r = await changeLook(previewSeed)
+                      setLookBusy(false)
+                      if (r.ok) {
+                        addScore(-LOOK_PRICE) // paid only when the admin said yes
+                        setPreviewSeed(null)
+                        setLookMsg('')
+                      } else setLookMsg(r.reason)
+                    },
+                    onBack: () => {
+                      setLookMsg('')
                       setPreviewSeed(null)
                     },
-                    onBack: () => setPreviewSeed(null),
                   }
                 : undefined
             }

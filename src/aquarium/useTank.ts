@@ -5,6 +5,7 @@ import {
   MAX_FISH,
   MAX_FISH_NAME,
   MAX_SEED,
+  LOOK_PRICE,
   adminLocalStore,
   emptyTank,
   fishPrice,
@@ -330,16 +331,56 @@ export function useTank({ srv, adminKey, adminPublicKey, isAdmin, selfId, users,
     }
   }, [isAdmin, setTank])
 
-  // Admin: pick the decor seed (0 = standard) and tell everyone.
-  const setSeed = useCallback(
-    (seed: number) => {
+  // --- tank look (decor seed) ------------------------------------------------
+  /** Admin: check a look change and, if fine, set the seed (0 = standard) and tell everyone. */
+  const applyLook = useCallback(
+    (seed: number, price: number, by: string): BuyResult => {
       const cur = tankRef.current
-      if (!cur) return
-      setTank({ ...cur, seed: Math.max(0, Math.min(MAX_SEED, Math.floor(seed))), ts: Date.now() })
+      if (!cur) return { ok: false, reason: 'the tank is not ready' }
+      if (!Number.isInteger(seed) || seed < 0 || seed > MAX_SEED) return { ok: false, reason: 'bad look' }
+      if (price !== LOOK_PRICE) return { ok: false, reason: 'the price changed, try again' }
+      if ((cur.seed ?? 0) === seed) return { ok: false, reason: 'the tank already looks like this' }
+      setTank({ ...cur, seed, seedBy: by, ts: Date.now() })
+      return { ok: true }
     },
     [setTank],
   )
 
+  // Admin: answer look requests from others (same answer messages as fish buys).
+  useEffect(() => {
+    if (!isAdmin) return
+    return onAqua((msg, from) => {
+      if (msg.type !== 'look') return
+      const by = usersRef.current.find((u) => u.id === from)?.name || '?'
+      const r = applyLook(msg.seed, msg.price, by)
+      if (r.ok) sendAqua({ type: 'buy-ok', reqId: msg.reqId, to: from, price: msg.price })
+      else sendAqua({ type: 'buy-no', reqId: msg.reqId, to: from, reason: r.reason })
+    })
+  }, [isAdmin, onAqua, sendAqua, applyLook])
+
+  /** Change the tank's look for LOOK_PRICE points. Admin: directly. Others: ask the admin
+   *  and wait up to 8 s. The caller takes the points only on { ok: true }. */
+  const changeLook = useCallback(
+    (seed: number): Promise<BuyResult> => {
+      if (isAdmin) {
+        const me = usersRef.current.find((u) => u.self)?.name || '?'
+        return Promise.resolve(applyLook(seed, LOOK_PRICE, me))
+      }
+      const reqId = newId() + newId()
+      return new Promise<BuyResult>((resolve) => {
+        const finish = (r: BuyResult) => {
+          clearTimeout(timer)
+          pendingRef.current.delete(reqId)
+          resolve(r)
+        }
+        const timer = setTimeout(() => finish({ ok: false, reason: 'no answer from the admin' }), 8000)
+        pendingRef.current.set(reqId, finish)
+        sendAqua({ type: 'look', reqId, seed, price: LOOK_PRICE })
+      })
+    },
+    [isAdmin, applyLook, sendAqua],
+  )
+
   const adminOnline = isAdmin || users.some((u) => u.admin === true)
-  return { tank, adminOnline, buyFish, feedAt, onFed, ate, setTank: isAdmin ? setTank : undefined, setSeed: isAdmin ? setSeed : undefined }
+  return { tank, adminOnline, buyFish, feedAt, onFed, ate, setTank: isAdmin ? setTank : undefined, changeLook }
 }
