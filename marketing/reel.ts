@@ -6,6 +6,7 @@
 import { freeze, realRaf, stepAll, unfreeze } from './clock' // FIRST: scenes must read time through it
 import { SCENES, tankHook, type Mounted, type Scene } from '../src/studio/scenes'
 import { startTankReel } from './tankReel'
+import { REEL_SCENES, type Cam, type ReelMounted, type ReelScene } from './reelScenes'
 import { drawCodePanel, firstGoodLine, stripComments, tokenize, type PanelState } from './codePanel'
 
 const W = 1080
@@ -36,23 +37,31 @@ const CODE_FOR: Record<string, string> = {
   fish3: 'fish3.ts', fish3angel: 'fish3.ts', fish3rainbow: 'fish3.ts', fish2: 'fish2.ts', fish: 'fish.ts',
   butterfly: 'butterfly.ts', spider: 'spider.ts', seagull: 'engine.ts', glow: 'glow.ts', plasma: 'plasma.ts',
 }
-const codeFileFor = (id: string) => fileNames.find((f) => f.endsWith('/' + (CODE_FOR[id] ?? id + '.ts'))) ?? fileNames[0]
+const codeFileFor = (s: Scene) => ('code' in s ? `/src/${(s as ReelScene).code}` : null) ?? fileNames.find((f) => f.endsWith('/' + (CODE_FOR[s.id] ?? s.id + '.ts'))) ?? fileNames[0]
+
+/** reel scenes (one asset alone) first, then every studio scene */
+const ALL: Scene[] = [...REEL_SCENES, ...SCENES]
 
 const reel = $<HTMLCanvasElement>('reel')
 const g = reel.getContext('2d')!
 const stage = $('stage')
 
-let scene: Scene = SCENES[0]
-let mounted: Mounted | null = null
+let scene: Scene = ALL[0]
+let mounted: ReelMounted | null = null
 let split = 0.6 // part of the reel the scene uses
 let t0 = performance.now()
 // camera: page size, zoom (1 = whole page width fits the reel), position 0..1, x moves start -> end
-const cam = { screen: '1536x730', zoom: 2, x: 0.3, x2: 0.7, y: 0.6 }
+const cam: Cam = { screen: '1536x730', zoom: 2, x: 0.3, x2: 0.7, y: 0.6, follow: false }
 const pageSize = () => cam.screen.split('x').map(Number) as [number, number]
 const panel: PanelState = { file: '', lines: [], startLine: 1, speed: 1.6, fps: 30 }
 
 // ---------------- controls ----------------
-for (const s of SCENES) $<HTMLSelectElement>('scene').add(new Option(s.name, s.id))
+for (const [label, list] of [['reel: one asset alone', REEL_SCENES], ['studio scenes', SCENES]] as const) {
+  const grp = document.createElement('optgroup')
+  grp.label = label
+  for (const s of list) grp.appendChild(new Option(s.name, s.id))
+  $<HTMLSelectElement>('scene').appendChild(grp)
+}
 for (const f of fileNames) $<HTMLSelectElement>('code').add(new Option(f.replace('/src/', ''), f))
 
 const SAVE_KEY = 'reel-maker:v1'
@@ -66,12 +75,13 @@ const save = () => {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(v)) } catch { /* storage blocked: fine */ }
 }
 
-function setCode(file: string, start?: number) {
+function setCode(file: string, start?: number, startAt?: RegExp) {
   $<HTMLSelectElement>('code').value = file
   panel.file = file.split('/').pop() ?? file
   const code = stripComments(FILES[file]) // no notes in the reel, only code
   panel.lines = tokenize(code)
-  panel.startLine = start ?? firstGoodLine(code)
+  const at = startAt ? code.split('\n').findIndex((l) => startAt.test(l)) : -1
+  panel.startLine = start ?? (at >= 0 ? at + 1 : firstGoodLine(code))
   $<HTMLInputElement>('startLine').value = String(panel.startLine)
   $<HTMLInputElement>('startLine').max = String(panel.lines.length)
 }
@@ -89,7 +99,7 @@ function sizeStage(): boolean {
   $('camXVal').textContent = cam.x.toFixed(2)
   $('camX2Val').textContent = cam.x2.toFixed(2)
   $('camYVal').textContent = cam.y.toFixed(2)
-  const want = Math.min(3, Math.max(1, Math.ceil(viewScale() * 4) / 4)) // steps of 0.25
+  const want = Math.min(4, Math.max(1, Math.ceil(viewScale() * 4) / 4)) // steps of 0.25
   const changed = want !== renderDpr
   renderDpr = want
   return changed
@@ -102,8 +112,25 @@ function restartSoon() {
   restartTimer = window.setTimeout(() => selectScene(scene, true), 250)
 }
 
+/** show the camera values in the controls */
+function syncCam() {
+  $<HTMLSelectElement>('screen').value = cam.screen
+  $<HTMLInputElement>('zoom').value = String(cam.zoom)
+  $<HTMLInputElement>('camX').value = String(cam.x)
+  $<HTMLInputElement>('camX2').value = String(cam.x2)
+  $<HTMLInputElement>('camY').value = String(cam.y)
+  $<HTMLInputElement>('follow').checked = cam.follow
+  sizeStage()
+}
+
+/** keepCode: a restart (same scene) keeps the code file and the camera */
 function selectScene(s: Scene, keepCode = false) {
   mounted?.stop()
+  if (!keepCode && 'cam' in s) {
+    Object.assign(cam, (s as ReelScene).cam) // the scene's own starting camera
+    syncCam()
+  }
+  followAt = NaN
   scene = s
   $<HTMLSelectElement>('scene').value = s.id
   stage.innerHTML = ''
@@ -119,12 +146,13 @@ function selectScene(s: Scene, keepCode = false) {
     acts.appendChild(b)
   }
   if (!acts.children.length) acts.textContent = '-'
-  if (!keepCode) setCode(codeFileFor(s.id))
+  if (!keepCode) setCode(codeFileFor(s), undefined, (s as ReelScene).codeStart)
   t0 = performance.now()
   save()
 }
 
-$<HTMLSelectElement>('scene').onchange = (e) => selectScene(SCENES.find((s) => s.id === (e.target as HTMLSelectElement).value) ?? SCENES[0])
+$<HTMLSelectElement>('scene').onchange = (e) => selectScene(ALL.find((s) => s.id === (e.target as HTMLSelectElement).value) ?? ALL[0])
+$<HTMLInputElement>('follow').onchange = (e) => { cam.follow = (e.target as HTMLInputElement).checked; save() }
 $<HTMLSelectElement>('code').onchange = (e) => { setCode((e.target as HTMLSelectElement).value); t0 = performance.now(); save() }
 $<HTMLInputElement>('startLine').onchange = (e) => { panel.startLine = Number((e.target as HTMLInputElement).value) || 1; t0 = performance.now(); save() }
 $<HTMLInputElement>('speed').oninput = (e) => { panel.speed = Number((e.target as HTMLInputElement).value); $('speedVal').textContent = String(panel.speed); save() }
@@ -150,6 +178,8 @@ document.querySelectorAll<HTMLButtonElement>('#lengths button').forEach((b) => {
 })
 
 // ---------------- drawing ----------------
+const follow = { x: 0, y: 0 } // smoothed camera centre in follow mode
+let followAt = NaN // time of the last follow step (NaN = jump straight to the target)
 let frames = 0
 let fpsAt = performance.now()
 
@@ -178,8 +208,21 @@ function draw(now: number) {
   const vh = Math.min(ph, sh / s)
   const lin = Math.min(1, Math.max(0, t / seconds)) // 0 .. 1 over the video
   const p = lin * lin * (3 - 2 * lin) // soft start + stop
-  const left = (pw - vw) * (cam.x + (cam.x2 - cam.x) * p)
-  const top = (ph - vh) * cam.y
+  let left = (pw - vw) * (cam.x + (cam.x2 - cam.x) * p)
+  let top = (ph - vh) * cam.y
+  // follow mode: the view centre glides after the scene's focus point (e.g. the fish)
+  const fp = cam.follow ? mounted?.focus?.() : null
+  if (fp) {
+    if (Number.isNaN(followAt)) { follow.x = fp.x; follow.y = fp.y }
+    else {
+      const k = 1 - Math.exp(-Math.min(0.2, Math.max(0, (now - followAt) / 1000)) * 1.6)
+      follow.x += (fp.x - follow.x) * k
+      follow.y += (fp.y - follow.y) * k
+    }
+    followAt = now
+    left = Math.min(pw - vw, Math.max(0, follow.x - vw / 2))
+    top = Math.min(ph - vh, Math.max(0, follow.y - vh / 2))
+  }
   const dw = vw * s
   const dh = vh * s
   const dx = (W - dw) / 2
@@ -263,6 +306,7 @@ $('rec').onclick = async () => {
     await post(`/__marketing/start?name=${name}`)
     freeze() // from here time only moves one frame at a time
     t0 = performance.now() // code starts at the start line in every video
+    followAt = NaN // the follow camera starts right on its target
     panel.fps = FPS
     let i = 0
     for (; i < total && !stopAsked; i++) {
@@ -295,15 +339,10 @@ $('speedVal').textContent = String(panel.speed)
 if (was.handle !== undefined) $<HTMLInputElement>('handle').value = was.handle
 if (was.stats !== undefined) $<HTMLInputElement>('stats').value = was.stats
 if (was.cam) Object.assign(cam, was.cam)
-$<HTMLSelectElement>('screen').value = cam.screen
-$<HTMLInputElement>('zoom').value = String(cam.zoom)
-$<HTMLInputElement>('camX').value = String(cam.x)
-$<HTMLInputElement>('camX2').value = String(cam.x2)
-$<HTMLInputElement>('camY').value = String(cam.y)
-sizeStage()
+syncCam()
 
 document.fonts.load(`24px 'JetBrains Mono'`).finally(() => {
-  const first = SCENES.find((s) => s.id === was.scene) ?? SCENES[0]
+  const first = ALL.find((s) => s.id === was.scene) ?? ALL[0]
   const keep = !!(was.code && FILES[was.code])
   if (keep) setCode(was.code!, was.start) // before the scene, so its save() keeps this file
   selectScene(first, keep)

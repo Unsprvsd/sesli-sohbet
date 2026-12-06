@@ -1,7 +1,7 @@
 // Reel version of src/aquarium/tankWorker.ts: draws one tank layer ('bg' or 'plants') in its
 // own thread, on its OWN OffscreenCanvas, and sends every frame to the page as a picture
 // (so the page can copy it into the reel). Follows the fake clock (workerClock.ts).
-// Messages in:  { type: 'start', size, font, part, seed }  { type: 'size', size }
+// Messages in:  { type: 'start', size, font, part, seed, items? }  { type: 'size', size }
 //               { type: 'fish', list }  { type: 'seed', seed }  { type: 'stop' }  + clock messages
 // Messages out: { type: 'frame', bmp }  { type: 'depth', map }  { type: 'clock-done' }
 
@@ -61,7 +61,7 @@ self.addEventListener('message', async (e: MessageEvent) => {
         const d = dm.d.slice()
         self.postMessage({ type: 'depth', map: { ...dm, d } }, [d.buffer])
       },
-    }, () => decorForCached(seed))
+    }, m.items ? () => m.items : () => decorForCached(seed)) // items = a fixed list (e.g. one plant alone)
   } else if (m.type === 'seed') {
     seed = m.seed ?? 0
   } else if (m.type === 'fish') {

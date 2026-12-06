@@ -9,8 +9,15 @@ import type { DepthMap } from '../src/ascii/scenes/depthmap'
 import type { FishNear } from '../src/ascii/scenes/decor'
 import type { DecorItem } from '../src/ascii/scenes/decor'
 
+export type TankReelOptions = {
+  /** layers to draw (default both); ['plants'] = only the moving plants, no water / floor */
+  parts?: ('bg' | 'plants')[]
+  /** a fixed decor list (e.g. one plant alone); default = the DECOR.layoutSeed tank */
+  items?: DecorItem[]
+}
+
 /** same arguments as startTankView (items: the studio passes none = the DECOR.layoutSeed tank) */
-export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem[], onDepth?: (m: DepthMap) => void, fish?: () => FishNear[]): () => void {
+export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem[], onDepth?: (m: DepthMap) => void, fish?: () => FishNear[], opts: TankReelOptions = {}): () => void {
   const parent = place.parentElement!
   const show = { bg: document.createElement('canvas'), plants: document.createElement('canvas') }
   for (const c of [show.bg, show.plants]) parent.insertBefore(c, place) // under the fish
@@ -18,7 +25,7 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
   const font = getComputedStyle(place).fontFamily || 'monospace'
   const seed = () => DECOR.layoutSeed
 
-  const workers = (['bg', 'plants'] as const).map((part) => {
+  const workers = (opts.parts ?? (['bg', 'plants'] as const)).map((part) => {
     const w = new Worker(new URL('./tankWorkerReel.ts', import.meta.url), { type: 'module' })
     const out = show[part]
     const g = out.getContext('2d')!
@@ -38,7 +45,7 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
         done = null
       }
     }
-    w.postMessage({ type: 'start', size: size(), font, part, seed: seed() })
+    w.postMessage({ type: 'start', size: size(), font, part, seed: seed(), items: opts.items })
     return {
       w,
       step: (ms: number) => new Promise<void>((r) => {
@@ -47,7 +54,7 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
       }),
     }
   })
-  const plantsWorker = workers[1].w
+  const plantsWorker = workers[workers.length - 1].w
 
   // the fish positions go to the plants worker every frame; a new seed to both
   let raf = 0

@@ -45,6 +45,16 @@ keeps the page version; the reel swaps in the worker version).
 Settings are remembered in the browser (localStorage `reel-maker:v1`).
 The page draws at 1× pixel density (screen zoom only costs speed).
 
+## Reel scenes: one asset alone (`reelScenes.ts`)
+
+At the top of the scene list. Same drawing code as the aquarium, on black:
+- **fish alone**: clownfish / angelfish / rainbowfish (fish v3), swimming in the tank's water
+  box; camera **follows the fish** (checkbox). Code starts at the fish `draw(time)`.
+- **plant alone**: green / red / navy plant, sea anemone — the tank's plants layer (worker)
+  with a one-item decor list (sizes / seeds from DECOR_ITEMS). Code starts at `function plant(`
+  / `function anemone(` in decor.ts.
+Each brings its own starting camera (zoom up to 6). New one = add an entry to `REEL_SCENES`.
+
 ## Reel ideas
 
 - Aquarium: clownfish / angelfish / rainbowfish v3 + `fish3.ts`
