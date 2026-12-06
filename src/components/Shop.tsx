@@ -16,6 +16,12 @@ type Props = {
     /** why buying is not possible right now ('' = it is possible) */
     whyNot: string
     buy: (kind: FishKind, name: string) => Promise<{ ok: true } | { ok: false; reason: string }>
+    /** a new tank look: pay once, then new / keep above the fish list */
+    look: {
+      price: number
+      whyNot: string
+      buy: () => void
+    }
     /** food in hand (1 point per drop) */
     feed: {
       whyNot: string
@@ -107,6 +113,20 @@ export default function Shop(p: Props) {
           >
             <span>feed</span>
             <span className="cost">~v~ 1</span>
+          </button>
+          <button
+            className="shop-item"
+            disabled={!!aq.look.whyNot || waiting}
+            aria-label="new tank"
+            title={aq.look.whyNot || 'a new look for the tank: then press new (as often as you like) and keep above the fish list'}
+            onClick={() => {
+              aq.look.buy()
+              cancelBuy()
+              setOpen(false)
+            }}
+          >
+            <span>new tank</span>
+            <span className="cost">~v~ {aq.look.price}</span>
           </button>
           {AQUARIUM_ITEMS.map((it) => (
             <button

@@ -6,21 +6,19 @@ import { fullness, growth, moodOf, type Tank } from '../aquarium/tank'
 // a small word for the age; no numbers
 const stage = (g: number) => (g < 0.34 ? ' · baby' : g < 1 ? ' · young' : '')
 
-/** the tank's look (decor seed) + buttons: new / standard / back = preview on my screen (free),
- *  keep = everyone sees it (costs `price` points) */
+/** the tank's look (decor seed). After paying "new tank" in "$ spend": new = another random tank
+ *  on my screen only, keep = everyone sees the shown one (uses up the payment). */
 export type LayoutControls = {
   seed: number
   /** who picked the current look */
   by?: string
   preview: boolean
-  price: number
-  canPay: boolean
-  /** answer / problem to show (e.g. "no answer from the admin") */
+  /** paid for a new tank, not kept yet: show new / keep */
+  paid: boolean
+  /** a note to show (e.g. how to go on) */
   msg: string
   onNew: () => void
   onKeep: () => void
-  onBack: () => void
-  onStandard: () => void
 }
 
 export default function FishList({ tank, layout }: { tank: Tank | null; layout?: LayoutControls }) {
@@ -38,21 +36,17 @@ export default function FishList({ tank, layout }: { tank: Tank | null; layout?:
   return (
     <div className="fish-box">
       {layout && (
-        <div className="tank-layout" title={`'new' and 'standard' show a tank on your screen only (free); 'keep' shows it to everyone for ${layout.price} points.`}>
+        <div className="tank-layout">
           <small>
             tank {layout.seed ? `#${layout.seed}` : 'standard'}
             {layout.preview ? ' · preview' : layout.by ? ` · ${layout.by}` : ''}
           </small>
-          <span>
-            <button type="button" onClick={layout.onNew}>new</button>
-            {layout.preview && (
-              <button type="button" onClick={layout.onKeep} disabled={!layout.canPay} title={layout.canPay ? `everyone sees this tank (${layout.price} points)` : `needs ${layout.price} points`}>
-                keep · {layout.price}
-              </button>
-            )}
-            {layout.preview && <button type="button" onClick={layout.onBack}>back</button>}
-            {!layout.preview && layout.seed !== 0 && <button type="button" onClick={layout.onStandard}>standard</button>}
-          </span>
+          {layout.paid && (
+            <span>
+              <button type="button" onClick={layout.onNew} title="another random tank (only on your screen)">new</button>
+              <button type="button" onClick={layout.onKeep} disabled={!layout.preview} title="everyone sees this tank">keep</button>
+            </span>
+          )}
         </div>
       )}
       {layout?.msg && <div className="tank-layout-msg">{layout.msg}</div>}

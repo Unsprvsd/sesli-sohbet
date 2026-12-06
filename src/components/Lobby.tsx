@@ -444,6 +444,27 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   // (LOOK_PRICE points, straight to everyone)
   const [previewSeed, setPreviewSeed] = useState<number | null>(null)
   const [lookMsg, setLookMsg] = useState('')
+  // paid "new tank" in "$ spend" but not kept yet (kept in this browser, so a reload loses nothing)
+  const paidKey = `sesli-sohbet:lookPaid:${srv}`
+  const [lookPaid, setLookPaidState] = useState(() => {
+    try {
+      return localStorage.getItem(paidKey) === '1'
+    } catch {
+      return false
+    }
+  })
+  const setLookPaid = useCallback(
+    (on: boolean) => {
+      setLookPaidState(on)
+      try {
+        if (on) localStorage.setItem(paidKey, '1')
+        else localStorage.removeItem(paidKey)
+      } catch {
+        /* storage blocked: only for this visit */
+      }
+    },
+    [paidKey],
+  )
   // the look everyone sees: the newest one someone paid for (no admin needed)
   const { look, setLook } = useLook({ srv, users, sendAqua, onAqua })
   useEffect(() => {
@@ -1383,36 +1404,24 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         {env === 'aquarium' && (
           <FishList
             tank={tank}
-            layout={
-              {
-                    seed: shownSeed,
-                    by: previewSeed === null ? look.by : undefined,
-                    preview: previewSeed !== null && previewSeed !== tankSeed,
-                    price: LOOK_PRICE,
-                    canPay: gullScore >= LOOK_PRICE,
-                    msg: lookMsg,
-                    onNew: () => {
-                      setLookMsg('')
-                      setPreviewSeed(1 + Math.floor(Math.random() * 9999))
-                    },
-                    onStandard: () => {
-                      setLookMsg('')
-                      setPreviewSeed(0)
-                    },
-                    onKeep: () => {
-                      if (previewSeed === null) return
-                      if (scoreNowRef.current < LOOK_PRICE) return setLookMsg(`needs ${LOOK_PRICE} ~v~`)
-                      addScore(-LOOK_PRICE)
-                      setLook(previewSeed, name)
-                      setPreviewSeed(null)
-                      setLookMsg('')
-                    },
-                    onBack: () => {
-                      setLookMsg('')
-                      setPreviewSeed(null)
-                    },
-              }
-            }
+            layout={{
+              seed: shownSeed,
+              by: previewSeed === null ? look.by : undefined,
+              preview: previewSeed !== null,
+              paid: lookPaid,
+              msg: lookPaid && previewSeed === null ? 'press new to pick a tank, keep = everyone sees it' : lookMsg,
+              onNew: () => {
+                setLookMsg('')
+                setPreviewSeed(1 + Math.floor(Math.random() * 9999))
+              },
+              onKeep: () => {
+                if (!lookPaid || previewSeed === null) return
+                setLook(previewSeed, name)
+                setLookPaid(false)
+                setPreviewSeed(null)
+                setLookMsg('')
+              },
+            }}
           />
         )}
         <Shop
@@ -1437,6 +1446,21 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                     const r = await buyFish(kind, name, fishPriceNow)
                     if (r.ok) addScore(-fishPriceNow)
                     return r
+                  },
+                  look: {
+                    price: LOOK_PRICE,
+                    whyNot: lookPaid
+                      ? 'already paid: use new / keep above the fish list'
+                      : gullScore < LOOK_PRICE
+                        ? `you need ${LOOK_PRICE} points (you have ${gullScore})`
+                        : '',
+                    buy: () => {
+                      if (lookPaid || scoreNowRef.current < LOOK_PRICE) return
+                      addScore(-LOOK_PRICE)
+                      setLookPaid(true)
+                      setLookMsg('')
+                      setPreviewSeed(1 + Math.floor(Math.random() * 9999)) // a first new tank to look at
+                    },
                   },
                   feed: {
                     whyNot: !tank
