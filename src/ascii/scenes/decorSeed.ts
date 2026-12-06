@@ -9,7 +9,7 @@
 // Knobs: DECOR.layout* (studio "aquarium decor" → folder "seed + layout").
 // Plan: vault/Aquarium seed plan.md
 
-import { DECOR, DECOR_ITEMS, type DecorItem, type DecorKind } from './decor'
+import { DECOR, DECOR_ITEMS, type DecorItem, type DecorKind, type WoodStyle } from './decor'
 
 function rng(seed: number) {
   let a = (seed * 2654435761) >>> 0 || 1
@@ -27,7 +27,7 @@ const room = (it: DecorItem) =>
   it.kind === 'stone' ? it.size * 0.55
     : it.kind === 'moss' ? it.size * 0.4
       : it.kind === 'anemone' ? it.size * 0.25
-        : it.kind === 'wood' ? 0.05
+        : it.kind === 'wood' ? (it.wood === 'rise' ? 0.05 : it.size * 0.35)
           : 0.035 // plants: thin stems, can stand close
 
 /** make the decor list for a tank seed (0 = standard) */
@@ -92,8 +92,13 @@ export function decorFor(seed: number): DecorItem[] {
   // small stones in front
   for (let i = count(2, 4, S.layoutStones); i > 0; i--) place('stone', sz(0.1), 0.08, 0.92, 0.08, 0.18)
 
-  // driftwood: low end near the middle, rising over one side
-  if (chance(0.75)) place('wood', sz(0.4), 0.42, 0.58, 0.22, 0.3, { flip: chance(0.5) })
+  // driftwood: its own shape from the seed (decor.ts woodFromSeed), in one of three styles
+  if (chance(0.75)) {
+    const x = r()
+    const style: WoodStyle = x < 0.4 ? 'rise' : x < 0.75 ? 'lying' : 'arch'
+    if (style === 'rise') place('wood', sz(0.4), 0.38, 0.62, 0.22, 0.3, { flip: chance(0.5), wood: style }) // low end near the middle
+    else place('wood', sz(style === 'lying' ? 0.42 : 0.32), 0.3, 0.7, 0.12, 0.3, { flip: chance(0.5), wood: style }) // middle anywhere in front
+  }
   // sea anemone next to a big stone
   if (chance(0.7) && bigStones.length) {
     const st = bigStones[Math.floor(r() * bigStones.length)]

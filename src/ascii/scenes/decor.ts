@@ -157,7 +157,12 @@ export type DecorKind = 'stone' | 'plant' | 'red' | 'navy' | 'moss' | 'wood' | '
 /** One object. u = across the tank (0 left .. 1 right), t = depth (0 front glass ..
  *  1 back wall), size = width (stone / moss), height (plants) or length (wood) as part
  *  of the tank. Wood: u, t = the low end on the floor; flip = rises to the right. */
-export type DecorItem = { kind: DecorKind; u: number; t: number; size: number; seed: number; flip?: boolean }
+export type WoodStyle = 'rise' | 'lying' | 'arch'
+export type DecorItem = {
+  kind: DecorKind; u: number; t: number; size: number; seed: number; flip?: boolean
+  /** wood only: shape made from the seed (decorSeed.ts). Missing = the standard log (aquarium-v1). */
+  wood?: WoodStyle
+}
 
 // layout like the concept art: tall plants at the sides, red ones inside them,
 // stones low on the left and right, moss at the front, open water in the middle for the fish
@@ -823,6 +828,7 @@ export function woodLimbs(g: Pick<DecorGrid, 'proj' | 'L' | 'R' | 'FLOOR_Y' | 'c
     limbs.push(pts)
     return pts
   }
+  if (it.wood) return woodFromSeed(g, it, limb, p, len, R0, side, rnd)
   const a0 = 0.48 + rnd() * 0.12
   // main log: starts a bit past the low end, lying on the floor, then rises
   const main = limb(p.x - side * len * 0.08, p.y - R0 * 0.7, side, a0 * 0.35, a0 * 0.9, len, R0, R0 * 0.45)
@@ -835,6 +841,68 @@ export function woodLimbs(g: Pick<DecorGrid, 'proj' | 'L' | 'R' | 'FLOOR_Y' | 'c
   const s0 = at(0.12)
   limb(s0.x, s0.y, side, 1.25 + rnd() * 0.2, -0.3, len * 0.12, s0.r * 0.7, s0.r * 0.35)
   return limbs
+}
+
+/** seed tanks: a new driftwood shape every seed, in one of three styles
+ *    rise  — rises at an angle (own angle, bend, 0–3 branches, maybe a stump)
+ *    lying — lies flat on the floor, short broken stubs up, maybe a root clump at one end
+ *    arch  — goes up and comes down again to the floor, a branch or two on top
+ *  u = low end (rise), middle (lying / arch). Nothing goes under the floor. */
+function woodFromSeed(
+  g: Pick<DecorGrid, 'FLOOR_Y' | 'cellW'>, it: DecorItem,
+  limb: (x0: number, y0: number, dir: number, ang: number, bend: number, length: number, r0: number, r1: number) => WoodPt[],
+  p: { x: number; y: number; s: number }, len: number, R0: number, side: number, rnd: () => number,
+): WoodPt[][] {
+  const between = (a: number, b: number) => a + (b - a) * rnd()
+  const all: WoodPt[][] = []
+  const add = (pts: WoodPt[]) => (all.push(pts), pts)
+  const at = (l: WoodPt[], s: number) => l[Math.round(s * (l.length - 1))]
+  /** a branch out of limb `l` at s, going up (ang from the ground, own side `d`) */
+  const branch = (l: WoodPt[], s: number, d: number, ang: number, length: number, thin = 0.75) => {
+    const q = at(l, s)
+    return add(limb(q.x, q.y, d, ang, between(-0.3, 0.3), length, q.r * thin, q.r * 0.3))
+  }
+  const R = R0 * between(0.8, 1.25) * (it.wood === 'lying' ? 1.4 : 1) // lying logs: thicker, they sit low
+  let main: WoodPt[]
+  if (it.wood === 'lying') {
+    // flat on the floor, a slight hump; starts half a length to one side of u
+    const tilt = between(-0.02, 0.06)
+    main = add(limb(p.x - side * len * 0.5, p.y - R * 0.7, side, tilt, between(-0.12, 0.1), len, R, R * between(0.5, 0.8)))
+    // broken stubs / short branches standing up
+    const n = Math.floor(between(1, 3.99))
+    for (let k = 0; k < n; k++) {
+      const s = between(0.25, 0.9)
+      branch(main, s, rnd() < 0.7 ? side : -side, between(0.6, 1.35), len * between(0.1, 0.3))
+    }
+    // root clump at the thick end: short roots fanning out
+    if (rnd() < 0.6) {
+      const q = main[0]
+      const roots = Math.floor(between(3, 5.99))
+      for (let k = 0; k < roots; k++) {
+        const a = 0.2 + (k / Math.max(1, roots - 1)) * 1.9 + between(-0.15, 0.15) // fan from up to back-down
+        add(limb(q.x, q.y, -side, a, between(-0.4, 0.4), len * between(0.07, 0.16), q.r * 0.55, q.r * 0.2))
+      }
+    }
+  } else if (it.wood === 'arch') {
+    const a = between(0.45, 0.8)
+    main = add(limb(p.x - side * len * 0.5, p.y - R * 0.7, side, a, -2 * a * between(0.9, 1.05), len, R, R * 0.7))
+    const n = Math.floor(between(1, 2.99))
+    for (let k = 0; k < n; k++) branch(main, between(0.3, 0.7), rnd() < 0.5 ? side : -side, between(0.7, 1.4), len * between(0.15, 0.32))
+  } else {
+    // rise: like the standard, but its own angle, bend and branches
+    const a0 = between(0.3, 0.75)
+    main = add(limb(p.x - side * len * 0.08, p.y - R * 0.7, side, a0 * between(0.1, 0.5), a0 * between(0.5, 1.2), len, R, R * between(0.35, 0.6)))
+    const n = Math.floor(between(0, 3.99))
+    for (let k = 0; k < n; k++) {
+      const s = between(0.45, 0.92)
+      const up = rnd() < 0.5
+      branch(main, s, side, a0 + (up ? between(0.3, 0.8) : -between(0.25, 0.55)), len * between(0.15, 0.38), 0.85)
+    }
+    if (rnd() < 0.6) branch(main, between(0.08, 0.2), rnd() < 0.7 ? side : -side, between(1.0, 1.5), len * between(0.08, 0.15), 0.7)
+  }
+  // nothing under the floor
+  for (const l of all) for (const q of l) q.y = Math.min(q.y, p.y - q.r * 0.6)
+  return all
 }
 
 function woodCells(g: DecorGrid, it: DecorItem): Cell[] {
