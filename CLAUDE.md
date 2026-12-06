@@ -296,7 +296,7 @@ Discord/
   'bg' / 'plants', tankInWorker.ts): plants 23 -> 43 FPS; the studio still runs it on one thread.
 - Own pattern per fish (2026-12-06, local, not pushed): body map sheets `<kind>3du.webp`
   (`fish3d.py ... --no-sheet --uv`, same pose options as 3dv), `src/ascii/scenes/fishPattern.ts`
-  (seed → warped own bands + extra marks + shade), `Fish2.seed` = `seedOf(fish id)` in the aquarium.
+  (seed → warped own bands + extra marks + shade + colour slide `hueVary` 10°), `Fish2.seed` = `seedOf(fish id)` in the aquarium.
   Studio fish v3: "new pattern" + pattern folders. vault/Decisions/048.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping

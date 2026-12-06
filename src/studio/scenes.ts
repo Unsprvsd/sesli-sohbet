@@ -178,6 +178,7 @@ const FISH3_KNOBS: Knob[] = [
         n('markWarpSize', 'wobble busyness', 0.2, 4, 0.05),
         n('sideDiffer', 'left vs right flank', 0, 1, 0.05, '0 = same on both sides'),
         n('shadeVary', 'lighter / darker per fish', 0, 0.4, 0.01),
+        n('hueVary', 'colour slide per fish (degrees)', 0, 40, 1, 'same colour, a bit towards its neighbours (orange -> redder / yellower)'),
         n('tailVary', 'tail colour start per fish', 0, 1, 0.05, 'only with tail colour on')),
       n('sizeMul', 'fish size', 0.3, 1.5, 0.05, '1 = fish v2 size (press "new fish" after a change)'),
       n('fontSize', 'letter size', 3, 10, 1),
