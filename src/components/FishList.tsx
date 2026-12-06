@@ -23,7 +23,7 @@ export type LayoutControls = {
   onStandard: () => void
 }
 
-export default function FishList({ tank, layout }: { tank: Tank; layout?: LayoutControls }) {
+export default function FishList({ tank, layout }: { tank: Tank | null; layout?: LayoutControls }) {
   // re-render now and then so the bars move
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -31,7 +31,7 @@ export default function FishList({ tank, layout }: { tank: Tank; layout?: Layout
     return () => clearInterval(t)
   }, [])
 
-  const rows = tank.fish
+  const rows = (tank?.fish ?? [])
     .map((f) => ({ f, full: fullness(f, now) }))
     .sort((a, b) => a.full - b.full)
 
@@ -56,7 +56,7 @@ export default function FishList({ tank, layout }: { tank: Tank; layout?: Layout
         </div>
       )}
       {layout?.msg && <div className="tank-layout-msg">{layout.msg}</div>}
-      <h2>Fish · {tank.fish.length}</h2>
+      <h2>Fish · {tank?.fish.length ?? 0}</h2>
       {rows.length === 0 && <div className="fish-empty">no fish yet</div>}
       <ul className="fish-list">
         {rows.map(({ f, full }) => {

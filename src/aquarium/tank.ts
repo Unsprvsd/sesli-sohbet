@@ -19,11 +19,6 @@ export type TankFish = {
 
 export type Tank = {
   fish: TankFish[]
-  /** decor seed (decorSeed.ts): 0 / missing = the standard tank. Only the admin's browser
-   *  changes it (anyone can ask, for LOOK_PRICE points). */
-  seed?: number
-  /** name of who picked the seed last */
-  seedBy?: string
   /** time of the last change, newer wins */
   ts: number
 }
@@ -35,7 +30,7 @@ export const MAX_FISH = 12
 export const MAX_FISH_NAME = 20
 /** highest decor seed ("new" picks 1..9999) */
 export const MAX_SEED = 999_999
-/** points to change the tank's look (decor seed) */
+/** points to change the tank's look (decor seed, aquarium/useLook.ts) */
 export const LOOK_PRICE = 10
 
 /** Price of the next fish: 15 x (fish in the tank + 1). */
@@ -103,9 +98,7 @@ export function parseTank(body: string): Tank | null {
         buyer: f.buyer,
       })
     }
-    const seed = Number.isInteger(t.seed) && (t.seed as number) >= 0 && (t.seed as number) <= MAX_SEED ? (t.seed as number) : 0
-    const seedBy = typeof t.seedBy === 'string' && t.seedBy.length <= 128 ? t.seedBy : undefined
-    return { fish, ts: t.ts, seed, seedBy }
+    return { fish, ts: t.ts }
   } catch {
     return null
   }

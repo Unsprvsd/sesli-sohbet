@@ -82,9 +82,9 @@ export type AquaMsg =
   | { type: 'tank'; signed: SignedTank }
   // buyer -> everyone: I want to buy a fish
   | { type: 'buy'; reqId: string; kind: 'rainbow' | 'angel' | 'clown'; name: string; price: number }
-  // anyone -> everyone: I want this decor seed for the tank (pays `price` points on OK)
-  | { type: 'look'; reqId: string; seed: number; price: number }
-  // admin -> everyone: answer for the buyer `to` (fish buys and look changes)
+  // anyone -> everyone: the tank's look (decor seed); newest `ts` wins (see aquarium/useLook.ts)
+  | { type: 'look'; seed: number; by: string; ts: number }
+  // admin -> everyone: answer for the buyer `to`
   | { type: 'buy-ok'; reqId: string; to: string; price: number }
   | { type: 'buy-no'; reqId: string; to: string; reason: string }
   // dropper -> everyone: I drop food here (x, y = 0..1 of the tank)
@@ -126,7 +126,7 @@ function isAquaMsg(m: unknown): m is AquaMsg {
       num(x.price)
     )
   }
-  if (x.type === 'look') return short(x.reqId, 40) && num(x.seed) && num(x.price)
+  if (x.type === 'look') return Number.isInteger(x.seed) && (x.seed as number) >= 0 && (x.seed as number) <= 999_999 && typeof x.by === 'string' && x.by.length <= 40 && num(x.ts)
   if (x.type === 'buy-ok') return short(x.reqId, 40) && short(x.to, 128) && num(x.price)
   if (x.type === 'buy-no') return short(x.reqId, 40) && short(x.to, 128) && typeof x.reason === 'string' && x.reason.length <= 100
   const unit = (v: unknown) => num(v) && (v as number) >= 0 && (v as number) <= 1
