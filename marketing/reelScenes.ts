@@ -190,19 +190,19 @@ type Steer = { tx: number; ty: number; tz: number; restLeft: number }
 
 /** 3 clownfish: one near the front glass, two further back swimming round a flat ring
  *  (left-right + front-back, so we see them turn towards / away from us), on opposite sides */
-function clownCircles(): ReelScene {
+function circlesScene(which: 'clown' | 'angel', name: string): ReelScene {
   return {
     ...base,
-    id: 'reel-clown-circles',
-    name: '3 clownfish: one in front, two circling behind',
-    note: 'one clownfish at the front glass; two further back swim circles (flat ring, opposite sides)',
+    id: which === 'clown' ? 'reel-clown-circles' : `reel-${which}-circles`, // clown id kept (saved settings)
+    name: `3 ${name}: one in front, two circling behind`,
+    note: `one ${name.replace(/fish$/, 'fish')} at the front glass; two further back swim circles (flat ring, opposite sides)`,
     code: 'ascii/scenes/fish3.ts',
     codeStart: /^ {2}draw\(time/,
     cam: { zoom: 3.5, x: 0.5, x2: 0.5, y: 0.5, follow: false },
     mount: (canvas) => {
       const vary = patternVariety() // close to the standard clownfish (user)
       vary.apply()
-      const run = startFish3(canvas, 'clown')
+      const run = startFish3(canvas, which)
       const wallHit = viewBox(run)
       const fl = run.layer
       // the circling fish must turn tighter + swim a bit faster (one round ~10 s); this
@@ -224,8 +224,8 @@ function clownCircles(): ReelScene {
         vary.apply()
         if (fl.fish.length < 1 || fl.W <= 0 || reelView.w <= 0) return
         while (fl.fish.length < 3) {
-          const f = new Fish2(fl.W, fl.H, 'clown-video')
-          f.sizeMul = fish3Size('clown-video')
+          const f = new Fish2(fl.W, fl.H, `${which}-video`)
+          f.sizeMul = fish3Size(`${which}-video`)
           fl.fish.push(f)
         }
         const R = ring()
@@ -279,9 +279,74 @@ function clownCircles(): ReelScene {
   }
 }
 
+/** the whole aquarium (like the app: water, floor, stones, wood, plants) with 3 small clownfish,
+ *  1 angelfish and 1 small rainbowfish; the camera glides from one end of the tank to the other.
+ *  Same links as the studio aquarium: plants bend away from the fish, fish hide behind nearer
+ *  decor (depth map), stones / wood are solid (tankGeo). */
+function walkthroughScene(): ReelScene {
+  // who swims in the tank: kind + size (× the kind's normal size; "small" = 0.75)
+  const CAST: { kind: string; size: number }[] = [
+    { kind: 'clown-video', size: 0.75 },
+    { kind: 'clown-video', size: 0.75 },
+    { kind: 'clown-video', size: 0.75 },
+    { kind: 'angel-video', size: 1 },
+    { kind: 'rainbow-video', size: 0.75 },
+  ]
+  return {
+    ...base,
+    id: 'reel-aquarium-walk',
+    name: 'aquarium walkthrough: 3 small clownfish, 1 angelfish, 1 small rainbowfish',
+    note: 'the whole tank; the camera glides from one end to the other (camera start / end)',
+    code: 'ascii/scenes/tankview.ts',
+    codeStart: /^export function runTankView\(/,
+    cam: { zoom: 2.2, x: 0, x2: 1, y: 0.55, follow: false },
+    mount: (canvas, stage) => {
+      const vary = patternVariety() // near-standard patterns (user)
+      vary.apply()
+      let run: FishRun | null = null
+      const stopTank = startTankReel(
+        canvas,
+        undefined,
+        (m) => { if (run) run.layer.occlusion = m },
+        () => (run ? fishNearOf(run.layer) : []),
+      )
+      const fishCv = document.createElement('canvas')
+      stage.appendChild(fishCv) // on top of the tank canvases
+      run = startFish3(fishCv, 'clown')
+      const fl = run.layer
+      fl.surfaceAt = (z) => tankSurfaceY(fl.H, z)
+      fl.boxAt = (z) => tankBoxAt(fl.W, fl.H, z)
+      fl.geoAt = () => (fl.W > 0 && fl.H > 0 ? tankGeo(fl.W, fl.H, FISH2.tankDepth * fl.H) : null)
+      let raf = 0
+      const cast = () => {
+        raf = requestAnimationFrame(cast)
+        vary.apply()
+        if (fl.fish.length < 1 || fl.W <= 0) return
+        while (fl.fish.length < CAST.length) fl.fish.push(new Fish2(fl.W, fl.H, CAST[fl.fish.length].kind))
+        // the first fish was made by the scene as a clownfish = CAST[0]; sizes every frame
+        fl.fish.forEach((f, i) => { f.sizeMul = fish3Size(CAST[i].kind) * CAST[i].size })
+      }
+      raf = requestAnimationFrame(cast)
+      const r = run
+      return {
+        stop: () => {
+          cancelAnimationFrame(raf)
+          r.stop()
+          fishCv.remove()
+          stopTank()
+          vary.restore()
+        },
+        actions: { 'new patterns': r.newPattern },
+      }
+    },
+  }
+}
+
 // sizes / seeds as in the standard tank (DECOR_ITEMS), placed in the middle
 export const REEL_SCENES: ReelScene[] = [
-  clownCircles(),
+  circlesScene('clown', 'clownfish'),
+  circlesScene('angel', 'angelfish'),
+  walkthroughScene(),
   fishScene('clown', 'clownfish'),
   fishScene('angel', 'angelfish'),
   fishScene('rainbow', 'rainbowfish'),

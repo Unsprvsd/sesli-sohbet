@@ -319,6 +319,8 @@ Discord/
   Scene "3 clownfish: one in front, two circling behind" -> marketing/out/clown-circles.mp4 = the
   look the user likes (zoom 3.5, normal size). Fish size slider REVERTED. Pattern variety slider
   (default 0.3 = near-standard patterns) kept -> marketing/out/clown-circles-v2.mp4.
+  Also: angelfish circles (angel-clean.mp4) and aquarium walkthrough (aquarium-walk.mp4: whole tank,
+  camera left -> right, 3 small clown + angel + small rainbow). Recorder: "clean part only", look sliders.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).
