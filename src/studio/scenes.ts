@@ -101,6 +101,19 @@ function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clow
   }
 }
 
+/** decor scene: the tank + buttons for the tank seed (decorSeed.ts) */
+function mountDecor(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
+  const m = mountTank(canvas, stage)
+  return {
+    ...m,
+    actions: {
+      'new seed': () => { DECOR.layoutSeed = 1 + Math.floor(Math.random() * 9999) },
+      standard: () => { DECOR.layoutSeed = 0 },
+      ...m.actions,
+    },
+  }
+}
+
 /** tank view + one fish v2 in front of it (used by the tank and decor scenes) */
 function mountTank(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
   let fish: ReturnType<typeof startFish2> | null = null
@@ -332,9 +345,16 @@ export const SCENES: Scene[] = [
     id: 'decor',
     name: 'aquarium decor (stones + plants)',
     where: 'aquarium environment (behind the fish), local for now',
-    note: 'Stones, green / red plants and moss: each one is a separate object in DECOR_ITEMS (src/ascii/scenes/decor.ts: kind, place, size), so we can add or remove them one by one. Here you tune how they LOOK; tell Claude in chat to add / move / remove one. Buttons above = put that fish in.',
+    note: 'Stones, plants, wood, anemone and moss. Folder "seed + layout": one tank seed makes the whole layout (0 = standard = aquarium-v1, the list DECOR_ITEMS in decor.ts); "new seed" = a random new tank, "standard" = back to ours. The other folders = how the objects LOOK. Fish buttons = put that fish in.',
     settings: DECOR,
     knobs: [
+      ...grp('seed + layout',
+        n('layoutSeed', 'tank seed', 0, 9999, 1, '0 = standard (aquarium-v1); "new seed" button = a random one'),
+        n('layoutOpen', 'open water in the middle', 0, 0.3, 0.01),
+        n('layoutPlants', 'plants (more / fewer)', 0.3, 2, 0.05),
+        n('layoutStones', 'stones (more / fewer)', 0, 2, 0.05),
+        n('layoutMoss', 'moss patches (more / fewer)', 0, 2, 0.05),
+        n('layoutSizeVary', 'size spread', 0, 0.5, 0.01)),
       ...grp('show / hide',
         { key: 'showStones', label: 'stones', kind: 'bool' },
         { key: 'showPlants', label: 'green plants', kind: 'bool' },
@@ -475,7 +495,7 @@ export const SCENES: Scene[] = [
         n('mossGaps', 'moss gaps', 0, 0.8, 0.01),
         { key: 'mossLetters', label: 'moss letters', kind: 'text' }),
     ],
-    mount: mountTank,
+    mount: mountDecor,
   },
   {
     id: 'fish3',

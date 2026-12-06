@@ -13,7 +13,8 @@
 
 import { applyFinal } from '../tune'
 import { NO_DECOR, type DepthMap } from './depthmap'
-import { DECOR, DECOR_ITEMS, D_MOSS_LIT, decorColors, decorGlow, paintDecor, woodLimbs, type DecorGrid, type DecorItem, type FishNear } from './decor'
+import { currentDecor } from './decorSeed'
+import { DECOR, D_MOSS_LIT, decorColors, decorGlow, paintDecor, woodLimbs, type DecorGrid, type DecorItem, type FishNear } from './decor'
 
 export const TANKVIEW = {
   fontSize: 5, // letter size (small = quiet background, the fish stand out)
@@ -104,13 +105,13 @@ export type TankGeo = {
   obstacles: Obstacle[]
   depthPx: number
 }
-let geoCache: { key: string; geo: TankGeo } | null = null
+let geoCache: { key: string; items: DecorItem[]; geo: TankGeo } | null = null
 /** The tank's 3D geometry for the fish: conversions + the hard objects (stones, wood).
  *  depthPx = how deep the tank is in the fish's units (FISH2.tankDepth * H). */
-export function tankGeo(W: number, H: number, depthPx: number, items: DecorItem[] = DECOR_ITEMS): TankGeo {
+export function tankGeo(W: number, H: number, depthPx: number, items: DecorItem[] = currentDecor()): TankGeo {
   const S = TANKVIEW, D = DECOR
   const key = [W, H, depthPx, S.backScale, S.horizon, S.margin, S.topY, S.bottomY, S.bedHeight, D.showStones, D.showWood, D.woodThick, items.length].join('|')
-  if (geoCache && geoCache.key === key) return geoCache.geo
+  if (geoCache && geoCache.key === key && geoCache.items === items) return geoCache.geo
   const a = 1 / Math.max(0.2, Math.min(0.99, S.backScale)) - 1
   const vx = W / 2, vy = S.horizon * H
   const sAt = (z: number) => 1 / (1 + a * Math.max(0, Math.min(1, z)))
@@ -158,7 +159,7 @@ export function tankGeo(W: number, H: number, depthPx: number, items: DecorItem[
     obstacles,
     depthPx,
   }
-  geoCache = { key, geo }
+  geoCache = { key, items, geo }
   return geo
 }
 
@@ -222,8 +223,8 @@ export type TankHost = {
 }
 
 /** Runs the tank view on a canvas in the page (sized by CSS). Returns stop().
- *  `items` = the decor objects to show (default: DECOR_ITEMS). */
-export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[] = () => DECOR_ITEMS, onDepth?: (m: DepthMap) => void, fish?: () => FishNear[]) {
+ *  `items` = the decor objects to show (default: currentDecor() = the tank seed's list, seed 0 = DECOR_ITEMS). */
+export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[] = currentDecor, onDepth?: (m: DepthMap) => void, fish?: () => FishNear[]) {
   // Speed: the background canvas is its own layer in the page, right UNDER `canvas`
   // (the browser stacks the two for free) — no copying it into `canvas` every frame.
   const bgCv = document.createElement('canvas')
@@ -264,7 +265,7 @@ export function startTankView(canvas: HTMLCanvasElement, items: () => DecorItem[
 }
 
 /** The tank view itself, on any host (page or worker). Returns stop(). */
-export function runTankView(host: TankHost, items: () => DecorItem[] = () => DECOR_ITEMS) {
+export function runTankView(host: TankHost, items: () => DecorItem[] = currentDecor) {
   const canvas = host.canvas
   const ctx = canvas.getContext('2d') as Ctx2D
   const S = TANKVIEW

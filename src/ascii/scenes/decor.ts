@@ -143,6 +143,13 @@ export const DECOR = {
   mossBright: 1.2,
   mossHeight: 0.35, // height compared to the width
   mossGaps: 0.06,
+  // tank seed (decorSeed.ts): 0 = standard layout (aquarium-v1); other numbers = a new tank
+  layoutSeed: 0,
+  layoutOpen: 0.2, // half width of the open water in the middle (no big stones there)
+  layoutPlants: 1, // more / fewer plants (x)
+  layoutStones: 1, // more / fewer stones (x)
+  layoutMoss: 1, // more / fewer moss patches (x)
+  layoutSizeVary: 0.18, // objects bigger / smaller than the recipe (+-)
 }
 applyFinal(DECOR, 'decor')
 

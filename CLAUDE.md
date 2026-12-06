@@ -299,6 +299,10 @@ Discord/
   (seed → warped own bands + extra marks + shade + colour strength `satVary` 0.2; hue slide `hueVary` 4°, clownfish 0 — user: never towards yellow; clownfish marks white only;
   size +-6 % `sizeVary`, tail length +-12 % `tailLenVary` = tail piece stretched, `TAIL_ROOT` in fish2.ts), `Fish2.seed` = `seedOf(fish id)` in the aquarium.
   Studio fish v3: "new pattern" + pattern folders. vault/Decisions/048.
+- Aquarium seeds (2026-12-06, local, studio only): standard look locked = git tag `aquarium-v1`.
+  `src/ascii/scenes/decorSeed.ts`: `decorFor(seed)` makes the decor list (seed 0 = DECOR_ITEMS exactly),
+  `currentDecor()` = tank view default; studio "aquarium decor" folder "seed + layout" + buttons
+  "new seed" / "standard". Next: colours per seed, tank view seed, admin picks. Plan: vault/Aquarium seed plan.md.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

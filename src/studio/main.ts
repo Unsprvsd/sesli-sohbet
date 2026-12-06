@@ -59,7 +59,15 @@ function select(s: Scene) {
   for (const [label, run] of Object.entries(mounted.actions ?? {})) {
     const b = document.createElement('button')
     b.textContent = label
-    b.onclick = run
+    b.onclick = () => {
+      run()
+      // a button may change settings (e.g. "new seed"): keep the A / B slot + knobs in step
+      const now = snapshot(s)
+      if (!same(now, slots[s.id][slot])) {
+        slots[s.id][slot] = now
+        buildKnobs()
+      }
+    }
     acts.appendChild(b)
   }
   buildKnobs()
