@@ -43,6 +43,8 @@ export const reelView = { left: 0, top: 0, w: 0, h: 0 }
 export type ReelMounted = Mounted & {
   /** the point the camera follows (page CSS px), if the scene has one */
   focus?: () => { x: number; y: number } | null
+  /** is any fish touching an edge of its water box now? (the recorder skips those parts) */
+  wallHit?: () => boolean
 }
 
 export type ReelScene = Scene & {
@@ -70,6 +72,15 @@ function viewBox(run: FishRun) {
   }
   fl.boxAt = box
   fl.surfaceAt = (z) => (reelView.w > 0 ? box(z).top : tankSurfaceY(fl.H, z))
+  /** same limits as Fish2.update: a fish is stopped there = looks like hitting a wall */
+  return () => {
+    const len = FISH2.size * fl.H
+    return fl.fish.some((f) => {
+      const b = box(f.zn), sc = f.scale(), e = 2
+      return f.x <= b.left + len * 0.5 * sc + e || f.x >= b.right - len * 0.5 * sc - e
+        || f.y <= b.top + len * 0.3 * sc + e || f.y >= b.floor - len * 0.2 * sc - e
+    })
+  }
 }
 
 /** keeps reelOpts.fish fish in the layer (the scene makes the first one); kinds are used in
@@ -111,7 +122,7 @@ function fishScene(which: 'clown' | 'angel' | 'rainbow', name: string): ReelScen
       const vary = patternVariety() // close to the standard look (user)
       vary.apply()
       const run = startFish3(canvas, which)
-      viewBox(run)
+      const wallHit = viewBox(run)
       const stopFill = keepFish(run, [run.layer.kinds.video], vary.apply)
       return {
         stop: () => {
@@ -120,6 +131,7 @@ function fishScene(which: 'clown' | 'angel' | 'rainbow', name: string): ReelScen
           vary.restore()
         },
         actions: { 'new fish': run.newFish, 'new pattern': run.newPattern, 'turn now': run.turnNow },
+        wallHit,
         focus: () => {
           const f = run.layer.fish[0]
           return f ? { x: f.x, y: f.y } : null
@@ -156,7 +168,7 @@ function plantScene(id: string, name: string, item: DecorItem, cam: Partial<Cam>
       const fl = run.layer
       // the plant's geometry (no stones here = nothing hard to swim around)
       fl.geoAt = () => (fl.W > 0 && fl.H > 0 ? tankGeo(fl.W, fl.H, FISH2.tankDepth * fl.H, items) : null)
-      viewBox(run)
+      const wallHit = viewBox(run)
       const stopFill = keepFish(run, ['clown-video', 'angel-video', 'rainbow-video'])
       const r = run
       return {
@@ -167,6 +179,7 @@ function plantScene(id: string, name: string, item: DecorItem, cam: Partial<Cam>
           stopTank()
         },
         actions: { 'new fish': r.newFish, 'new pattern': r.newPattern },
+        wallHit,
       }
     },
   }
@@ -190,7 +203,7 @@ function clownCircles(): ReelScene {
       const vary = patternVariety() // close to the standard clownfish (user)
       vary.apply()
       const run = startFish3(canvas, 'clown')
-      viewBox(run)
+      const wallHit = viewBox(run)
       const fl = run.layer
       // the circling fish must turn tighter + swim a bit faster (one round ~10 s); this
       // scene only, put back when it stops
@@ -260,6 +273,7 @@ function clownCircles(): ReelScene {
           vary.restore()
         },
         actions: { 'new patterns': run.newPattern },
+        wallHit,
       }
     },
   }

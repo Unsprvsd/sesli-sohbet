@@ -60,6 +60,10 @@ At the top of the scene list. Same drawing code as the aquarium, normal letter s
 - Code starts at the fish `draw(time)` / `function plant(` / `function anemone(`.
 Note: fish swim slowly; in a few seconds they may stay near one edge of the view.
 
+**Clean part only** (checkbox under the length buttons): records a longer take (30 / 60 / 90 s)
+and keeps the first part of the chosen length where no fish touches an edge of its water box
+(a fish stopped at the edge looks like hitting a wall). Status shows where it was cut.
+
 ## Reel ideas
 
 - Aquarium: clownfish / angelfish / rainbowfish v3 + `fish3.ts`

@@ -311,7 +311,12 @@ async function post(path: string, body?: Blob): Promise<string> {
 $('rec').onclick = async () => {
   if (recording) { stopAsked = true; return } // second click = stop early (keeps what is done)
   const name = ($<HTMLInputElement>('name').value.trim() || 'reel').replace(/[^a-z0-9_-]/gi, '-').slice(0, 40)
-  const total = seconds * FPS
+  // clean mode: a longer take; keep the first `seconds` in a row with no fish at an edge
+  const clean = $<HTMLInputElement>('clean').checked && !!mounted?.wallHit
+  const want = seconds * FPS
+  const total = clean ? Math.max(want, Number($<HTMLSelectElement>('take').value) * FPS) : want
+  const hits: boolean[] = []
+  let run = 0 // clean frames in a row so far
   recording = true
   stopAsked = false
   $('rec').classList.add('on')
@@ -330,6 +335,12 @@ $('rec').onclick = async () => {
       const pic = await new Promise<Blob | null>((r) => reel.toBlob(r, 'image/jpeg', 0.95))
       if (!pic) throw new Error('could not read the picture')
       await post(`/__marketing/frame?name=${name}&i=${i}`, pic)
+      if (clean) {
+        const hit = mounted?.wallHit?.() ?? false
+        hits.push(hit)
+        run = hit ? 0 : run + 1
+        if (run >= want) { i++; break } // found a clean part: stop the take here
+      }
       if (i % 10 === 9) {
         const per = (realNow() - began) / (i + 1) // ms per frame so far
         const left = (per * (total - i - 1)) / 60000
@@ -338,7 +349,21 @@ $('rec').onclick = async () => {
     }
     unfreeze()
     status(`${i} frames done, making the mp4…`)
-    status(await post(`/__marketing/finish?name=${name}&fps=${FPS}`))
+    let cut = ''
+    if (clean) {
+      // the clean part = the last `want` frames if we stopped on one; else the part with the fewest touches
+      let start = Math.max(0, i - want), best = Infinity
+      if (run < want) {
+        for (let s = 0; s + want <= hits.length; s += Math.max(1, Math.round(FPS / 10))) {
+          let n = 0
+          for (let k = s; k < s + want; k++) if (hits[k]) n++
+          if (n < best) { best = n; start = s }
+        }
+      } else best = 0
+      cut = `&start=${start}&count=${Math.min(want, i - start)}`
+      status(`${i} frames taken · clean part from ${(start / FPS).toFixed(1)} s${best ? ` (no fully clean part: ${best} frames touch an edge)` : ''} · making the mp4…`)
+    }
+    status(await post(`/__marketing/finish?name=${name}&fps=${FPS}${cut}`) + (clean ? ` · cut from ${(Number(cut.split('start=')[1].split('&')[0]) / FPS).toFixed(1)} s of a ${(i / FPS).toFixed(1)} s take` : ''))
   } catch (e) {
     unfreeze()
     status(`failed: ${String(e)}`)

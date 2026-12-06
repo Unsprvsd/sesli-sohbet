@@ -50,7 +50,8 @@ function studioSave(): Plugin {
  * Dev only: the reel maker (marketing/reel.html) renders a reel frame by frame.
  * POST /__marketing/start?name=reel          -> empty marketing/out/.frames-reel/
  * POST /__marketing/frame?name=reel&i=12     (body = jpeg) -> .frames-reel/00012.jpg
- * POST /__marketing/finish?name=reel&fps=30  -> ffmpeg -> marketing/out/reel.mp4
+ * POST /__marketing/finish?name=reel&fps=30[&start=120&count=600]  -> ffmpeg -> marketing/out/reel.mp4
+ *   (start / count = only that part of the take: the reel's "clean part only")
  *   (H.264, yuv420p: what Instagram wants), then the frames are deleted.
  * Only from this computer.
  */
@@ -90,8 +91,12 @@ function marketingSave(): Plugin {
         } else if (url.pathname === '/finish') {
           const fps = Math.min(60, Math.max(1, Number(url.searchParams.get('fps')) || 30))
           const mp4 = resolve(dir, `${name}.mp4`)
-          const args = ['-y', '-framerate', String(fps), '-i', resolve(frames, '%05d.jpg'), '-c:v', 'libx264',
-            '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4]
+          // optional part of the take: start frame + frame count (reel "clean part only")
+          const start = Math.max(0, Math.floor(Number(url.searchParams.get('start')) || 0))
+          const count = Math.floor(Number(url.searchParams.get('count')) || 0)
+          const part = count > 0 ? ['-frames:v', String(count)] : []
+          const args = ['-y', '-framerate', String(fps), '-start_number', String(start), '-i', resolve(frames, '%05d.jpg'),
+            ...part, '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4]
           execFile('ffmpeg', args, (err) => {
             if (err) { fail(`ffmpeg failed (frames kept in out/.frames-${name}): ${err}`); return }
             rmSync(frames, { recursive: true, force: true })
