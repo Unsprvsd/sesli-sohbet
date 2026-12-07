@@ -9,3 +9,7 @@ marketing/out/
 
 # made by "tsc -b" (type check)
 tsconfig.tsbuildinfo
+
+# AI assistant notes (stay on this PC, not on GitHub)
+CLAUDE.md
+.claude/
