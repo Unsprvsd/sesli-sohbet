@@ -6,8 +6,9 @@ import { fullness, growth, moodOf, type Tank } from '../aquarium/tank'
 // a small word for the age; no numbers
 const stage = (g: number) => (g < 0.34 ? ' · baby' : g < 1 ? ' · young' : '')
 
-/** the tank's look (decor seed). After paying "new tank" in "$ spend": new = another random tank
- *  on my screen only, keep = everyone sees the shown one (uses up the payment). */
+/** the tank's look (decor seed). After paying "new tank" in "$ spend": new / standard = try a
+ *  tank, < > = back and forth through the tried ones; everyone in the aquarium watches the try
+ *  ("X is choosing", aqua 'peek'), keep = it stays for everyone (uses up the payment). */
 export type LayoutControls = {
   seed: number
   /** who picked the current look */
@@ -18,8 +19,15 @@ export type LayoutControls = {
   /** a note to show (e.g. how to go on) */
   msg: string
   onNew: () => void
-  /** back to the standard tank (seed 0), only on my screen until keep */
+  /** the standard tank (seed 0) as the next try */
   onStandard: () => void
+  /** go back / forward through the tanks I tried */
+  onPrev: () => void
+  onNext: () => void
+  /** where I am in the tried tanks (i of n), when there is more than one */
+  hist?: { i: number; n: number }
+  /** someone else is choosing a new tank right now (their name): we see their try */
+  choosing?: string
   onKeep: () => void
 }
 
@@ -41,12 +49,15 @@ export default function FishList({ tank, layout }: { tank: Tank | null; layout?:
         <div className="tank-layout">
           <small>
             tank {layout.seed ? `#${layout.seed}` : 'standard'}
-            {layout.preview ? ' · preview' : layout.by ? ` · ${layout.by}` : ''}
+            {layout.preview ? ' · preview (everyone sees it)' : layout.choosing ? ` · ${layout.choosing} is choosing` : layout.by ? ` · ${layout.by}` : ''}
+            {layout.hist && ` (${layout.hist.i + 1} / ${layout.hist.n})`}
           </small>
           {layout.paid && (
             <span>
-              <button type="button" onClick={layout.onNew} title="another random tank (only on your screen)">new</button>
-              <button type="button" onClick={layout.onStandard} disabled={layout.seed === 0} title="the standard tank (only on your screen until keep)">standard</button>
+              <button type="button" onClick={layout.onPrev} disabled={!layout.hist || layout.hist.i <= 0} title="the tank before" aria-label="previous tank">&lt;</button>
+              <button type="button" onClick={layout.onNext} disabled={!layout.hist || layout.hist.i >= layout.hist.n - 1} title="the tank after" aria-label="next tank">&gt;</button>
+              <button type="button" onClick={layout.onNew} title="another random tank (everyone watches; keep decides)">new</button>
+              <button type="button" onClick={layout.onStandard} disabled={layout.seed === 0} title="the standard tank (everyone watches; keep decides)">standard</button>
               <button type="button" onClick={layout.onKeep} disabled={!layout.preview} title="everyone sees this tank">keep</button>
             </span>
           )}

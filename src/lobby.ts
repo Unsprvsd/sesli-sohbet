@@ -105,6 +105,9 @@ export type AquaMsg =
   | { type: 'lure'; x: number; y: number }
   // a double-click wave (0..1 of the tank) -> everyone
   | { type: 'wave'; x: number; y: number }
+  // someone who paid "new tank" is trying tanks: everyone sees the one they look at now
+  // (seed -1 = stopped); only "look" (keep) makes it the tank
+  | { type: 'peek'; seed: number; by: string }
 
 export type AquaListener = (msg: AquaMsg, fromUserId: string) => void
 
@@ -149,6 +152,7 @@ function isAquaMsg(m: unknown): m is AquaMsg {
     )
   if (x.type === 'lure') return num(x.x) && num(x.y) && (x.x === -1 || (unit(x.x) && unit(x.y)))
   if (x.type === 'wave') return unit(x.x) && unit(x.y)
+  if (x.type === 'peek') return Number.isInteger(x.seed) && (x.seed as number) >= -1 && (x.seed as number) <= 999_999 && typeof x.by === 'string' && x.by.length <= 40
   if (x.type === 'feed-no') return short(x.reqId, 80) && short(x.to, 128) && typeof x.reason === 'string' && x.reason.length <= 100
   return false
 }

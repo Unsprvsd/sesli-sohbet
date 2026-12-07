@@ -484,11 +484,53 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   useEffect(() => {
     if (env !== 'aquarium') {
       setPreviewSeed(null)
+      setTried([])
       setLookMsg('')
     }
   }, [env])
+  // the tanks I tried since paying (new / standard), to go back and forth (< >)
+  const [tried, setTried] = useState<number[]>([])
+  const tryIndex = previewSeed === null ? -1 : tried.lastIndexOf(previewSeed)
+  const showTry = useCallback((seed: number) => {
+    setTried((t) => [...t, seed].slice(-30))
+    setPreviewSeed(seed)
+  }, [])
+
+  // Everyone sees the tank the chooser is looking at (aqua 'peek'); only keep makes it stay.
+  const [peek, setPeek] = useState<{ seed: number; by: string; from: string; at: number } | null>(null)
+  useEffect(
+    () =>
+      onAqua((msg, from) => {
+        if (msg.type === 'peek') {
+          if (msg.seed < 0) setPeek((p) => (p?.from === from ? null : p))
+          else setPeek({ seed: msg.seed, by: msg.by, from, at: Date.now() })
+        } else if (msg.type === 'look') setPeek((p) => (p?.from === from ? null : p))
+      }),
+    [onAqua],
+  )
+  // a chooser who went quiet (left, closed the tab): back to the real tank
+  useEffect(() => {
+    if (!peek) return
+    const t = window.setTimeout(() => setPeek(null), 25000 - (Date.now() - peek.at))
+    return () => window.clearTimeout(t)
+  }, [peek])
+  // I am choosing: tell everyone what I look at now (again every 10 s while choosing)
+  const peekOut = useRef(false)
+  useEffect(() => {
+    if (previewSeed === null) {
+      if (peekOut.current) sendAqua({ type: 'peek', seed: -1, by: name })
+      peekOut.current = false
+      return
+    }
+    const send = () => sendAqua({ type: 'peek', seed: previewSeed, by: name })
+    send()
+    peekOut.current = true
+    const t = window.setInterval(send, 10000)
+    return () => window.clearInterval(t)
+  }, [previewSeed, sendAqua, name])
+
   const tankSeed = look.seed
-  const shownSeed = previewSeed ?? tankSeed
+  const shownSeed = previewSeed ?? peek?.seed ?? tankSeed
 
   // Shared swimming: of everyone in my environment, the smallest user id leads (sends the fish)
   const envLeader = useMemo(() => {
@@ -1468,23 +1510,33 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             tank={tank}
             layout={{
               seed: shownSeed,
-              by: previewSeed === null ? look.by : undefined,
+              by: previewSeed === null ? (peek ? undefined : look.by) : undefined,
               preview: previewSeed !== null,
+              choosing: previewSeed === null && peek ? peek.by : undefined,
+              hist: previewSeed !== null && tried.length > 1 ? { i: tryIndex, n: tried.length } : undefined,
               paid: lookPaid,
               msg: lookPaid && previewSeed === null ? 'press new to pick a tank, keep = everyone sees it' : lookMsg,
               onNew: () => {
                 setLookMsg('')
-                setPreviewSeed(1 + Math.floor(Math.random() * 9999))
+                showTry(1 + Math.floor(Math.random() * 9999))
               },
               onStandard: () => {
                 setLookMsg('')
-                setPreviewSeed(0)
+                showTry(0)
+              },
+              onPrev: () => {
+                if (tryIndex > 0) setPreviewSeed(tried[tryIndex - 1])
+              },
+              onNext: () => {
+                if (tryIndex >= 0 && tryIndex < tried.length - 1) setPreviewSeed(tried[tryIndex + 1])
               },
               onKeep: () => {
                 if (!lookPaid || previewSeed === null) return
                 setLook(previewSeed, name)
                 setLookPaid(false)
+                peekOut.current = false // the kept look replaces my preview on every screen
                 setPreviewSeed(null)
+                setTried([])
                 setLookMsg('')
               },
             }}
@@ -1525,7 +1577,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                       addScore(-LOOK_PRICE)
                       setLookPaid(true)
                       setLookMsg('')
-                      setPreviewSeed(1 + Math.floor(Math.random() * 9999)) // a first new tank to look at
+                      showTry(1 + Math.floor(Math.random() * 9999)) // a first new tank to look at
                     },
                   },
                   feed: {
