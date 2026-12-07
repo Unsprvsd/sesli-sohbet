@@ -65,7 +65,7 @@ async function ask(src: Source, q: string): Promise<Song[]> {
 
 /** Search YouTube for songs. Throws when no mirror server answered. */
 export async function searchYouTube(q: string): Promise<Song[]> {
-  const query = q.trim().slice(0, 100)
+  const query = q.trim().slice(0, 200)
   if (!query) return []
   for (let k = 0; k < SOURCES.length; k++) {
     const i = (preferred + k) % SOURCES.length
@@ -85,4 +85,22 @@ export const clock = (secs: number) => {
   const s = Math.max(0, Math.floor(secs))
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
   return (h ? `${h}:${String(m).padStart(2, '0')}` : String(m)) + ':' + String(r).padStart(2, '0')
+}
+
+/** The video id from a pasted YouTube link (youtube.com/watch?v=, youtu.be/, music.youtube.com,
+ *  /shorts/, /embed/, /live/), or null when the text is not a YouTube link. */
+export function videoIdFromLink(text: string): string | null {
+  const t = text.trim()
+  if (!/^(https?:\/\/)?([\w-]+\.)*(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(t)) return null
+  const m =
+    /[?&]v=([A-Za-z0-9_-]{11})/.exec(t) ??
+    /youtu\.be\/([A-Za-z0-9_-]{11})/i.exec(t) ??
+    /\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})/i.exec(t)
+  return m ? m[1] : null
+}
+
+/** A song by its video id (name + length come from a search for the id on the mirrors). */
+export async function songById(id: string): Promise<Song | null> {
+  const found = await searchYouTube(id)
+  return found.find((s) => s.id === id) ?? null
 }

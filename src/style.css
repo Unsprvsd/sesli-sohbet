@@ -2788,6 +2788,9 @@ button.shop-item:disabled {
   border-top: 1px solid var(--line);
   padding-top: 8px;
 }
+.music-add {
+  align-self: flex-start;
+}
 .music-search input {
   flex: 1;
   min-width: 0;

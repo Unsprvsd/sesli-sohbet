@@ -4,7 +4,7 @@
 // 2026-12-07; YouTube's embed rules ask for a visible player - see vault/Decisions/053).
 
 import { useEffect, useRef, useState } from 'react'
-import { clock, searchYouTube, type Song } from '../music/search'
+import { clock, searchYouTube, songById, videoIdFromLink, type Song } from '../music/search'
 import type { MusicState } from '../music/useMusic'
 import { YT_PLAYING, loadYouTube, type YTPlayer } from '../music/youtube'
 
@@ -217,6 +217,8 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
   useEffect(sync, [state?.s.v, state?.s.playing, cur?.uid, state?.s.queue[1]?.uid, vol, deafened])
 
   // --- search -------------------------------------------------------------------
+  /** the search is only open after "+ add music"; picking a song closes it again */
+  const [adding, setAdding] = useState(false)
   const [q, setQ] = useState('')
   const [results, setResults] = useState<Song[]>([])
   const [busy, setBusy] = useState(false)
@@ -227,6 +229,21 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
     setBusy(true)
     setMsg('')
     try {
+      // a pasted YouTube link: add that song straight away
+      const id = videoIdFromLink(q)
+      if (id) {
+        const song = await songById(id)
+        if (!song) {
+          setMsg('could not read this link (a live stream, or not found)')
+          return
+        }
+        onAdd(song)
+        setAdding(false)
+        setResults([])
+        setQ('')
+        setMsg(`added: ${song.title}`)
+        return
+      }
       const r = await searchYouTube(q)
       setResults(r)
       if (!r.length) setMsg('nothing found')
@@ -305,37 +322,9 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
 
       {open && (
         <>
-          <form className="music-search" onSubmit={search}>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="search YouTube…" maxLength={100} aria-label="Search YouTube" />
-            <button className="btn" type="submit" disabled={busy || !q.trim()}>
-              {busy ? '…' : 'search'}
-            </button>
-          </form>
-          {msg && <small className="muted">{msg}</small>}
-          {results.length > 0 && (
-            <ul className="music-list">
-              {results.map((r) => (
-                <li key={r.id}>
-                  <button
-                    className="music-pick"
-                    onClick={() => {
-                      onAdd(r)
-                      setMsg(`added: ${r.title}`)
-                    }}
-                    title="Add to the queue"
-                  >
-                    <span className="music-title">{r.title}</span>
-                    <small className="muted">
-                      {r.author} · {clock(r.secs)}
-                    </small>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
           <h3 className="music-sub">queue · {rest.length}</h3>
           {rest.length === 0 ? (
-            <small className="muted">{cur ? 'nothing after this song' : 'search a song and click it to play'}</small>
+            <small className="muted">{cur ? 'nothing after this song' : 'press + add music to pick a song'}</small>
           ) : (
             <ol className="music-list">
               {rest.map((r) => (
@@ -352,6 +341,66 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
                 </li>
               ))}
             </ol>
+          )}
+          {adding ? (
+            <>
+              <form className="music-search" onSubmit={search}>
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="search or paste a YouTube link…" maxLength={200} aria-label="Search YouTube or paste a link" autoFocus />
+                <button className="btn" type="submit" disabled={busy || !q.trim()}>
+                  {busy ? '…' : 'search'}
+                </button>
+                <button
+                  className="link"
+                  type="button"
+                  onClick={() => {
+                    setAdding(false)
+                    setResults([])
+                    setMsg('')
+                  }}
+                >
+                  cancel
+                </button>
+              </form>
+              {msg && <small className="muted">{msg}</small>}
+              {results.length > 0 && (
+                <ul className="music-list">
+                  {results.map((r) => (
+                    <li key={r.id}>
+                      <button
+                        className="music-pick"
+                        onClick={() => {
+                          onAdd(r)
+                          // picked: the search closes again
+                          setAdding(false)
+                          setResults([])
+                          setQ('')
+                          setMsg(`added: ${r.title}`)
+                        }}
+                        title="Add to the queue"
+                      >
+                        <span className="music-title">{r.title}</span>
+                        <small className="muted">
+                          {r.author} · {clock(r.secs)}
+                        </small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : (
+            <>
+              {msg && <small className="muted">{msg}</small>}
+              <button
+                className="btn ghost music-add"
+                onClick={() => {
+                  setAdding(true)
+                  setMsg('')
+                }}
+              >
+                + add music
+              </button>
+            </>
           )}
         </>
       )}
