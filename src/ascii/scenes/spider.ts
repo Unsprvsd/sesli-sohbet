@@ -957,7 +957,7 @@ export class Spider {
       const uz = dz / (d || 1)
       // weaving / on the web: a foot very near the hip has no real knee place (d < shin - thigh)
       // and the formula threw the knee up to a leg length away -> the knee stays within the
-      // thigh's length and the leg folds outwards. Normal walking: unchanged.
+      // thigh's length and the leg folds outwards. Floor walking pose: unchanged on the route.
       const fold = this.phase !== 'route'
       const knee = (v: number) => (fold ? Math.max(-a * 0.3, Math.min(a, v)) : v)
       let along = knee((a * a - b * b + d * d) / (2 * d || 1))
@@ -977,7 +977,8 @@ export class Spider {
       d = Math.min(Math.hypot(dx, dy), (a + b) * 0.999)
       ux = dx / (d || 1)
       uy = dy / (d || 1)
-      along = knee((a * a - b * b + d * d) / (2 * d || 1))
+      // climbing pose (lines, weaving, web): the knee always stays within the thigh's length
+      along = Math.max(-a * 0.3, Math.min(a, (a * a - b * b + d * d) / (2 * d || 1)))
       up = Math.sqrt(Math.max(0, a * a - along * along))
       let qx = -uy, qy = ux
       if (qx * ox + qy * oy < 0) { qx = -qx; qy = -qy }
