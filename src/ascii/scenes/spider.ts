@@ -75,9 +75,8 @@ export const SPIDER = {
   webStrays: 3, // loose threads (hanging, or anchored further along a wall)
   webInk: 0.5, // thread brightness 0..1
   webWidth: 1, // thread thickness (px on the hidden canvas)
-  webSpeed: 0.025, // walking speed on the finished web (screen heights / s)
-  webPause: [1, 6] as P2, // seconds it sits still on the web
-  webPauseChance: 0.4, // chance to sit still at each crossing
+  idleBreath: 0.025, // resting on the web: body breathes this much (part of leg length)
+  idleTwitch: [1.5, 4] as P2, // resting on the web: seconds between leg twitches
   webPoints: 5, // points for catching a spider in its web (building or done)
   maxWebs: 2, // at most this many webs at once (more spiders just walk past)
   webFade: 1.5, // seconds the web fades after its spider is caught
@@ -194,8 +193,6 @@ type SegKind = 'floor' | 'line'
 /** a web in a corner: the weaving walk (steps; lay[i] = the step from i to i+1 lays a thread) + crossings */
 type Web = {
   real: P2; c: P2; steps: P2[]; lay: boolean[]; done: boolean; R: number
-  /** crossings + the threads between them (walking on the finished web) */
-  nodes: P2[]; adj: { to: number; pts: P2[] }[][]
   /** finished web: the spider glows (0..1) and sparkles float off it */
   glow: number; sparks: Spark[]; sparkWait: number
 }
@@ -258,8 +255,9 @@ export class Spider {
   /** the corner its route ends in (set by buildPath) and its web */
   private corner: { real: P2; c: P2; u: P2; v: P2 } | null = null
   web: Web | null = null
-  private node = 0 // web walking: the crossing it is going to
-  private prevNode = -1
+  private rest: P2 = [0, 0] // where it rests on its finished web
+  private idleT = 0
+  private twitchWait = 0
   private weaveSpeed = 0
   // floor mode
   private target: P2 = [0, 0]
@@ -616,15 +614,6 @@ export class Spider {
       if (Math.hypot(at[0] - pts[0][0], at[1] - pts[0][1]) > 0.5) walk([at, pts[0]], false)
       walk(pts, true)
     }
-    // the walkable web: crossings (nodes) + threads between them (both ways)
-    const nodes: P2[] = [], adj: { to: number; pts: P2[] }[][] = []
-    const node = (p: P2) => (nodes.push(p), adj.push([]), nodes.length - 1)
-    const join = (a: number, b: number, pts: P2[]) => {
-      adj[a].push({ to: b, pts })
-      adj[b].push({ to: a, pts: rev(pts) })
-    }
-    const ringN = ring.map((r) => r.map((p) => node(p)))
-    const endN = ends.map((p) => node(p))
 
     // 1. frame: out along one wall, the sagging outer edge across, back along the other wall
     const edge: P2[][] = []
@@ -632,15 +621,10 @@ export class Spider {
     thread(straight(k.c, ends[n - 1]))
     for (const e of edge) thread(e)
     thread(straight(ends[0], k.c))
-    edge.forEach((e, x) => join(endN[n - 1 - x], endN[n - 2 - x], e))
     // 2. spokes (tight: straight)
     for (let i = 1; i < n - 1; i++) {
       thread(straight(k.c, ends[i]))
       walk(straight(ends[i], k.c), false)
-    }
-    for (let i = 0; i < n; i++) {
-      join(endN[i], ringN[0][i], straight(ends[i], ring[0][i]))
-      for (let j = 0; j < m - 1; j++) join(ringN[j][i], ringN[j + 1][i], straight(ring[j][i], ring[j + 1][i]))
     }
     // 3. cross threads, back and forth from the outside in; some pieces missing (gaps)
     walk(straight(at, ring[0][0]), false)
@@ -655,7 +639,6 @@ export class Spider {
         }
         const pts = curve(ring[j][a], ring[j][b], sag * (0.5 + 0.5 * ringS[j]))
         thread(pts)
-        join(ringN[j][a], ringN[j][b], pts)
       }
     }
     // 4. a tangle in the corner: short threads every which way, most near the corner
@@ -679,79 +662,87 @@ export class Spider {
 
     let total = 0
     for (let i = 1; i < steps.length; i++) total += Math.hypot(steps[i][0] - steps[i - 1][0], steps[i][1] - steps[i - 1][1])
-    this.web = { real: k.real, c: k.c, steps, lay, done: false, nodes, adj, R, sparks: [], glow: 0, sparkWait: 0 }
+    this.web = { real: k.real, c: k.c, steps, lay, done: false, R, sparks: [], glow: 0, sparkWait: 0 }
     this.phase = 'weave'
     this.path = steps
     this.kinds = this.path.slice(1).map(() => 'line')
     this.seg = 0
     this.f = 0
     this.weaveSpeed = total / Math.max(1, S.webTime)
-    this.node = ringN[m - 1][hubI]
   }
 
-  /** weaving, then walking from crossing to crossing on the web (sometimes sitting still) */
+  /** weaving (along its weaving walk), then resting still on the finished web */
   private updateWeb(dt: number, H: number) {
     const S = SPIDER
-    const web = this.web!
     this.updateSparks(dt, H)
     if (this.gone) {
       this.fade -= dt / Math.max(0.1, S.webFade)
       if (this.fade <= 0) this.done = true
       return
     }
-    let speedPx = 0
-    if (this.wait > 0) this.wait -= dt
-    else {
-      speedPx = this.phase === 'weave' ? this.weaveSpeed : S.webSpeed * H
-      let move = speedPx * dt
-      for (let guard = 0; move > 0 && guard < 64; guard++) {
-        const segs = this.path.length - 1
-        if (this.seg >= segs) {
-          if (this.phase === 'weave') {
-            this.phase = 'web'
-            web.done = true
-          }
-          // next crossing: along a thread to a neighbour, not straight back if it can help it
-          const from = this.node
-          const all = web.adj[from]
-          if (!all.length) break
-          const opts = all.filter((e) => e.to !== this.prevNode)
-          const pick = opts.length ? opts : all
-          const e = pick[Math.floor(this.rnd() * pick.length)]
-          this.prevNode = from
-          this.node = e.to
-          this.path = e.pts
-          this.kinds = e.pts.slice(1).map(() => 'line')
-          this.seg = 0
-          this.f = 0
-          if (this.rnd() < S.webPauseChance) {
-            this.wait = this.r(S.webPause[0], S.webPause[1])
-            break
-          }
-          continue
-        }
-        const a = this.path[this.seg], b = this.path[this.seg + 1]
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-        const left = (1 - this.f) * len
-        if (move < left) {
-          this.f += move / len
-          move = 0
-        } else {
-          move -= left
-          this.seg++
-          this.f = 0
-        }
+    if (this.phase === 'web') return this.idle(dt, H)
+    const speedPx = this.weaveSpeed
+    let move = speedPx * dt
+    const segs = this.path.length - 1
+    while (move > 0 && this.seg < segs) {
+      const a = this.path[this.seg], b = this.path[this.seg + 1]
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+      const left = (1 - this.f) * len
+      if (move < left) {
+        this.f += move / len
+        move = 0
+      } else {
+        move -= left
+        this.seg++
+        this.f = 0
       }
     }
-    if (this.seg < this.path.length - 1) {
-      const a = this.path[this.seg], b = this.path[this.seg + 1]
-      this.x = lerp(a[0], b[0], this.f)
-      this.y = lerp(a[1], b[1], this.f)
-      const [dx, dy] = this.segDir()
-      this.heading += wrapAngle(Math.atan2(dy, dx) - this.heading) * Math.min(1, dt * 8)
+    if (this.seg >= segs) {
+      // web done: it settles where it stopped (the middle of the inner threads)
+      this.phase = 'web'
+      this.web!.done = true
+      this.rest = [this.x, this.y]
+      this.twitchWait = this.r(S.idleTwitch[0], S.idleTwitch[1])
+      return
     }
+    const a = this.path[this.seg], b = this.path[this.seg + 1]
+    this.x = lerp(a[0], b[0], this.f)
+    this.y = lerp(a[1], b[1], this.f)
+    const [dx, dy] = this.segDir()
+    this.heading += wrapAngle(Math.atan2(dy, dx) - this.heading) * Math.min(1, dt * 8)
     this.climb += (1 - this.climb) * Math.min(1, dt * 6) // flat on the web, legs out
     this.stepLegs(dt, H, speedPx)
+  }
+
+  /**
+   * Idle on the finished web: it turns head down (like a real web spider), then stays
+   * where it is. Alive but resting: the body breathes a little, now and then a leg lifts
+   * and sets down again (a twitch). Only a look - it never leaves its place.
+   */
+  private idle(dt: number, H: number) {
+    const S = SPIDER
+    this.idleT += dt
+    // head down, slowly; feet re-place themselves as it turns
+    this.heading += wrapAngle(Math.PI / 2 - this.heading) * Math.min(1, dt * 1.5)
+    const amp = S.idleBreath * this.L(H)
+    const t = this.idleT * Math.PI * 2 * 0.35
+    this.x = this.rest[0] + Math.sin(t * 0.7) * amp * 0.4
+    this.y = this.rest[1] + Math.sin(t) * amp
+    this.climb += (1 - this.climb) * Math.min(1, dt * 6)
+    // a twitch: one leg (sometimes two) lifts in place and sets down
+    this.twitchWait -= dt
+    if (this.twitchWait <= 0) {
+      this.twitchWait = this.r(S.idleTwitch[0], S.idleTwitch[1])
+      const free = this.legs.filter((l) => l.t < 0)
+      const n = this.rnd() < 0.3 ? 2 : 1
+      for (let i = 0; i < n && free.length; i++) {
+        const l = free.splice(Math.floor(this.rnd() * free.length), 1)[0]
+        l.from = l.foot
+        l.to = l.foot
+        l.t = 0
+      }
+    }
+    this.stepLegs(dt, H, 0)
   }
 
   /**
