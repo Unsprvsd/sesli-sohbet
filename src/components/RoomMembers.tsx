@@ -61,7 +61,7 @@ export default function RoomMembers(p: Props) {
               title={p.bot.canOpen ? 'Music bot: click to open / close' : 'Music bot: join this room to use it'}
             >
               <span className="rm-bot-name">music bot</span>
-              <small className="muted rm-bot-song" title={p.bot.note}>{p.bot.title ? `♪ ${p.bot.title}` : p.bot.note || 'idle'}</small>
+              <small className="muted rm-bot-song" title={p.bot.note}>{p.bot.note || (p.bot.title ? `♪ ${p.bot.title}` : 'idle')}</small>
             </button>
           </div>
         </li>

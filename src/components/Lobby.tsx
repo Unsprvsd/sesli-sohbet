@@ -1286,6 +1286,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               onRemove={music.remove}
               onPlaying={music.setPlaying}
               onFailed={music.failed}
+              reportClock={music.setPlayerClock}
             />
           )}
 

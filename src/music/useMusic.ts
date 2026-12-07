@@ -36,6 +36,15 @@ export const DRIFT_S = 1.5
 /** a song picked / skipped to by hand starts after this shared loading time (s): the position
  *  starts below 0, so everyone loads it first and then all start together (no stutter) */
 export const PREP_S = 3
+/** a room must be empty this long (ms) before its music is forgotten (a short lobby reconnect
+ *  shows nobody for a moment: that wiped the music before) */
+const EMPTY_FORGET_MS = 20000
+/** a screen that is not the leader moves on this long after the song's end by its own clock (s):
+ *  the leader (real player) normally says it first */
+const FOLLOWER_END_GRACE_S = 8
+
+/** my YouTube player as the leader sees it: which song, where, ended? (null = no player yet) */
+export type PlayerClock = () => { uid: string; t: number; ended: boolean } | null
 
 const str = (v: unknown, n: number) => typeof v === 'string' && v.length <= n
 const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
@@ -94,6 +103,8 @@ export function useMusic({ selfId, myName, myRoom, users, send, listen }: Args) 
   const redraw = useCallback(() => setTick((t) => t + 1), [])
   const live = useRef({ selfId, myName, users })
   live.current = { selfId, myName, users }
+  const myRoomRef = useRef(myRoom)
+  myRoomRef.current = myRoom
 
   /** where the song of this state is now (s) */
   const posOf = useCallback((h: Held, now = performance.now()) => (h.s.playing ? h.s.pos + (now - h.at) / 1000 : h.s.pos), [])
@@ -166,16 +177,25 @@ export function useMusic({ selfId, myName, myRoom, users, send, listen }: Args) 
     (playing: boolean) => change((s, pos) => (s.queue.length && s.playing !== playing ? { queue: s.queue, pos, playing } : null)),
     [change],
   )
-  /** the song could not be played (e.g. its owner blocks embedding): skip it for everyone */
+  /** the song could not be played: at worst the music STOPS (user, 2026-12-08) - the song stays,
+   *  everyone sees why; play = try again, skip = next song. Nothing is removed by itself. */
   const failed = useCallback(
     (uid: string, why: string) =>
-      change((s) => {
+      change((s, pos) => {
         const song = s.queue[0]
-        if (song?.uid !== uid) return null
-        return { queue: s.queue.slice(1), pos: -PREP_S, playing: true, note: `"${song.title.slice(0, 80)}" ${why}, skipped` }
+        if (song?.uid !== uid || !s.playing) return null
+        return { queue: s.queue, pos: Math.max(0, pos), playing: false, note: `"${song.title.slice(0, 80)}" ${why}. Press play to try again, or skip.` }
       }),
     [change],
   )
+
+  // the leader's real player (set by MusicBox): the shared time follows it, so a stuck player
+  // makes everyone wait instead of the song "ending" by the clock unheard
+  const clockRef = useRef<PlayerClock | null>(null)
+  const setPlayerClock = useCallback((fn: PlayerClock | null) => {
+    clockRef.current = fn
+  }, [])
+  const emptySince = useRef(new Map<string, number>())
 
   // the clock: songs end by time (every screen alike), empty rooms forget their music,
   // the leader resends my room's state
@@ -193,29 +213,50 @@ export function useMusic({ selfId, myName, myRoom, users, send, listen }: Args) 
       let changed = false
       for (const [room, h] of held.current) {
         if (!live.current.users.some((u) => u.voiceRoom === room)) {
-          held.current.delete(room)
-          changed = true
+          // empty: forget it only after a while (a reconnect shows nobody for a moment)
+          const since = emptySince.current.get(room)
+          if (since === undefined) emptySince.current.set(room, now)
+          else if (now - since > EMPTY_FORGET_MS) {
+            held.current.delete(room)
+            emptySince.current.delete(room)
+            changed = true
+          }
           continue
         }
+        emptySince.current.delete(room)
         const cur = h.s.queue[0]
-        if (cur && h.s.playing && posOf(h, now) > cur.secs + 0.5) {
-          // ended: the same step on every screen (not sent; the leader's resend confirms it)
-          const over = posOf(h, now) - cur.secs
+        if (!cur || !h.s.playing) continue
+        const leader = room === myRoomRef.current && leaderOf(room) === live.current.selfId
+        const clock = leader ? clockRef.current?.() : null
+        let ended: boolean
+        if (clock && clock.uid === cur.uid) ended = clock.ended // I lead: my real player decides
+        else ended = posOf(h, now) > cur.secs + (leader ? 0.5 : FOLLOWER_END_GRACE_S)
+        if (ended) {
           // by '' loses every tie, so a real change made at the same moment wins
-          held.current.set(room, { s: { ...h.s, v: h.s.v + 1, by: '', queue: h.s.queue.slice(1), pos: Math.min(over, 2) }, at: now })
+          const s: MusicState = { ...h.s, v: h.s.v + 1, by: '', queue: h.s.queue.slice(1), pos: 0, note: undefined }
+          held.current.set(room, { s, at: now })
           changed = true
+          // the leader tells everyone at once (the next song was preloaded: it starts now)
+          if (leader) send({ t: 'state', s })
         }
       }
       if (changed) redraw()
     }, 500)
     return () => window.clearInterval(t)
-  }, [posOf, redraw])
+  }, [posOf, redraw, leaderOf, send])
   useEffect(() => {
     if (!myRoom) return
     const t = window.setInterval(() => {
       const h = held.current.get(myRoom)
       if (!h || leaderOf(myRoom) !== live.current.selfId) return
-      send({ t: 'state', s: { ...h.s, pos: posOf(h) } })
+      let pos = posOf(h)
+      // the shared time = where my real player is (if it plays this song, after the loading time)
+      const clock = clockRef.current?.()
+      if (clock && clock.uid === h.s.queue[0]?.uid && h.s.playing && pos >= 0 && !clock.ended) {
+        pos = clock.t
+        held.current.set(myRoom, { s: { ...h.s, pos }, at: performance.now() })
+      }
+      send({ t: 'state', s: { ...h.s, pos } })
     }, RESEND_MS)
     return () => window.clearInterval(t)
   }, [myRoom, roomsKey, send, leaderOf, posOf])
@@ -229,5 +270,5 @@ export function useMusic({ selfId, myName, myRoom, users, send, listen }: Args) 
     [posOf],
   )
 
-  return { stateOf, add, skip, remove, setPlaying, failed }
+  return { stateOf, add, skip, remove, setPlaying, failed, setPlayerClock }
 }

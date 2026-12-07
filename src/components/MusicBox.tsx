@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { clock, searchYouTube, songById, videoIdFromLink, type Song } from '../music/search'
-import type { MusicState } from '../music/useMusic'
+import type { MusicState, PlayerClock } from '../music/useMusic'
 import { YT_PLAYING, loadYouTube, type YTPlayer } from '../music/youtube'
 
 type Props = {
@@ -21,8 +21,10 @@ type Props = {
   onSkip: () => void
   onRemove: (uid: string) => void
   onPlaying: (on: boolean) => void
-  /** the song can never play here (`why` is shown to everyone) */
+  /** the song could not play: the music stops for everyone (`why` is shown), nothing is removed */
   onFailed: (uid: string, why: string) => void
+  /** tell the music sync where my real player is (the room's leader uses it as the shared time) */
+  reportClock: (fn: PlayerClock | null) => void
 }
 
 const VOL_KEY = 'sesli-sohbet:musicVol'
@@ -40,7 +42,7 @@ const SEEK_QUIET_MS = 5000
 /** a song that keeps erroring (not a known "blocked" error) is skipped after this many tries */
 const MAX_RETRIES = 3
 
-export default function MusicBox({ roomName, state, open, onOpen, onClose, deafened, onAdd, onSkip, onRemove, onPlaying, onFailed }: Props) {
+export default function MusicBox({ roomName, state, open, onClose, deafened, onAdd, onSkip, onRemove, onPlaying, onFailed, reportClock }: Props) {
   const cur = state?.s.queue[0] ?? null
   const [vol, setVol] = useState(() => {
     const v = Number(localStorage.getItem(VOL_KEY))
@@ -70,6 +72,8 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
   const [activeIdx, setActiveIdx] = useState(0)
   const yt = useRef<Awaited<ReturnType<typeof loadYouTube>> | null>(null)
   const failedUid = useRef('')
+  /** the state version in which a failed song was tried again (play pressed after a stop) */
+  const retriedV = useRef(-1)
   /** short glitches per song (uid): tried again this often already */
   const retries = useRef(new Map<string, number>())
   const quietUntil = useRef(0)
@@ -115,10 +119,10 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
           // A spare that fails is left alone: the song fails again when it is its turn.
           const uid = slot.uid
           if (i !== active.current || !uid || failedUid.current === uid) return
-          // YouTube's codes: 100 = removed / private, 101 + 150 = its owner blocks other sites.
-          // Only these skip the song (for everyone). Anything else may be a short glitch on MY
-          // screen: try again from the same spot (the first version skipped for everyone on
-          // any error, so one friend's glitch stopped the music for the whole room).
+          // YouTube's codes: 100 = removed / private, 101 + 150 = its owner blocks other sites:
+          // the music stops (for everyone, with the reason; the song stays: play = try again).
+          // Anything else may be a short glitch on MY screen: try again from the same spot first
+          // (the first version skipped for everyone on any error: the music "closed by itself").
           const why = e.data === 100 ? "can't be found (removed or private)" : e.data === 101 || e.data === 150 ? "can't play here (its owner blocks it)" : ''
           const tries = (retries.current.get(uid) ?? 0) + 1
           retries.current.set(uid, tries)
@@ -161,6 +165,13 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
     } else if (A.ready) {
       if (A.uid !== cur.uid) {
         A.uid = cur.uid
+        quietUntil.current = now + SEEK_QUIET_MS
+        A.p.loadVideoById({ videoId: cur.id, startSeconds: Math.max(0, want) })
+      } else if (st.s.playing && failedUid.current === cur.uid && retriedV.current !== st.s.v) {
+        // it had failed and someone pressed play: load it again and try
+        retriedV.current = st.s.v
+        failedUid.current = ''
+        retries.current.delete(cur.uid)
         quietUntil.current = now + SEEK_QUIET_MS
         A.p.loadVideoById({ videoId: cur.id, startSeconds: Math.max(0, want) })
       } else if (want < 0) {
@@ -230,6 +241,16 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasSong])
+
+  // my real player for the shared time (used when I am the room's leader)
+  useEffect(() => {
+    reportClock(() => {
+      const A = slots.current[active.current]
+      if (!A.p || !A.ready || !A.uid) return null
+      return { uid: A.uid, t: A.p.getCurrentTime(), ended: A.p.getPlayerState() === 0 }
+    })
+    return () => reportClock(null)
+  }, [reportClock])
 
   // a change (skip, pause, someone else's pick): follow at once
   useEffect(sync, [state?.s.v, state?.s.playing, cur?.uid, state?.s.queue[1]?.uid, vol, deafened])
