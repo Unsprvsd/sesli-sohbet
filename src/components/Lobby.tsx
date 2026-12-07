@@ -1032,12 +1032,16 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                 )}
                 {adminButtons('voice', room)}
               </div>
-              {music.stateOf(room.id)?.s.queue[0] && (
-                <div className="room-music muted" title="Music bot">
-                  ♪ {music.stateOf(room.id)!.s.queue[0].title}
-                </div>
-              )}
               <RoomMembers
+                bot={
+                  inside || music.stateOf(room.id)?.s.queue[0]
+                    ? {
+                        title: music.stateOf(room.id)?.s.queue[0]?.title ?? null,
+                        canOpen: inside,
+                        onOpen: () => setMusicOpen((o) => !o),
+                      }
+                    : null
+                }
                 members={members}
                 inside={inside}
                 volumes={volumeByName}
@@ -1207,15 +1211,6 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             <button className="ctl" onClick={() => setShowSettings(true)} title="Settings">
               Settings
             </button>
-            {myRoom && (
-              <button
-                className={`ctl ${musicOpen ? 'off' : ''}`}
-                onClick={() => setMusicOpen((o) => !o)}
-                title="Music bot: search YouTube, everyone in the room hears it"
-              >
-                Music
-              </button>
-            )}
             {myRoom && (
               <button className="ctl" onClick={() => setMyRoom(null)} title="Leave room">
                 Leave

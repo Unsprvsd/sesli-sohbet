@@ -1,10 +1,11 @@
-// The music bot's panel (bottom-right of the stage, only in a voice room): search YouTube,
-// pick a song, the shared queue, play / pause / skip, my own music volume.
-// The YouTube player stays visible (YouTube's rules: at least 200 px high).
+// The music bot's panel (next to the sidebar; opened by double-clicking "music bot" in my
+// voice room): search YouTube, pick a song, the shared queue, play / pause / skip, my volume.
+// Closed: the panel is gone but the YouTube player keeps playing out of view (user's choice
+// 2026-12-07; YouTube's embed rules ask for a visible player - see vault/Decisions/053).
 
 import { useEffect, useRef, useState } from 'react'
 import { clock, searchYouTube, type Song } from '../music/search'
-import { DRIFT_S, type MusicState } from '../music/useMusic'
+import type { MusicState } from '../music/useMusic'
 import { YT_PLAYING, loadYouTube, type YTPlayer } from '../music/youtube'
 
 type Props = {
@@ -26,6 +27,11 @@ type Props = {
 const VOL_KEY = 'sesli-sohbet:musicVol'
 const PLAYER_W = 356
 const PLAYER_H = 200
+/** further off than this (s): jump the player to the shared position */
+const SEEK_OFF_S = 2.5
+/** after loading / jumping, wait this long (ms) before jumping again (it was jumping in a loop
+ *  while the video buffered: the music stuttered) */
+const SEEK_QUIET_MS = 5000
 
 export default function MusicBox({ roomName, state, open, onOpen, onClose, deafened, onAdd, onSkip, onRemove, onPlaying, onFailed }: Props) {
   const cur = state?.s.queue[0] ?? null
@@ -47,6 +53,7 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
   const ready = useRef(false)
   const loadedUid = useRef('')
   const failedUid = useRef('')
+  const quietUntil = useRef(0)
   const [playerError, setPlayerError] = useState('')
   const live = useRef({ state, vol, deafened, onFailed })
   live.current = { state, vol, deafened, onFailed }
@@ -60,11 +67,15 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
     const want = st.pos()
     if (loadedUid.current !== song.uid) {
       loadedUid.current = song.uid
+      quietUntil.current = performance.now() + SEEK_QUIET_MS
       p.loadVideoById({ videoId: song.id, startSeconds: want })
     } else {
       const state = p.getPlayerState()
-      // 3 = still loading: don't jump around while it buffers
-      if (state !== 3 && Math.abs(p.getCurrentTime() - want) > DRIFT_S) p.seekTo(want, true)
+      // 3 = still loading: don't jump around while it buffers; after a jump give it time
+      if (state !== 3 && performance.now() > quietUntil.current && Math.abs(p.getCurrentTime() - want) > SEEK_OFF_S) {
+        quietUntil.current = performance.now() + SEEK_QUIET_MS
+        p.seekTo(want + 0.3, true) // a jump takes a moment: land a bit ahead
+      }
       if (st.s.playing && state !== YT_PLAYING && state !== 3) p.playVideo()
       if (!st.s.playing && state === YT_PLAYING) p.pauseVideo()
     }
@@ -87,6 +98,7 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
         const el = document.createElement('div')
         holder.current.appendChild(el)
         loadedUid.current = song.uid
+        quietUntil.current = performance.now() + SEEK_QUIET_MS
         player.current = new YT.Player(el, {
           width: PLAYER_W,
           height: PLAYER_H,
@@ -151,60 +163,66 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
     }
   }
 
+  // Esc closes the panel (the music goes on)
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
   if (!open && !cur) return null
   const rest = state?.s.queue.slice(1) ?? []
   const pos = state ? Math.min(state.pos(), cur?.secs ?? 0) : 0
 
+  // ONE element for both states, so the player (its iframe) is never torn down:
+  // closed = only the player, out of view (keeps playing; nothing to draw = less work)
   return (
-    <section className={`music-box ${open ? 'open' : ''}`} aria-label="Music">
-      <div className="music-head">
-        <span>
-          <b>music</b> <small className="muted">· {roomName}</small>
-        </span>
-        <span className="music-head-right">
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={vol}
-            onChange={(e) => setVol(Number(e.target.value))}
-            title={deafened ? 'Sound is off (deafened)' : `My music volume: ${vol}%`}
-            aria-label="Music volume"
-          />
-          {open ? (
-            <button className="link" onClick={onClose} title="Only the player">
-              hide
+    <section className={open ? 'music-box open' : 'music-hidden'} aria-label="Music" aria-hidden={!open}>
+      {open && (
+        <div className="music-head">
+          <span>
+            <b>music bot</b> <small className="muted">· {roomName}</small>
+          </span>
+          <span className="music-head-right">
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={vol}
+              onChange={(e) => setVol(Number(e.target.value))}
+              title={deafened ? 'Sound is off (deafened)' : `My music volume: ${vol}%`}
+              aria-label="Music volume"
+            />
+            <button className="link" onClick={onClose} title="Close (the music goes on) · Esc">
+              close
             </button>
-          ) : (
-            <button className="link" onClick={onOpen} title="Search + queue">
-              open
-            </button>
-          )}
-        </span>
-      </div>
-
-      {cur && (
-        <>
-          <div className="music-player" ref={holder} style={{ width: PLAYER_W, height: PLAYER_H }} />
-          <div className="music-now">
-            <div className="music-title" title={`${cur.title} · ${cur.author}`}>
-              {cur.title}
-            </div>
-            <small className="muted">
-              {cur.author} · picked by {cur.by} · {clock(pos)} / {clock(cur.secs)}
-            </small>
-            <div className="music-controls">
-              <button className="btn ghost" onClick={() => onPlaying(!state!.s.playing)}>
-                {state!.s.playing ? 'pause' : 'play'}
-              </button>
-              <button className="btn ghost" onClick={onSkip} title="Next song (for everyone in the room)">
-                skip
-              </button>
-            </div>
-          </div>
-        </>
+          </span>
+        </div>
       )}
-      {playerError && <small className="warn-text">{playerError}</small>}
+
+      {cur && <div className="music-player" ref={holder} style={{ width: PLAYER_W, height: PLAYER_H }} />}
+      {open && cur && (
+        <div className="music-now">
+          <div className="music-title" title={`${cur.title} · ${cur.author}`}>
+            {cur.title}
+          </div>
+          <small className="muted">
+            {cur.author} · picked by {cur.by} · {clock(pos)} / {clock(cur.secs)}
+          </small>
+          <div className="music-controls">
+            <button className="btn ghost" onClick={() => onPlaying(!state!.s.playing)}>
+              {state!.s.playing ? 'pause' : 'play'}
+            </button>
+            <button className="btn ghost" onClick={onSkip} title="Next song (for everyone in the room)">
+              skip
+            </button>
+          </div>
+        </div>
+      )}
+      {open && playerError && <small className="warn-text">{playerError}</small>}
 
       {open && (
         <>
