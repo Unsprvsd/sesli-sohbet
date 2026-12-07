@@ -67,7 +67,12 @@ export const SPIDER = {
   webInset: 0.35, // web corner this far from the real corner (part of leg length)
   webRadials: 7, // spokes (incl. the two edge threads)
   webRings: 9, // cross threads between the spokes
-  webJitter: 0.04, // uneven threads (0 = perfect)
+  webJitter: 0.06, // uneven threads (0 = perfect)
+  webSag: 0.08, // free threads hang down this much (part of their length)
+  webDense: 2, // cross threads closer together near the corner (1 = even)
+  webGaps: 0.12, // chance a cross thread piece is missing
+  webTangle: 20, // short tangled threads in the corner
+  webStrays: 3, // loose threads (hanging, or anchored further along a wall)
   webInk: 0.5, // thread brightness 0..1
   webWidth: 1, // thread thickness (px on the hidden canvas)
   webSpeed: 0.025, // walking speed on the finished web (screen heights / s)
@@ -76,6 +81,17 @@ export const SPIDER = {
   webPoints: 5, // points for catching a spider in its web (building or done)
   maxWebs: 2, // at most this many webs at once (more spiders just walk past)
   webFade: 1.5, // seconds the web fades after its spider is caught
+  // ---- finished web: the spider glows + sparkles float off it ----
+  glowColor: '#f4f4f4', // spider colour on its finished web
+  glowBlur: 6, // soft light around its letters (px)
+  glowIn: 1.2, // seconds to light up
+  sparkRate: 4, // sparkles per second
+  sparkLife: [1.2, 2.8] as P2, // seconds a sparkle lives
+  sparkSpeed: 0.02, // how fast they float (screen heights / s)
+  sparkSize: 8, // sparkle letter size (px)
+  sparkColor: '#ffffff',
+  sparkGlow: 6, // soft light around a sparkle (px)
+  sparkLetters: "*+.'`", // letters a sparkle may be
 }
 applyFinal(SPIDER, 'spider')
 
@@ -176,7 +192,14 @@ type SegKind = 'floor' | 'line'
 // ============================ one spider ==============================
 
 /** a web in a corner: the weaving walk (steps; lay[i] = the step from i to i+1 lays a thread) + crossings */
-type Web = { real: P2; c: P2; steps: P2[]; lay: boolean[]; done: boolean; nodes: P2[]; links: number[][]; R: number }
+type Web = {
+  real: P2; c: P2; steps: P2[]; lay: boolean[]; done: boolean; R: number
+  /** crossings + the threads between them (walking on the finished web) */
+  nodes: P2[]; adj: { to: number; pts: P2[] }[][]
+  /** finished web: the spider glows (0..1) and sparkles float off it */
+  glow: number; sparks: Spark[]; sparkWait: number
+}
+type Spark = { x: number; y: number; vx: number; vy: number; sway: number; wob: number; ph: number; age: number; life: number; ch: string; tw: number }
 
 type Leg = {
   side: -1 | 1 // -1 = left, +1 = right
@@ -191,6 +214,12 @@ type Leg = {
 const DEG = Math.PI / 180
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+/** mix two #rrggbb colours (t = 0 -> a, 1 -> b) */
+function mixHex(a: string, b: string, t: number) {
+  const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) || 0)
+  const A = p(a), B = p(b)
+  return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], t))).join(',')})`
+}
 
 export class Spider {
   readonly id: string
@@ -529,74 +558,147 @@ export class Spider {
 
   /**
    * Plan the web in the corner (from the seed, the same for everyone) and the
-   * spider's weaving walk: frame (both edges + the bridge), spokes, then the cross
-   * threads back and forth from the outside in. It takes `webTime` seconds.
+   * spider's weaving walk. Like a real corner web (photos, 2026-12-08): dense in the
+   * corner and thinner outwards, every free thread sags a little (gravity = down on the
+   * screen), the outer edge hangs in curves, uneven spokes and gaps, a tangle in the
+   * corner and a few loose threads. Order: frame (wall, sagging edge, wall), spokes,
+   * cross threads outside -> in, tangle, loose threads. It takes `webTime` seconds.
    */
   private startWeave(H: number) {
     const S = SPIDER
     const k = this.corner!
     const R = S.webSize * H
     const n = Math.max(3, Math.round(S.webRadials)), m = Math.max(1, Math.round(S.webRings))
-    const jit = () => 1 + (this.rnd() * 2 - 1) * S.webJitter
+    const J = S.webJitter
+    const jit = (amt = J) => 1 + (this.rnd() * 2 - 1) * amt
+    // (r, a) around the web corner; a = 0 along the wall u, PI/2 along the wall v
     const pt = (r: number, a: number): P2 => [k.c[0] + r * (Math.cos(a) * k.u[0] + Math.sin(a) * k.v[0]), k.c[1] + r * (Math.cos(a) * k.u[1] + Math.sin(a) * k.v[1])]
-    const ang = Array.from({ length: n }, (_, i) => (i / (n - 1)) * (Math.PI / 2) + (i > 0 && i < n - 1 ? (this.rnd() - 0.5) * 0.12 : 0))
-    // spokes end on the bridge (the straight thread between the two edge ends)
-    const len = ang.map((a) => R / (Math.cos(a) + Math.sin(a)))
-    const ends = ang.map((a, i) => pt(len[i], a))
-    const ringS = Array.from({ length: m }, (_, j) => lerp(0.88, 0.2, m > 1 ? j / (m - 1) : 0))
-    const ring = ringS.map((s) => ang.map((a, i) => pt(len[i] * s * jit(), a)))
-    // the weaving walk: [point, lays a thread on the way there]
-    const steps: [P2, boolean][] = [[k.c, false]]
-    const go = (p: P2, lay: boolean) => steps.push([p, lay])
-    go(ends[n - 1], true) // along the line
-    go(ends[0], true) // the bridge
-    go(k.c, true) // back along the other edge
-    for (let i = 1; i < n - 1; i++) {
-      go(ends[i], true) // a spoke
-      go(k.c, false) // back on it
+    // keep a point inside the corner (never through the walls)
+    const inside = (p: P2): P2 => {
+      const dx = p[0] - k.c[0], dy = p[1] - k.c[1]
+      const a = Math.max(0, dx * k.u[0] + dy * k.u[1]), b = Math.max(0, dx * k.v[0] + dy * k.v[1])
+      return [k.c[0] + a * k.u[0] + b * k.v[0], k.c[1] + a * k.u[1] + b * k.v[1]]
     }
-    go(ring[0][0], false) // out along the edge thread
+    /** a free thread from p to q, sagging down by `sag` x its length (a few points) */
+    const curve = (p: P2, q: P2, sag: number): P2[] => {
+      const len = Math.hypot(q[0] - p[0], q[1] - p[1])
+      const steps = Math.max(2, Math.min(10, Math.round(len / 8)))
+      const cx = (p[0] + q[0]) / 2, cy = (p[1] + q[1]) / 2 + sag * len * jit(0.5)
+      return Array.from({ length: steps + 1 }, (_, i) => {
+        const t = i / steps, s = 1 - t
+        return inside([s * s * p[0] + 2 * s * t * cx + t * t * q[0], s * s * p[1] + 2 * s * t * cy + t * t * q[1]])
+      })
+    }
+    const straight = (p: P2, q: P2): P2[] => [p, q]
+    const rev = (pts: P2[]) => [...pts].reverse()
+
+    // spokes: uneven angles, each ending a bit nearer / further (edge spokes lie on the walls)
+    const ang = Array.from({ length: n }, (_, i) => (i / (n - 1)) * (Math.PI / 2) + (i > 0 && i < n - 1 ? (this.rnd() - 0.5) * (0.9 / n) : 0))
+    const len = ang.map((a) => (R / Math.pow(Math.pow(Math.cos(a), 1.6) + Math.pow(Math.sin(a), 1.6), 1 / 1.6)) * jit(J * 2))
+    const ends = ang.map((a, i) => pt(len[i], a))
+    // cross threads: closer together near the corner (dense there, thin outside)
+    const ringS = Array.from({ length: m }, (_, j) => 0.1 + 0.8 * Math.pow(1 - (m > 1 ? j / (m - 1) : 0), S.webDense))
+    const ring = ringS.map((s) => ang.map((a, i) => pt(len[i] * s * jit(), a)))
+    const sag = S.webSag
+
+    // the weaving walk: points + "this step lays a thread"
+    const steps: P2[] = [k.c]
+    const lay: boolean[] = []
+    let at: P2 = k.c
+    const walk = (pts: P2[], l: boolean) => {
+      for (const p of pts.slice(1)) {
+        steps.push(p)
+        lay.push(l)
+      }
+      at = pts[pts.length - 1]
+    }
+    const thread = (pts: P2[]) => {
+      if (Math.hypot(at[0] - pts[0][0], at[1] - pts[0][1]) > 0.5) walk([at, pts[0]], false)
+      walk(pts, true)
+    }
+    // the walkable web: crossings (nodes) + threads between them (both ways)
+    const nodes: P2[] = [], adj: { to: number; pts: P2[] }[][] = []
+    const node = (p: P2) => (nodes.push(p), adj.push([]), nodes.length - 1)
+    const join = (a: number, b: number, pts: P2[]) => {
+      adj[a].push({ to: b, pts })
+      adj[b].push({ to: a, pts: rev(pts) })
+    }
+    const ringN = ring.map((r) => r.map((p) => node(p)))
+    const endN = ends.map((p) => node(p))
+
+    // 1. frame: out along one wall, the sagging outer edge across, back along the other wall
+    const edge: P2[][] = []
+    for (let i = n - 1; i > 0; i--) edge.push(curve(ends[i], ends[i - 1], sag * 1.5))
+    thread(straight(k.c, ends[n - 1]))
+    for (const e of edge) thread(e)
+    thread(straight(ends[0], k.c))
+    edge.forEach((e, x) => join(endN[n - 1 - x], endN[n - 2 - x], e))
+    // 2. spokes (tight: straight)
+    for (let i = 1; i < n - 1; i++) {
+      thread(straight(k.c, ends[i]))
+      walk(straight(ends[i], k.c), false)
+    }
+    for (let i = 0; i < n; i++) {
+      join(endN[i], ringN[0][i], straight(ends[i], ring[0][i]))
+      for (let j = 0; j < m - 1; j++) join(ringN[j][i], ringN[j + 1][i], straight(ring[j][i], ring[j + 1][i]))
+    }
+    // 3. cross threads, back and forth from the outside in; some pieces missing (gaps)
+    walk(straight(at, ring[0][0]), false)
     for (let j = 0; j < m; j++) {
       const order = j % 2 ? [...ang.keys()].reverse() : [...ang.keys()]
-      if (j > 0) go(ring[j][order[0]], false) // down the spoke to the next ring
-      for (const i of order.slice(1)) go(ring[j][i], true)
+      if (j > 0) walk(straight(at, ring[j][order[0]]), false) // along the spoke to the next ring
+      for (let x = 1; x < order.length; x++) {
+        const a = order[x - 1], b = order[x]
+        if (this.rnd() < S.webGaps) {
+          walk(straight(at, ring[j][b]), false)
+          continue
+        }
+        const pts = curve(ring[j][a], ring[j][b], sag * (0.5 + 0.5 * ringS[j]))
+        thread(pts)
+        join(ringN[j][a], ringN[j][b], pts)
+      }
     }
-    const hub = ring[m - 1][Math.floor(n / 2)]
-    go(hub, false)
+    // 4. a tangle in the corner: short threads every which way, most near the corner
+    const near = (): P2 => pt(R * 0.45 * Math.pow(this.rnd(), 0.8), this.rnd() * (Math.PI / 2))
+    for (let t = 0; t < Math.round(S.webTangle); t++) thread(curve(near(), near(), sag * 2))
+    // 5. loose threads: hanging from the edge, or anchored further along a wall
+    for (let t = 0; t < Math.round(S.webStrays); t++) {
+      const i = Math.floor(this.rnd() * n)
+      const from = ends[i]
+      if (this.rnd() < 0.5) {
+        const wall = this.rnd() < 0.5 ? 0 : Math.PI / 2
+        thread(curve(from, pt(R * this.r(1.15, 1.7), wall), sag * 1.2))
+      } else {
+        const out = pt(len[i] * this.r(1.25, 1.6), ang[i] + (this.rnd() - 0.5) * 0.5)
+        thread(curve(from, [out[0], out[1] + R * this.r(0.1, 0.35)], sag * 3))
+      }
+    }
+    // 6. rest in the middle of the inner rings
+    const hubI = Math.floor(n / 2)
+    walk(straight(at, ring[m - 1][hubI]), false)
+
     let total = 0
-    for (let i = 1; i < steps.length; i++) total += Math.hypot(steps[i][0][0] - steps[i - 1][0][0], steps[i][0][1] - steps[i - 1][0][1])
-    // crossings to walk on later: ring points (+ the spoke ends), linked along rings, spokes, bridge
-    const nodes: P2[] = [], links: number[][] = []
-    const id = (j: number, i: number) => j * n + i // j = m -> spoke end
-    for (let j = 0; j <= m; j++) for (let i = 0; i < n; i++) {
-      nodes.push(j < m ? ring[j][i] : ends[i])
-      links.push([])
-    }
-    const link = (a: number, b: number) => { links[a].push(b); links[b].push(a) }
-    for (let i = 0; i < n; i++) {
-      link(id(m, i), id(0, i))
-      for (let j = 0; j < m - 1; j++) link(id(j, i), id(j + 1, i))
-    }
-    for (let j = 0; j <= m; j++) for (let i = 0; i < n - 1; i++) link(id(j, i), id(j, i + 1))
-    this.web = { real: k.real, c: k.c, steps: steps.map((s) => s[0]), lay: steps.slice(1).map((s) => s[1]), done: false, nodes, links, R }
+    for (let i = 1; i < steps.length; i++) total += Math.hypot(steps[i][0] - steps[i - 1][0], steps[i][1] - steps[i - 1][1])
+    this.web = { real: k.real, c: k.c, steps, lay, done: false, nodes, adj, R, sparks: [], glow: 0, sparkWait: 0 }
     this.phase = 'weave'
-    this.path = this.web.steps
+    this.path = steps
     this.kinds = this.path.slice(1).map(() => 'line')
     this.seg = 0
     this.f = 0
     this.weaveSpeed = total / Math.max(1, S.webTime)
-    this.node = id(m - 1, Math.floor(n / 2))
+    this.node = ringN[m - 1][hubI]
   }
 
   /** weaving, then walking from crossing to crossing on the web (sometimes sitting still) */
   private updateWeb(dt: number, H: number) {
     const S = SPIDER
+    const web = this.web!
+    this.updateSparks(dt, H)
     if (this.gone) {
       this.fade -= dt / Math.max(0.1, S.webFade)
       if (this.fade <= 0) this.done = true
       return
     }
-    const web = this.web!
     let speedPx = 0
     if (this.wait > 0) this.wait -= dt
     else {
@@ -609,15 +711,17 @@ export class Spider {
             this.phase = 'web'
             web.done = true
           }
-          // next crossing: a random neighbour, not straight back if it can help it
+          // next crossing: along a thread to a neighbour, not straight back if it can help it
           const from = this.node
-          const opts = web.links[from].filter((b) => b !== this.prevNode)
-          const pick = (opts.length ? opts : web.links[from])
-          const to = pick[Math.floor(this.rnd() * pick.length)]
+          const all = web.adj[from]
+          if (!all.length) break
+          const opts = all.filter((e) => e.to !== this.prevNode)
+          const pick = opts.length ? opts : all
+          const e = pick[Math.floor(this.rnd() * pick.length)]
           this.prevNode = from
-          this.node = to
-          this.path = [web.nodes[from], web.nodes[to]]
-          this.kinds = ['line']
+          this.node = e.to
+          this.path = e.pts
+          this.kinds = e.pts.slice(1).map(() => 'line')
           this.seg = 0
           this.f = 0
           if (this.rnd() < S.webPauseChance) {
@@ -648,6 +752,38 @@ export class Spider {
     }
     this.climb += (1 - this.climb) * Math.min(1, dt * 6) // flat on the web, legs out
     this.stepLegs(dt, H, speedPx)
+  }
+
+  /**
+   * Web done: the spider glows brighter and lets little sparkles float off (only a look:
+   * Math.random, not the seed - they need not match between screens).
+   */
+  private updateSparks(dt: number, H: number) {
+    const S = SPIDER
+    const w = this.web!
+    const on = w.done && !this.gone
+    w.glow = Math.max(0, Math.min(1, w.glow + (on ? dt / Math.max(0.05, S.glowIn) : -dt / 0.4)))
+    for (const p of w.sparks) {
+      p.age += dt
+      p.x += p.vx * dt + Math.sin(p.age * p.wob + p.ph) * p.sway * dt
+      p.y += p.vy * dt
+    }
+    w.sparks = w.sparks.filter((p) => p.age < p.life)
+    if (!on || S.sparkRate <= 0) return
+    w.sparkWait -= dt
+    while (w.sparkWait <= 0 && w.sparks.length < 60) {
+      w.sparkWait += (1 / S.sparkRate) * (0.4 + Math.random() * 1.2)
+      const a = Math.random() * Math.PI * 2, v = S.sparkSpeed * H * (0.4 + Math.random() * 0.8)
+      const r = S.bodySize * H * 1.5
+      const L = S.sparkLetters
+      w.sparks.push({
+        x: this.x + Math.cos(a) * r, y: this.y + Math.sin(a) * r,
+        vx: Math.cos(a) * v * 0.6, vy: Math.sin(a) * v * 0.6 - v, // drift out + float up
+        sway: v * 1.5, wob: 2 + Math.random() * 3, ph: Math.random() * 6.3,
+        age: 0, life: this.r(S.sparkLife[0], S.sparkLife[1]) * (0.7 + Math.random() * 0.6),
+        ch: L[Math.floor(Math.random() * L.length)] || '*', tw: 6 + Math.random() * 10,
+      })
+    }
   }
 
   /** the threads laid so far */
@@ -705,7 +841,7 @@ export class Spider {
 
   // ---------- drawing ----------
   /** Draw on a hidden canvas (already transformed to screen px). */
-  draw(h: CanvasRenderingContext2D, H: number) {
+  draw(h: CanvasRenderingContext2D, H: number, part: 'all' | 'web' | 'body' = 'all') {
     const S = SPIDER
     const len = this.L(H)
     const a = len * S.thigh, b = len * (1 - S.thigh)
@@ -718,7 +854,7 @@ export class Spider {
     const scr = (x: number, y: number, z: number): P2 => [x, y - z * tilt]
     const mix = (p: P2, q: P2): P2 => [lerp(p[0], q[0], k), lerp(p[1], q[1], k)]
 
-    if (this.web) {
+    if (this.web && part !== 'body') {
       const wi = Math.round(Math.max(0, Math.min(1, S.webInk)) * 255)
       h.strokeStyle = `rgb(${wi},${wi},${wi})`
       h.lineWidth = S.webWidth
@@ -730,7 +866,7 @@ export class Spider {
       }
       h.stroke()
     }
-    if (this.gone) return
+    if (this.gone || part === 'web') return
 
     const ink = Math.round(Math.max(0, Math.min(1, S.legInk)) * 255)
     h.strokeStyle = `rgb(${ink},${ink},${ink})`
@@ -912,14 +1048,73 @@ export class SpiderLayer {
       hctx.translate(sp.sx, sp.sy)
       hctx.scale(sp.sk, sp.sk)
       hctx.translate(-sp.x, -sp.y)
-      sp.draw(hctx, simH)
+      const glow = sp.web?.glow ?? 0
+      // glowing spider: draw the web alone first, so we know which letters are the spider's
+      let webOnly: Uint8ClampedArray | null = null
+      if (glow > 0) {
+        sp.draw(hctx, simH, 'web')
+        webOnly = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
+        sp.draw(hctx, simH, 'body')
+      } else sp.draw(hctx, simH)
       const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
       ctx.fillStyle = S.color
       ctx.font = `${S.fontSize}px ${this.font}`
       ctx.globalAlpha = sp.gone ? Math.max(0, sp.fade) : 1
-      m.convert(data, bw, bh).forEach((line, y) => {
+      const rowsTxt = m.convert(data, bw, bh)
+      const bright: string[] = []
+      if (webOnly) {
+        // a letter belongs to the spider where its drawing added ink on top of the web
+        const rw = bw * sx, need = 0.06 * 255 * sx * sy
+        rowsTxt.forEach((line, y) => {
+          let dim = '', lit = ''
+          for (let x = 0; x < line.length; x++) {
+            let add = 0
+            for (let yy = y * sy; yy < (y + 1) * sy; yy++)
+              for (let xx = x * sx; xx < (x + 1) * sx; xx++) {
+                const i = (yy * rw + xx) * 4
+                add += Math.max(0, data[i] - webOnly![i])
+              }
+            const mine = add > need && line[x] !== ' '
+            dim += mine ? ' ' : line[x]
+            lit += mine ? line[x] : ' '
+          }
+          rowsTxt[y] = dim
+          bright[y] = lit
+        })
+      }
+      rowsTxt.forEach((line, y) => {
         if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
       })
+      if (webOnly) {
+        ctx.fillStyle = mixHex(S.color, S.glowColor, glow)
+        ctx.shadowColor = S.glowColor
+        ctx.shadowBlur = S.glowBlur * glow
+        bright.forEach((line, y) => {
+          if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
+        })
+        ctx.shadowBlur = 0
+      }
+      // sparkles at exact places, twinkling, fading in and out
+      const sparks = sp.web?.sparks
+      if (sparks?.length) {
+        ctx.font = `${S.sparkSize}px ${this.font}`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillStyle = S.sparkColor
+        ctx.shadowColor = S.sparkColor
+        ctx.shadowBlur = S.sparkGlow
+        const base = ctx.globalAlpha
+        for (const p of sparks) {
+          const t = p.age / p.life
+          const a = Math.min(1, t * 6) * (1 - t) * (0.55 + 0.45 * Math.sin(p.age * p.tw))
+          if (a <= 0.02) continue
+          ctx.globalAlpha = base * a
+          ctx.fillText(p.ch, sp.sx + (p.x - sp.x) * sp.sk, sp.sy + (p.y - sp.y) * sp.sk)
+        }
+        ctx.shadowBlur = 0
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'top'
+      }
       ctx.globalAlpha = 1
     }
   }
@@ -941,7 +1136,11 @@ export function startSpider(canvas: HTMLCanvasElement, opt: StudioOptions = {}) 
   const mouse = { x: -1, y: -1, on: false }
   let wait = 0.3, raf = 0, last = performance.now(), n = 0
   const spawn = () => {
-    layer.spiders = [new Spider(`studio${n++}`, Math.floor(Math.random() * 4294967296))]
+    // a new walking spider; spiders at their webs stay (only the old walker goes)
+    const sp = new Spider(`studio${n++}`, Math.floor(Math.random() * 4294967296))
+    const webs = layer.spiders.filter((s) => s.phase !== 'route' && !s.gone)
+    if (webs.length >= SPIDER.maxWebs || webs.some((s) => s.webKey === sp.webKey)) sp.cancelWeb()
+    layer.spiders = [...layer.spiders.filter((s) => s.phase !== 'route'), sp]
   }
   /** a spider that surely builds a web (old webs stay; a taken corner -> it walks past) */
   const spawnWeb = () => {
