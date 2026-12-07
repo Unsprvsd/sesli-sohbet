@@ -437,6 +437,49 @@ export class Spider {
   }
 
   private stepLegs(dt: number, H: number, speedPx: number) {
+    if (this.phase === 'route') this.stepLegsRoute(dt, H, speedPx)
+    else this.stepLegsWeb(dt, H, speedPx)
+  }
+
+  /** normal walking (the route): exactly as before the web feature */
+  private stepLegsRoute(dt: number, H: number, speedPx: number) {
+    const S = SPIDER
+    const stepping = this.legs.some((l) => l.t >= 0)
+    for (const leg of this.legs) {
+      if (leg.t < 0) continue
+      leg.t += dt / Math.max(0.03, S.stepTime)
+      if (leg.t >= 1) {
+        leg.t = -1
+        leg.foot = leg.to
+      } else {
+        const k = leg.t * leg.t * (3 - 2 * leg.t)
+        leg.foot = [lerp(leg.from[0], leg.to[0], k), lerp(leg.from[1], leg.to[1], k)]
+      }
+    }
+    if (stepping) return
+    const limit = S.stepAt * this.L(H)
+    const far = (l: Leg) => {
+      const r = this.restFoot(l, H)
+      return Math.hypot(l.foot[0] - r[0], l.foot[1] - r[1])
+    }
+    // the group that waited longest goes first, if any of its feet is too far
+    for (const g of [this.lastGroup === 0 ? 1 : 0, this.lastGroup] as (0 | 1)[]) {
+      const group = this.legs.filter((l) => l.group === g)
+      if (!group.some((l) => far(l) > limit)) continue
+      const ahead = speedPx * S.stepTime * 0.8 // land where the body will be
+      for (const l of group) {
+        const r = this.restFoot(l, H)
+        l.from = l.foot
+        l.to = [r[0] + Math.cos(this.heading) * ahead, r[1] + Math.sin(this.heading) * ahead]
+        l.t = 0
+      }
+      this.lastGroup = g
+      break
+    }
+  }
+
+  /** weaving / on the web: faster steps, lagging feet catch up */
+  private stepLegsWeb(dt: number, H: number, speedPx: number) {
     const S = SPIDER
     // fast (e.g. weaving): quicker steps, so the feet keep up with the body
     const stepTime = speedPx > 0 ? Math.max(0.05, Math.min(S.stepTime, (S.stepAt * this.L(H) * 0.9) / speedPx)) : S.stepTime
@@ -886,10 +929,11 @@ export class Spider {
       const ha = this.heading + leg.side * leg.angle
       const hx = this.x + Math.cos(ha) * br * 0.8, hy = this.y + Math.sin(ha) * br * 0.8
       const lift = leg.t >= 0 ? Math.sin(Math.PI * leg.t) * S.stepLift * len : 0
-      // never draw a leg longer than it is: a foot that lags is drawn at the leg's reach
+      // weaving / on the web: never draw a leg longer than it is (a lagging foot is drawn at
+      // the leg's reach); normal walking stays exactly as before the web feature
       let foot: P2 = leg.foot
       const fd = Math.hypot(foot[0] - hx, foot[1] - hy), reachMax = (a + b) * 0.97
-      if (fd > reachMax) foot = [hx + ((foot[0] - hx) * reachMax) / fd, hy + ((foot[1] - hy) * reachMax) / fd]
+      if (this.phase !== 'route' && fd > reachMax) foot = [hx + ((foot[0] - hx) * reachMax) / fd, hy + ((foot[1] - hy) * reachMax) / fd]
 
       // walking pose (3D): the knee bends UP in the plane through hip, foot and "up"
       const hipW: [number, number, number] = [hx, hy, bz]
