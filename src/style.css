@@ -2837,8 +2837,8 @@ button.shop-item:disabled {
   text-transform: uppercase;
   color: var(--muted);
 }
-/* the second player loading the next song: out of view */
-.music-spare {
+/* audio only: both players (song now + next song) play out of view */
+.music-offscreen {
   position: absolute;
   left: -10000px;
   top: 0;

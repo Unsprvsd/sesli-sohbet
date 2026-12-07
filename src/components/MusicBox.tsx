@@ -25,8 +25,12 @@ type Props = {
 }
 
 const VOL_KEY = 'sesli-sohbet:musicVol'
-const PLAYER_W = 356
-const PLAYER_H = 200
+/** Audio only for now (user, 2026-12-08): no video is shown, the players are small and out of
+ *  view (nothing to draw). YouTube still sends video data: it ignores the player size and
+ *  setPlaybackQuality (stayed 'large' even at 64x36, tested). A real audio-only file is not
+ *  possible now: the mirror servers are blocked by YouTube ("confirm you're not a bot"). */
+const PLAYER_W = 256
+const PLAYER_H = 144
 /** further off than this (s): jump the player to the shared position */
 const SEEK_OFF_S = 2.5
 /** after loading / jumping, wait this long (ms) before jumping again (it was jumping in a loop
@@ -89,7 +93,7 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
       height: PLAYER_H,
       videoId,
       // starts muted: the spare must never be heard, the song now is unmuted by sync()
-      playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, rel: 0, playsinline: 1, start: Math.floor(start) },
+      playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, rel: 0, playsinline: 1, vq: 'tiny', start: Math.floor(start) },
       events: {
         onReady: () => {
           slot.ready = true
@@ -277,7 +281,7 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
       {cur &&
         holders.map((h, i) => (
           // both always here (iframes must not be torn down); the spare one is out of view
-          <div key={i} ref={h} className={i === activeIdx ? 'music-player' : 'music-spare'} style={{ width: PLAYER_W, height: PLAYER_H }} />
+          <div key={i} ref={h} className="music-offscreen" data-active={i === activeIdx} style={{ width: PLAYER_W, height: PLAYER_H }} />
         ))}
       {open && cur && (
         <div className="music-now">
