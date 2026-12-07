@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { SPIDER, Spider, SpiderLayer, layoutLines } from '../ascii/scenes/spider'
+import { REF_H, REF_LINES, REF_W, SPIDER, Spider, SpiderLayer, layoutLines } from '../ascii/scenes/spider'
 import { drawCatchWaves } from '../seagull/render'
 import { SETTINGS, type Wave } from '../seagull'
 import { eraseEnvHole, inEnvHole } from './envHole'
@@ -54,7 +54,7 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
     else {
       // wave where the spider is on MY screen (layouts differ between users)
       const W = st.layer?.W || 1, H = st.layer?.H || 1
-      st.waves.push({ x: sp ? sp.x / W : x, y: sp ? sp.y / H : y, age: 0, label })
+      st.waves.push({ x: sp ? sp.sx / W : x, y: sp ? sp.sy / H : y, age: 0, label })
     }
     st.mine.delete(id)
     L.onCaught(uid)
@@ -108,7 +108,7 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
       e.stopImmediatePropagation()
       blockClickUntil = performance.now() + 700
       const L = live.current
-      const x = sp.x / layer.W, y = sp.y / layer.H
+      const x = sp.sx / layer.W, y = sp.sy / layer.H
       if (L.isLeader) {
         L.sendGull({ t: 'sp-caught', id: sp.id, uid: L.selfId, x, y })
         applyCaught(sp.id, L.selfId, x, y)
@@ -164,7 +164,9 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
       }
       drawn = true
       const lines = layoutLines(root, canvas)
-      for (let t = dt; t > 1e-6; t -= 0.1) for (const s of layer.spiders) s.updateLines(Math.min(0.1, t), layer.W, layer.H, lines)
+      // they walk on the shared reference screen (same place + time for everyone), then mapped onto my layout
+      for (let t = dt; t > 1e-6; t -= 0.1) for (const s of layer.spiders) s.updateLines(Math.min(0.1, t), REF_W, REF_H, REF_LINES)
+      layer.place(lines)
       layer.spiders = layer.spiders.filter((s) => !s.done)
       layer.draw()
       const ctx = canvas.getContext('2d')!

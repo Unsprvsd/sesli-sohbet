@@ -56,7 +56,7 @@ export default function AsciiButterfly({ selfId, isLeader, sendGull, onGull, nam
     else {
       // wave where the butterfly is on MY screen (layouts differ between users)
       const W = st.layer?.W || 1, H = st.layer?.H || 1
-      st.waves.push({ x: sp ? sp.x / W : x, y: sp ? sp.y / H : y, age: 0, label })
+      st.waves.push({ x: sp ? sp.sx / W : x, y: sp ? sp.sy / H : y, age: 0, label })
     }
     st.mine.delete(id)
     L.onCaught(uid)
@@ -86,6 +86,7 @@ export default function AsciiButterfly({ selfId, isLeader, sendGull, onGull, nam
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const st = stateRef.current
     const layer = new ButterflyLayer(canvas)
+    layer.ref = true // fly on the shared reference screen (same place + time for everyone)
     st.layer = layer
     const root = canvas.parentElement ?? document
     let nextSpawn = rand(BUTTERFLY.firstSpawn)
@@ -110,7 +111,7 @@ export default function AsciiButterfly({ selfId, isLeader, sendGull, onGull, nam
       e.stopImmediatePropagation()
       blockClickUntil = performance.now() + 700
       const L = live.current
-      const x = sp.x / layer.W, y = sp.y / layer.H
+      const x = sp.sx / layer.W, y = sp.sy / layer.H
       if (L.isLeader) {
         L.sendGull({ t: 'bf-caught', id: sp.id, uid: L.selfId, x, y })
         applyCaught(sp.id, L.selfId, x, y)

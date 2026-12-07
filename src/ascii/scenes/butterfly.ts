@@ -13,7 +13,7 @@
 import { applyFinal } from '../tune'
 import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
 import { seededRandom } from '../../seagull/engine'
-import { layoutLines, type LineId, type Lines } from './spider'
+import { REF_H, REF_LINES, REF_W, layoutLines, refMapper, type LineId, type Lines, type RefMap } from './spider'
 
 type P2 = [number, number]
 
@@ -74,6 +74,10 @@ export class Butterfly {
   y = 0
   /** drawn y offset from the wing beats (px) */
   bobY = 0
+  /** where it is on MY screen (x, y mapped from the reference screen) + size factor */
+  sx = 0
+  sy = 0
+  sk = 1
   done = false
   private dir: 1 | -1
   private startY: number
@@ -340,15 +344,31 @@ export class ButterflyLayer {
     this.key = this.settingsKey()
   }
 
+  /** true = the butterflies fly on the reference screen (REF_W x REF_H, same for everyone)
+   *  and are mapped onto my layout; false (studio) = right on this canvas */
+  ref = false
+  private map: RefMap | null = null
+  private screenPos() {
+    const m = this.ref ? this.map : null
+    for (const b of this.butterflies) {
+      b.sx = m ? m.x(b.x) : b.x
+      b.sy = m ? m.y(b.y) : b.y
+      b.sk = m ? m.k : 1
+    }
+  }
+
   /** The butterfly under (x, y) canvas px, if any. */
   hitTest(x: number, y: number): Butterfly | null {
+    this.screenPos()
     const r = BUTTERFLY.hitRadius * BUTTERFLY.size * this.H
-    return this.butterflies.find((b) => Math.hypot(x - b.x, y - (b.y + b.bobY)) <= r) ?? null
+    return this.butterflies.find((b) => Math.hypot(x - b.sx, y - (b.sy + b.bobY * b.sk)) <= r) ?? null
   }
 
   update(dt: number, lines: Lines) {
-    for (const b of this.butterflies) b.update(dt, this.W, this.H, lines)
+    if (this.ref) for (const b of this.butterflies) b.update(dt, REF_W, REF_H, REF_LINES)
+    else for (const b of this.butterflies) b.update(dt, this.W, this.H, lines)
     this.butterflies = this.butterflies.filter((b) => !b.done)
+    if (this.ref) this.map = refMapper(this.W, this.H, lines)
   }
 
   /** Draw all butterflies (clears the canvas first). */
@@ -360,8 +380,11 @@ export class ButterflyLayer {
     m.setContrast(S.contrast)
     ctx.clearRect(0, 0, this.W, this.H)
     const sx = m.sx, sy = m.sy
+    this.screenPos()
+    const simH = this.ref ? REF_H : this.H
     for (const bf of this.butterflies) {
-      const b = bf.box(this.H)
+      const rb = bf.box(simH)
+      const b = { x0: bf.sx + (rb.x0 - bf.x) * bf.sk, y0: bf.sy + (rb.y0 - bf.y) * bf.sk, x1: bf.sx + (rb.x1 - bf.x) * bf.sk, y1: bf.sy + (rb.y1 - bf.y) * bf.sk }
       const c0 = Math.max(0, Math.floor(b.x0 / cellW)), c1 = Math.min(cols, Math.ceil(b.x1 / cellW))
       const r0 = Math.max(0, Math.floor(b.y0 / lineH)), r1 = Math.min(rows, Math.ceil(b.y1 / lineH))
       const bw = c1 - c0, bh = r1 - r0
@@ -370,7 +393,11 @@ export class ButterflyLayer {
       hctx.fillStyle = '#000'
       hctx.fillRect(c0 * sx, r0 * sy, bw * sx, bh * sy)
       hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
-      bf.draw(hctx, this.H)
+      // around the body: reference screen -> my screen
+      hctx.translate(bf.sx, bf.sy)
+      hctx.scale(bf.sk, bf.sk)
+      hctx.translate(-bf.x, -bf.y)
+      bf.draw(hctx, simH)
       const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
       ctx.fillStyle = S.color
       ctx.font = `${S.fontSize}px ${this.font}`

@@ -100,6 +100,39 @@ export function layoutLines(root: ParentNode, canvas: HTMLCanvasElement): Lines 
   }
   return lines
 }
+// ===================== one shared reference screen =====================
+// Screens differ (sizes, column widths), so the animals move on ONE fixed reference
+// screen - the same for everyone, so they are at the same place at the same time - and
+// every screen maps that onto its own layout: the reference column lines land exactly
+// on my column lines (piecewise straight in x and y), sizes scale with my height.
+export const REF_W = 1536
+export const REF_H = 730
+const REF_SIDE = 250, REF_PEOPLE = REF_W - 210, REF_FOOT = 600
+export const REF_LINES: Lines = {
+  'side-r': { x1: REF_SIDE, y1: 0, x2: REF_SIDE, y2: REF_H },
+  'foot-t': { x1: 0, y1: REF_FOOT, x2: REF_SIDE, y2: REF_FOOT },
+  'people-l': { x1: REF_PEOPLE, y1: 0, x2: REF_PEOPLE, y2: REF_H },
+}
+export type RefMap = { x: (v: number) => number; y: (v: number) => number; k: number }
+/** reference screen -> my screen (my size + my layout lines) */
+export function refMapper(W: number, H: number, lines: Lines): RefMap {
+  const ax: P2[] = [[0, 0]]
+  if (lines['side-r']) ax.push([REF_SIDE, lines['side-r'].x1])
+  if (lines['people-l']) ax.push([REF_PEOPLE, lines['people-l'].x1])
+  ax.push([REF_W, W])
+  const ay: P2[] = [[0, 0]]
+  if (lines['foot-t'] && lines['foot-t'].y1 > 0 && lines['foot-t'].y1 < H) ay.push([REF_FOOT, lines['foot-t'].y1])
+  ay.push([REF_H, H])
+  // straight between the anchors; outside the screen the end piece goes on
+  const pw = (a: P2[], v: number) => {
+    let i = 0
+    while (i < a.length - 2 && v > a[i + 1][0]) i++
+    const [r0, s0] = a[i], [r1, s1] = a[i + 1]
+    return s0 + ((v - r0) * (s1 - s0)) / Math.max(1e-6, r1 - r0)
+  }
+  return { x: (v) => pw(ax, v), y: (v) => pw(ay, v), k: H / REF_H }
+}
+
 // ============================ route ==============================
 // Like the gull: the route is planned once from the seed (same for everyone).
 // It MIXES free walking and climbing:
@@ -144,6 +177,10 @@ export class Spider {
   x = 0
   y = 0
   heading = 0
+  /** where it is on MY screen (x, y mapped from the reference screen) + size factor */
+  sx = 0
+  sy = 0
+  sk = 1
   legs: Leg[] = []
   private lastGroup: 0 | 1 = 1
   private placed = false
@@ -567,10 +604,28 @@ export class SpiderLayer {
     this.key = this.settingsKey()
   }
 
+  /** true = the spiders move on the reference screen (REF_W x REF_H) and are mapped here */
+  ref = false
+  private map: RefMap | null = null
+  /** map the spiders onto my layout (call after updating them on the reference screen) */
+  place(lines: Lines) {
+    this.ref = true
+    this.map = refMapper(this.W, this.H, lines)
+  }
+  private screenPos() {
+    const m = this.ref ? this.map : null
+    for (const s of this.spiders) {
+      s.sx = m ? m.x(s.x) : s.x
+      s.sy = m ? m.y(s.y) : s.y
+      s.sk = m ? m.k : 1
+    }
+  }
+
   /** The spider under (x, y) canvas px, if any. */
   hitTest(x: number, y: number): Spider | null {
+    this.screenPos()
     const r = SPIDER.hitRadius * SPIDER.legLength * this.H
-    return this.spiders.find((s) => Math.hypot(x - s.x, y - s.y) <= r) ?? null
+    return this.spiders.find((s) => Math.hypot(x - s.sx, y - s.sy) <= r) ?? null
   }
 
   /** Draw all spiders (clears the canvas first). */
@@ -582,8 +637,11 @@ export class SpiderLayer {
     m.setContrast(S.contrast)
     ctx.clearRect(0, 0, this.W, this.H)
     const sx = m.sx, sy = m.sy
+    this.screenPos()
+    const simH = this.ref ? REF_H : this.H
     for (const sp of this.spiders) {
-      const b = sp.box(this.H)
+      const rb = sp.box(simH)
+      const b = { x0: sp.sx + (rb.x0 - sp.x) * sp.sk, y0: sp.sy + (rb.y0 - sp.y) * sp.sk, x1: sp.sx + (rb.x1 - sp.x) * sp.sk, y1: sp.sy + (rb.y1 - sp.y) * sp.sk }
       const c0 = Math.max(0, Math.floor(b.x0 / cellW)), c1 = Math.min(cols, Math.ceil(b.x1 / cellW))
       const r0 = Math.max(0, Math.floor(b.y0 / lineH)), r1 = Math.min(rows, Math.ceil(b.y1 / lineH))
       const bw = c1 - c0, bh = r1 - r0
@@ -592,7 +650,11 @@ export class SpiderLayer {
       hctx.fillStyle = '#000'
       hctx.fillRect(c0 * sx, r0 * sy, bw * sx, bh * sy)
       hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
-      sp.draw(hctx, this.H)
+      // around the body: reference screen -> my screen
+      hctx.translate(sp.sx, sp.sy)
+      hctx.scale(sp.sk, sp.sk)
+      hctx.translate(-sp.x, -sp.y)
+      sp.draw(hctx, simH)
       const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
       ctx.fillStyle = S.color
       ctx.font = `${S.fontSize}px ${this.font}`
