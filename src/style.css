@@ -2729,3 +2729,119 @@ button.shop-item:disabled {
     min-width: 0;
   }
 }
+
+/* ---- music bot (MusicBox.tsx): top-right of the middle column ---- */
+.music-box {
+  position: fixed;
+  top: 14px;
+  right: 230px; /* left of the online list */
+  z-index: 30;
+  width: 382px;
+  max-height: calc(100vh - 28px);
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+.music-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.music-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.music-head input[type='range'] {
+  width: 90px;
+}
+.music-player {
+  background: #000;
+  border: 1px solid var(--line);
+}
+.music-now {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.music-title {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--strong);
+}
+.music-controls {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.music-search {
+  display: flex;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.music-search input {
+  flex: 1;
+  min-width: 0;
+}
+.music-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.music-pick {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font: inherit;
+  padding: 5px 2px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.music-pick:hover {
+  background: var(--hover);
+}
+.music-q {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.music-q > span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.music-sub {
+  margin: 4px 0 0;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* what the music bot plays, under a voice room in the sidebar */
+.room-music {
+  font-size: 11px;
+  padding: 0 10px 2px 30px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

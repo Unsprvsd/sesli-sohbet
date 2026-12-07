@@ -48,6 +48,8 @@ import RoomMembers from './RoomMembers'
 import Shop from './Shop'
 import FishList from './FishList'
 import { useLook } from '../aquarium/useLook'
+import MusicBox from './MusicBox'
+import { useMusic } from '../music/useMusic'
 
 type Props = {
   name: string
@@ -129,6 +131,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onBj,
     sendPk,
     onPk,
+    sendMusic,
+    onMusic,
   } = useLobby(name, password, srv, lobbyEpoch)
 
   // --- environments (aquarium) ------------------------------------------
@@ -799,6 +803,14 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
   // --- render -----------------------------------------------------------
   const roomName = voiceRooms.find((r) => r.id === myRoom)?.name ?? ''
+
+  // Music bot: one shared queue per voice room (src/music/useMusic.ts)
+  const music = useMusic({ selfId, myName: name, myRoom, users, send: sendMusic, listen: onMusic })
+  const [musicOpen, setMusicOpen] = useState(false)
+  useEffect(() => {
+    if (!myRoom) setMusicOpen(false)
+  }, [myRoom])
+  const myMusic = music.stateOf(myRoom)
   const roomMembers = users.filter((u) => u.voiceRoom === myRoom)
 
   // --- text channels ----------------------------------------------------
@@ -1020,6 +1032,11 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                 )}
                 {adminButtons('voice', room)}
               </div>
+              {music.stateOf(room.id)?.s.queue[0] && (
+                <div className="room-music muted" title="Music bot">
+                  ♪ {music.stateOf(room.id)!.s.queue[0].title}
+                </div>
+              )}
               <RoomMembers
                 members={members}
                 inside={inside}
@@ -1191,6 +1208,15 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               Settings
             </button>
             {myRoom && (
+              <button
+                className={`ctl ${musicOpen ? 'off' : ''}`}
+                onClick={() => setMusicOpen((o) => !o)}
+                title="Music bot: search YouTube, everyone in the room hears it"
+              >
+                Music
+              </button>
+            )}
+            {myRoom && (
               <button className="ctl" onClick={() => setMyRoom(null)} title="Leave room">
                 Leave
               </button>
@@ -1248,6 +1274,22 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           )}
 
           {shareError && <div className="warning">{shareError}</div>}
+
+          {myRoom && (
+            <MusicBox
+              roomName={roomName}
+              state={myMusic}
+              open={musicOpen}
+              onOpen={() => setMusicOpen(true)}
+              onClose={() => setMusicOpen(false)}
+              deafened={deafened}
+              onAdd={music.add}
+              onSkip={music.skip}
+              onRemove={music.remove}
+              onPlaying={music.setPlaying}
+              onFailed={music.failed}
+            />
+          )}
 
           {screen && (
             <div className="sharing-bar">

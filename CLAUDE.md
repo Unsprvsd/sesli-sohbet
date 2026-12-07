@@ -342,6 +342,11 @@ Discord/
   after a background tab (vault/Bugs/Animals out of step in background tabs).
   Spider + butterfly move on ONE reference screen (spider.ts REF_W/REF_H/REF_LINES) mapped onto each
   layout (`refMapper`), so they match for everyone. PUSHED 2026-12-07.
+- Music bot (2026-12-07, local, not pushed): per voice room shared YouTube queue. Search via free
+  mirror servers (Invidious / Piped, user's choice "for now"; list in `src/music/search.ts`), official
+  YouTube IFrame player, sync in `src/music/useMusic.ts` (lobby action `music`), panel
+  `src/components/MusicBox.tsx` ("Music" button). Also local: UFO last card without "final card" = +2,
+  tank look "standard" button. vault/Decisions/053.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

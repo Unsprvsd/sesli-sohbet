@@ -13,6 +13,7 @@ import type { SignedTank } from './aquarium/tank'
 import { isUfoMsg, type UfoListener, type UfoMsg } from './games/useUfo'
 import { isBjMsg, type BjListener, type BjMsg } from './games/useBlackjack'
 import { isPkMsg, type PkListener, type PkMsg } from './games/usePoker'
+import { isMusicMsg, type MusicListener, type MusicMsg } from './music/useMusic'
 
 // What every user shares with everyone else.
 export type Presence = {
@@ -249,6 +250,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
   const bjListenersRef = useRef(new Set<BjListener>())
   const pkActionRef = useRef<MessageAction<PkMsg> | null>(null)
   const pkListenersRef = useRef(new Set<PkListener>())
+  const musicActionRef = useRef<MessageAction<MusicMsg> | null>(null)
+  const musicListenersRef = useRef(new Set<MusicListener>())
   /** lobby user id → their connections (peer ids), for messages to one person only */
   const peersOfRef = useRef<(userId: string) => string[]>(() => [])
   const refreshRef = useRef<() => void>(() => {})
@@ -329,6 +332,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     bjActionRef.current = bjAction
     const pkAction = room.makeAction<PkMsg>('pk')
     pkActionRef.current = pkAction
+    const musicAction = room.makeAction<MusicMsg>('music')
+    musicActionRef.current = musicAction
     peersOfRef.current = (userId) => room.getUsers()[userId]?.peerIds ?? []
     presenceRef.current = presence
     chatRef.current = chat
@@ -386,6 +391,10 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
         if (!isBjMsg(data)) return
         for (const fn of bjListenersRef.current) fn(data, ctx.userId)
       }),
+      musicAction.onMessage((data, ctx) => {
+        if (!isMusicMsg(data)) return
+        for (const fn of musicListenersRef.current) fn(data, ctx.userId)
+      }),
       pkAction.onMessage((data, ctx) => {
         if (!isPkMsg(data)) return
         for (const fn of pkListenersRef.current) fn(data, ctx.userId)
@@ -422,6 +431,7 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
       gullActionRef.current = null
       aquaActionRef.current = null
       ufoActionRef.current = null
+      musicActionRef.current = null
       room.leave()
     }
   }, [name, password, srv, epoch, addMessages, acceptConfig])
@@ -530,7 +540,22 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     }
   }, [])
 
+  /** Music bot: send a room's music state to everyone. */
+  const sendMusic = useCallback((msg: MusicMsg) => {
+    musicActionRef.current?.send(msg).catch(() => {})
+  }, [])
+
+  /** Music bot: listen for music states. Returns "stop listening". */
+  const onMusic = useCallback((fn: MusicListener) => {
+    musicListenersRef.current.add(fn)
+    return () => {
+      musicListenersRef.current.delete(fn)
+    }
+  }, [])
+
   return {
+    sendMusic,
+    onMusic,
     sendPk,
     onPk,
     sendUfo,
