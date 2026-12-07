@@ -60,6 +60,22 @@ export const SPIDER = {
   firstSpawn: [30, 180] as P2, // seconds until the first spider (leader)
   spawnEvery: [90, 420] as P2, // seconds between spiders
   hitRadius: 0.45, // click this close to the body counts (part of leg length)
+  // ---- web (a spider that reaches a corner builds a web there and stays on it) ----
+  webChance: 0.3, // chance that the route ends in a corner (top / bottom of a line, or the sidebar footer corner)
+  webTime: 30, // seconds to build the web
+  webSize: 0.16, // web size (part of the screen height)
+  webInset: 0.35, // web corner this far from the real corner (part of leg length)
+  webRadials: 7, // spokes (incl. the two edge threads)
+  webRings: 9, // cross threads between the spokes
+  webJitter: 0.04, // uneven threads (0 = perfect)
+  webInk: 0.5, // thread brightness 0..1
+  webWidth: 1, // thread thickness (px on the hidden canvas)
+  webSpeed: 0.025, // walking speed on the finished web (screen heights / s)
+  webPause: [1, 6] as P2, // seconds it sits still on the web
+  webPauseChance: 0.4, // chance to sit still at each crossing
+  webPoints: 5, // points for catching a spider in its web (building or done)
+  maxWebs: 2, // at most this many webs at once (more spiders just walk past)
+  webFade: 1.5, // seconds the web fades after its spider is caught
 }
 applyFinal(SPIDER, 'spider')
 
@@ -152,10 +168,15 @@ type Plan = {
   /** per vertical line in walking order: where it gets on and off (0..1 of the height) */
   climbs: { line: LineId; inY: number; outY: number }[]
   pauses: { at: number; time: number }[]
+  /** the route ends in a corner and the spider builds a web there (null = it walks out) */
+  web: { climb: number; at: 'top' | 'bottom' | 'foot'; side: 1 | -1 } | null
 }
 type SegKind = 'floor' | 'line'
 
 // ============================ one spider ==============================
+
+/** a web in a corner: the weaving walk (steps; lay[i] = the step from i to i+1 lays a thread) + crossings */
+type Web = { real: P2; c: P2; steps: P2[]; lay: boolean[]; done: boolean; nodes: P2[]; links: number[][]; R: number }
 
 type Leg = {
   side: -1 | 1 // -1 = left, +1 = right
@@ -198,12 +219,28 @@ export class Spider {
   private f = 0 // 0..1 along it
   private pauseAt = 0 // index of the next pause in plan.pauses
   private wait = 0
+  /** 'route' = walking its route, 'weave' = building its web, 'web' = living on it */
+  phase: 'route' | 'weave' | 'web' = 'route'
+  /** seconds since it came (sent to newcomers, so they see it at the same place) */
+  age = 0
+  /** caught while in its web: the web fades out (1 .. 0), the spider is gone */
+  gone = false
+  fade = 1
+  /** the corner its route ends in (set by buildPath) and its web */
+  private corner: { real: P2; c: P2; u: P2; v: P2 } | null = null
+  web: Web | null = null
+  private node = 0 // web walking: the crossing it is going to
+  private prevNode = -1
+  private weaveSpeed = 0
   // floor mode
   private target: P2 = [0, 0]
   private moving = true
 
+  readonly seed: number
+
   constructor(id: string, seed: number) {
     this.id = id
+    this.seed = seed
     this.rnd = seededRandom(seed)
     this.plan = this.makePlan()
   }
@@ -238,7 +275,40 @@ export class Spider {
     const n = Math.round(this.r(S.stops[0], S.stops[1]))
     const pauses = Array.from({ length: n }, () => ({ at: this.r(0.08, 0.92), time: this.r(S.pause[0], S.pause[1]) }))
       .sort((a, b) => a.at - b.at)
-    return { dir, startY, endY, areas, climbs, pauses }
+    // a web? Which line, which end (going up -> the top corner, down -> the bottom one; on the
+    // sidebar line it may stop at the footer corner on the way), which side of the line
+    const wantWeb = this.rnd() < S.webChance
+    const ci = this.rnd() < 0.5 ? 0 : 1
+    const side: 1 | -1 = this.rnd() < 0.5 ? -1 : 1
+    const footFirst = this.rnd() < 0.5
+    let web: Plan['web'] = null
+    if (wantWeb) {
+      const c = climbs[ci]
+      const up = c.inY > 0.5
+      const footY = REF_FOOT / REF_H
+      const passesFoot = c.line === 'side-r' && (up ? c.inY > footY : c.inY < footY)
+      web = passesFoot && footFirst ? { climb: ci, at: 'foot', side: -1 } : { climb: ci, at: up ? 'top' : 'bottom', side }
+    }
+    return { dir, startY, endY, areas, climbs, pauses, web }
+  }
+
+  /** which corner its web takes (two webs never share one); '' = no web */
+  get webKey() {
+    const w = this.plan.web
+    return w ? `${this.plan.climbs[w.climb].line}:${w.at}:${w.side}` : ''
+  }
+  /** this spider walks past (the corner is taken, or there are enough webs) */
+  cancelWeb() {
+    if (this.phase !== 'route') return
+    this.plan.web = null
+    this.pathKey = ''
+  }
+  /** studio: this spider will build a web */
+  forceWeb() {
+    if (this.plan.web) return
+    const c = this.plan.climbs[0]
+    this.plan.web = { climb: 0, at: c.inY > 0.5 ? 'top' : 'bottom', side: this.rnd() < 0.5 ? -1 : 1 }
+    this.pathKey = ''
   }
 
   /** the plan as points on this user's layout (+ the kind of every segment) */
@@ -256,20 +326,37 @@ export class Spider {
     if (present.length === climbs.length) {
       // area edges in walking order: screen side, line, line, other side
       const xs = [dir > 0 ? 0 : W, ...climbs.map((c) => lines[c.line]!.x1), dir > 0 ? W : 0]
-      areas.forEach((area, i) => {
-        for (const [fx, fy] of area) add([lerp(xs[i], xs[i + 1], fx), fy * H], 'floor')
+      const web = this.plan.web
+      for (let i = 0; i < areas.length; i++) {
+        for (const [fx, fy] of areas[i]) add([lerp(xs[i], xs[i + 1], fx), fy * H], 'floor')
         const c = climbs[i]
-        if (c) {
-          const x = xs[i + 1]
-          add([x, c.inY * H], 'floor') // walk to the line
-          add([x, c.outY * H], 'line') // climb along it
+        if (!c) continue
+        const x = xs[i + 1]
+        add([x, c.inY * H], 'floor') // walk to the line
+        if (web && web.climb === i) {
+          // climb on to the corner and build the web there (the route ends here)
+          const foot = web.at === 'foot' ? lines['foot-t'] : undefined
+          const at = foot ? 'foot' : web.at === 'foot' ? (c.inY > 0.5 ? 'top' : 'bottom') : web.at
+          const cy = foot ? foot.y1 : at === 'top' ? 0 : H
+          // v = along the line, away from the corner; the footer corner's web hangs ABOVE the
+          // footer line (in the sidebar), so there v points up too
+          const v: P2 = [0, at === 'top' ? 1 : -1]
+          const u: P2 = [at === 'foot' ? -1 : web.side, 0]
+          const ins = SPIDER.webInset * this.L(H)
+          const corner: P2 = [x + (u[0] + v[0]) * ins, cy + (u[1] + v[1]) * ins]
+          add([x, cy + v[1] * ins], 'line')
+          add(corner, 'line')
+          this.corner = { real: [x, cy], c: corner, u, v }
+          return { pts, kinds }
         }
-      })
+        add([x, c.outY * H], 'line') // climb along it
+      }
     } else {
       // no columns (phone): only free walking across the screen
       const all = areas.flatMap((area, i) => area.map(([fx, fy]) => [(i + fx) / 3, fy] as P2))
       for (const [fx, fy] of all) add([lerp(dir > 0 ? 0 : W, dir > 0 ? W : 0, fx), fy * H], 'floor')
     }
+    this.corner = null
     add([endX, this.plan.endY * H], 'floor')
     return { pts, kinds }
   }
@@ -360,6 +447,8 @@ export class Spider {
   /** lines mode: follow the route (rail -> vertical line -> rail -> … -> other side). */
   updateLines(dt: number, W: number, H: number, lines: Lines) {
     const S = SPIDER
+    this.age += dt
+    if (this.phase !== 'route') return this.updateWeb(dt, H)
     // (re)build the path when the layout changes; progress (segment + f) is kept
     const key = [W, H, ...Object.values(lines).map((l) => `${l!.x1 | 0},${l!.y1 | 0}`)].join('|')
     if (key !== this.pathKey) {
@@ -412,7 +501,8 @@ export class Spider {
         this.pauseAt++
       }
       if (this.seg >= segs) {
-        this.done = true
+        if (this.corner) this.startWeave(H)
+        else this.done = true
         return
       }
     }
@@ -425,6 +515,150 @@ export class Spider {
     // near the top edge the knees hang down (like on a ceiling), else they point up
     if (!vertical()) this.upSign = this.y < this.L(H) * 1.5 ? -1 : 1
     this.stepLegs(dt, H, speedPx)
+  }
+
+  /** points for catching it: a spider at its web is worth more */
+  get points() {
+    return this.phase === 'route' ? 1 : Math.max(1, Math.round(SPIDER.webPoints))
+  }
+  /** caught: a spider at its web leaves the web behind, fading; others just go */
+  leave() {
+    if (this.phase === 'route') this.done = true
+    else this.gone = true
+  }
+
+  /**
+   * Plan the web in the corner (from the seed, the same for everyone) and the
+   * spider's weaving walk: frame (both edges + the bridge), spokes, then the cross
+   * threads back and forth from the outside in. It takes `webTime` seconds.
+   */
+  private startWeave(H: number) {
+    const S = SPIDER
+    const k = this.corner!
+    const R = S.webSize * H
+    const n = Math.max(3, Math.round(S.webRadials)), m = Math.max(1, Math.round(S.webRings))
+    const jit = () => 1 + (this.rnd() * 2 - 1) * S.webJitter
+    const pt = (r: number, a: number): P2 => [k.c[0] + r * (Math.cos(a) * k.u[0] + Math.sin(a) * k.v[0]), k.c[1] + r * (Math.cos(a) * k.u[1] + Math.sin(a) * k.v[1])]
+    const ang = Array.from({ length: n }, (_, i) => (i / (n - 1)) * (Math.PI / 2) + (i > 0 && i < n - 1 ? (this.rnd() - 0.5) * 0.12 : 0))
+    // spokes end on the bridge (the straight thread between the two edge ends)
+    const len = ang.map((a) => R / (Math.cos(a) + Math.sin(a)))
+    const ends = ang.map((a, i) => pt(len[i], a))
+    const ringS = Array.from({ length: m }, (_, j) => lerp(0.88, 0.2, m > 1 ? j / (m - 1) : 0))
+    const ring = ringS.map((s) => ang.map((a, i) => pt(len[i] * s * jit(), a)))
+    // the weaving walk: [point, lays a thread on the way there]
+    const steps: [P2, boolean][] = [[k.c, false]]
+    const go = (p: P2, lay: boolean) => steps.push([p, lay])
+    go(ends[n - 1], true) // along the line
+    go(ends[0], true) // the bridge
+    go(k.c, true) // back along the other edge
+    for (let i = 1; i < n - 1; i++) {
+      go(ends[i], true) // a spoke
+      go(k.c, false) // back on it
+    }
+    go(ring[0][0], false) // out along the edge thread
+    for (let j = 0; j < m; j++) {
+      const order = j % 2 ? [...ang.keys()].reverse() : [...ang.keys()]
+      if (j > 0) go(ring[j][order[0]], false) // down the spoke to the next ring
+      for (const i of order.slice(1)) go(ring[j][i], true)
+    }
+    const hub = ring[m - 1][Math.floor(n / 2)]
+    go(hub, false)
+    let total = 0
+    for (let i = 1; i < steps.length; i++) total += Math.hypot(steps[i][0][0] - steps[i - 1][0][0], steps[i][0][1] - steps[i - 1][0][1])
+    // crossings to walk on later: ring points (+ the spoke ends), linked along rings, spokes, bridge
+    const nodes: P2[] = [], links: number[][] = []
+    const id = (j: number, i: number) => j * n + i // j = m -> spoke end
+    for (let j = 0; j <= m; j++) for (let i = 0; i < n; i++) {
+      nodes.push(j < m ? ring[j][i] : ends[i])
+      links.push([])
+    }
+    const link = (a: number, b: number) => { links[a].push(b); links[b].push(a) }
+    for (let i = 0; i < n; i++) {
+      link(id(m, i), id(0, i))
+      for (let j = 0; j < m - 1; j++) link(id(j, i), id(j + 1, i))
+    }
+    for (let j = 0; j <= m; j++) for (let i = 0; i < n - 1; i++) link(id(j, i), id(j, i + 1))
+    this.web = { real: k.real, c: k.c, steps: steps.map((s) => s[0]), lay: steps.slice(1).map((s) => s[1]), done: false, nodes, links, R }
+    this.phase = 'weave'
+    this.path = this.web.steps
+    this.kinds = this.path.slice(1).map(() => 'line')
+    this.seg = 0
+    this.f = 0
+    this.weaveSpeed = total / Math.max(1, S.webTime)
+    this.node = id(m - 1, Math.floor(n / 2))
+  }
+
+  /** weaving, then walking from crossing to crossing on the web (sometimes sitting still) */
+  private updateWeb(dt: number, H: number) {
+    const S = SPIDER
+    if (this.gone) {
+      this.fade -= dt / Math.max(0.1, S.webFade)
+      if (this.fade <= 0) this.done = true
+      return
+    }
+    const web = this.web!
+    let speedPx = 0
+    if (this.wait > 0) this.wait -= dt
+    else {
+      speedPx = this.phase === 'weave' ? this.weaveSpeed : S.webSpeed * H
+      let move = speedPx * dt
+      for (let guard = 0; move > 0 && guard < 64; guard++) {
+        const segs = this.path.length - 1
+        if (this.seg >= segs) {
+          if (this.phase === 'weave') {
+            this.phase = 'web'
+            web.done = true
+          }
+          // next crossing: a random neighbour, not straight back if it can help it
+          const from = this.node
+          const opts = web.links[from].filter((b) => b !== this.prevNode)
+          const pick = (opts.length ? opts : web.links[from])
+          const to = pick[Math.floor(this.rnd() * pick.length)]
+          this.prevNode = from
+          this.node = to
+          this.path = [web.nodes[from], web.nodes[to]]
+          this.kinds = ['line']
+          this.seg = 0
+          this.f = 0
+          if (this.rnd() < S.webPauseChance) {
+            this.wait = this.r(S.webPause[0], S.webPause[1])
+            break
+          }
+          continue
+        }
+        const a = this.path[this.seg], b = this.path[this.seg + 1]
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+        const left = (1 - this.f) * len
+        if (move < left) {
+          this.f += move / len
+          move = 0
+        } else {
+          move -= left
+          this.seg++
+          this.f = 0
+        }
+      }
+    }
+    if (this.seg < this.path.length - 1) {
+      const a = this.path[this.seg], b = this.path[this.seg + 1]
+      this.x = lerp(a[0], b[0], this.f)
+      this.y = lerp(a[1], b[1], this.f)
+      const [dx, dy] = this.segDir()
+      this.heading += wrapAngle(Math.atan2(dy, dx) - this.heading) * Math.min(1, dt * 8)
+    }
+    this.climb += (1 - this.climb) * Math.min(1, dt * 6) // flat on the web, legs out
+    this.stepLegs(dt, H, speedPx)
+  }
+
+  /** the threads laid so far */
+  private threads(): [P2, P2][] {
+    const w = this.web
+    if (!w) return []
+    const out: [P2, P2][] = [[w.real, w.c]] // the short anchor thread to the real corner
+    const upTo = w.done ? w.lay.length : this.seg
+    for (let i = 0; i < Math.min(upTo, w.lay.length); i++) if (w.lay[i]) out.push([w.steps[i], w.steps[i + 1]])
+    if (!w.done && this.seg < w.lay.length && w.lay[this.seg]) out.push([w.steps[this.seg], [this.x, this.y]])
+    return out
   }
 
   /** floor mode (studio): wander or follow the mouse. */
@@ -483,6 +717,20 @@ export class Spider {
     const br = S.bodySize * H
     const scr = (x: number, y: number, z: number): P2 => [x, y - z * tilt]
     const mix = (p: P2, q: P2): P2 => [lerp(p[0], q[0], k), lerp(p[1], q[1], k)]
+
+    if (this.web) {
+      const wi = Math.round(Math.max(0, Math.min(1, S.webInk)) * 255)
+      h.strokeStyle = `rgb(${wi},${wi},${wi})`
+      h.lineWidth = S.webWidth
+      h.lineCap = 'round'
+      h.beginPath()
+      for (const [p, q] of this.threads()) {
+        h.moveTo(p[0], p[1])
+        h.lineTo(q[0], q[1])
+      }
+      h.stroke()
+    }
+    if (this.gone) return
 
     const ink = Math.round(Math.max(0, Math.min(1, S.legInk)) * 255)
     h.strokeStyle = `rgb(${ink},${ink},${ink})`
@@ -548,7 +796,17 @@ export class Spider {
   box(H: number) {
     const pad = this.L(H) * 1.1 + SPIDER.bodySize * H * 2
     const up = this.L(H) * SPIDER.tilt * (1 - this.climb) // walking: knees above / below
-    return { x0: this.x - pad, y0: this.y - pad - up, x1: this.x + pad, y1: this.y + pad + up }
+    const b = { x0: this.x - pad, y0: this.y - pad - up, x1: this.x + pad, y1: this.y + pad + up }
+    const w = this.web
+    if (w) {
+      for (const [x, y] of [w.real, ...w.steps]) {
+        b.x0 = Math.min(b.x0, x - 4)
+        b.y0 = Math.min(b.y0, y - 4)
+        b.x1 = Math.max(b.x1, x + 4)
+        b.y1 = Math.max(b.y1, y + 4)
+      }
+    }
+    return b
   }
 }
 
@@ -625,7 +883,7 @@ export class SpiderLayer {
   hitTest(x: number, y: number): Spider | null {
     this.screenPos()
     const r = SPIDER.hitRadius * SPIDER.legLength * this.H
-    return this.spiders.find((s) => Math.hypot(x - s.sx, y - s.sy) <= r) ?? null
+    return this.spiders.find((s) => !s.gone && Math.hypot(x - s.sx, y - s.sy) <= r) ?? null
   }
 
   /** Draw all spiders (clears the canvas first). */
@@ -658,9 +916,11 @@ export class SpiderLayer {
       const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
       ctx.fillStyle = S.color
       ctx.font = `${S.fontSize}px ${this.font}`
+      ctx.globalAlpha = sp.gone ? Math.max(0, sp.fade) : 1
       m.convert(data, bw, bh).forEach((line, y) => {
         if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
       })
+      ctx.globalAlpha = 1
     }
   }
 }
@@ -683,11 +943,18 @@ export function startSpider(canvas: HTMLCanvasElement, opt: StudioOptions = {}) 
   const spawn = () => {
     layer.spiders = [new Spider(`studio${n++}`, Math.floor(Math.random() * 4294967296))]
   }
+  /** a spider that surely builds a web (old webs stay; a taken corner -> it walks past) */
+  const spawnWeb = () => {
+    const sp = new Spider(`studio${n++}`, Math.floor(Math.random() * 4294967296))
+    sp.forceWeb()
+    if (layer.spiders.some((s) => s.web && s.webKey === sp.webKey)) sp.cancelWeb()
+    layer.spiders = [...layer.spiders.filter((s) => s.phase !== 'route'), sp]
+  }
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
     const dt = Math.min(0.1, (now - last) / 1000)
     last = now
-    if (!layer.spiders.length) {
+    if (!layer.spiders.some((s) => s.phase === 'route')) {
       wait -= dt
       if (wait <= 0) {
         spawn()
@@ -718,7 +985,7 @@ export function startSpider(canvas: HTMLCanvasElement, opt: StudioOptions = {}) 
     const p = pos(e)
     const s = layer.hitTest(p.x, p.y)
     if (!s) return
-    layer.spiders = layer.spiders.filter((o) => o !== s)
+    s.leave()
     opt.onCatch?.(s.x / layer.W, s.y / layer.H)
   }
   const ro = new ResizeObserver(() => layer.resize())
@@ -734,5 +1001,6 @@ export function startSpider(canvas: HTMLCanvasElement, opt: StudioOptions = {}) 
       canvas.removeEventListener('pointerdown', onDown)
     },
     newSpider: spawn,
+    webSpider: spawnWeb,
   }
 }

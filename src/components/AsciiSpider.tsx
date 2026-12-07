@@ -7,13 +7,15 @@ import type { GullListener, GullMsg } from '../lobby'
 
 type Props = {
   selfId: string
+  /** online user ids (changes when someone comes): the leader then resends the live spiders */
+  peopleKey: string
   /** The leader spawns spiders and decides who caught one (same leader as the gulls). */
   isLeader: boolean
   sendGull: (msg: GullMsg) => void
   onGull: (fn: GullListener) => () => void
   nameOf: (uid: string) => string
-  /** Someone (maybe me) caught a spider — counts like a gull. */
-  onCaught: (uid: string) => void
+  /** Someone (maybe me) caught a spider — counts like a gull (n points; a spider at its web = more). */
+  onCaught: (uid: string, n?: number) => void
 }
 
 const rand = ([a, b]: [number, number]) => a + Math.random() * (b - a)
@@ -27,7 +29,7 @@ const LEADER_TIMEOUT = 2000
  * Click it to catch it (+1, same score as gulls). Look / motion:
  * src/ascii/scenes/spider.ts (tune it in the studio: ascii-studio.html).
  */
-export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf, onCaught }: Props) {
+export default function AsciiSpider({ selfId, peopleKey, isLeader, sendGull, onGull, nameOf, onCaught }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const stateRef = useRef<{ layer: SpiderLayer | null; waves: Wave[]; caught: Set<string>; mine: Map<string, Wave> }>({
     layer: null, waves: [], caught: new Set(), mine: new Map(),
@@ -35,20 +37,29 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
   const live = useRef({ selfId, isLeader, sendGull, nameOf, onCaught })
   live.current = { selfId, isLeader, sendGull, nameOf, onCaught }
 
-  const addSpider = (id: string, seed: number) => {
+  const addSpider = (id: string, seed: number, age = 0) => {
     const st = stateRef.current
-    if (!st.layer || st.caught.has(id) || st.layer.spiders.some((s) => s.id === id)) return
-    st.layer.spiders.push(new Spider(id, seed))
+    const layer = st.layer
+    if (!layer || st.caught.has(id) || layer.spiders.some((s) => s.id === id)) return
+    const sp = new Spider(id, seed)
+    // a corner takes one web; and only a few webs at once - the others walk past
+    const webs = layer.spiders.filter((s) => !s.gone && s.webKey)
+    if (webs.length >= SPIDER.maxWebs || webs.some((s) => s.webKey === sp.webKey)) sp.cancelWeb()
+    // came late (resent to a newcomer): catch up to where it is for the others
+    const step = Math.max(0.1, age / 5000)
+    for (let t = age; t > 1e-6; t -= step) sp.updateLines(Math.min(step, t), REF_W, REF_H, REF_LINES)
+    if (!sp.done) layer.spiders.push(sp)
   }
 
-  const applyCaught = (id: string, uid: string, x: number, y: number) => {
+  const applyCaught = (id: string, uid: string, x: number, y: number, n = 1) => {
     const st = stateRef.current
     if (st.caught.has(id)) return
     st.caught.add(id)
     const sp = st.layer?.spiders.find((s) => s.id === id)
-    if (st.layer) st.layer.spiders = st.layer.spiders.filter((s) => s.id !== id)
+    sp?.leave() // a spider at its web leaves the web, fading
+    if (st.layer) st.layer.spiders = st.layer.spiders.filter((s) => !s.done)
     const L = live.current
-    const label = `<${uid === L.selfId ? 'you' : L.nameOf(uid) || '?'}> +1`
+    const label = `<${uid === L.selfId ? 'you' : L.nameOf(uid) || '?'}> +${n}`
     const mine = st.mine.get(id)
     if (mine) mine.label = label
     else {
@@ -57,21 +68,34 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
       st.waves.push({ x: sp ? sp.sx / W : x, y: sp ? sp.sy / H : y, age: 0, label })
     }
     st.mine.delete(id)
-    L.onCaught(uid)
+    L.onCaught(uid, n)
   }
+
+  // someone came: the leader sends the live spiders again (with their age), so the
+  // newcomer sees them too - also one sitting in its web
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const L = live.current
+      const layer = stateRef.current.layer
+      if (!L.isLeader || !layer) return
+      for (const s of layer.spiders) if (!s.gone) L.sendGull({ t: 'sp-spawn', id: s.id, seed: s.seed, age: Math.round(s.age * 10) / 10 })
+    }, 1500 + Math.random() * 1500)
+    return () => window.clearTimeout(t)
+  }, [peopleKey])
 
   // messages from the others
   useEffect(
     () =>
       onGull((msg, from) => {
         const L = live.current
-        if (msg.t === 'sp-spawn') addSpider(msg.id, msg.seed)
+        if (msg.t === 'sp-spawn') addSpider(msg.id, msg.seed, msg.age ?? 0)
         else if (msg.t === 'sp-hit') {
-          // only the leader decides; the first hit wins
+          // only the leader decides; the first hit wins (worth more if it is at its web)
           if (!L.isLeader || stateRef.current.caught.has(msg.id)) return
-          L.sendGull({ t: 'sp-caught', id: msg.id, uid: from, x: msg.x, y: msg.y })
-          applyCaught(msg.id, from, msg.x, msg.y)
-        } else if (msg.t === 'sp-caught') applyCaught(msg.id, msg.uid, msg.x, msg.y)
+          const n = stateRef.current.layer?.spiders.find((s) => s.id === msg.id)?.points ?? 1
+          L.sendGull({ t: 'sp-caught', id: msg.id, uid: from, x: msg.x, y: msg.y, n })
+          applyCaught(msg.id, from, msg.x, msg.y, n)
+        } else if (msg.t === 'sp-caught') applyCaught(msg.id, msg.uid, msg.x, msg.y, msg.n ?? 1)
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [onGull],
@@ -109,11 +133,13 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
       blockClickUntil = performance.now() + 700
       const L = live.current
       const x = sp.sx / layer.W, y = sp.sy / layer.H
+      const n = sp.points
       if (L.isLeader) {
-        L.sendGull({ t: 'sp-caught', id: sp.id, uid: L.selfId, x, y })
-        applyCaught(sp.id, L.selfId, x, y)
+        L.sendGull({ t: 'sp-caught', id: sp.id, uid: L.selfId, x, y, n })
+        applyCaught(sp.id, L.selfId, x, y, n)
       } else {
-        layer.spiders = layer.spiders.filter((s) => s !== sp)
+        sp.leave()
+        layer.spiders = layer.spiders.filter((s) => !s.done)
         const w: Wave = { x, y, age: 0, label: '' }
         st.waves.push(w)
         st.mine.set(sp.id, w)
@@ -124,8 +150,8 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
         window.setTimeout(() => {
           if (stateRef.current.caught.has(id)) return
           const me = live.current.selfId
-          live.current.sendGull({ t: 'sp-caught', id, uid: me, x, y })
-          applyCaught(id, me, x, y)
+          live.current.sendGull({ t: 'sp-caught', id, uid: me, x, y, n })
+          applyCaught(id, me, x, y, n)
         }, LEADER_TIMEOUT)
       }
     }
@@ -148,7 +174,8 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
       const leader = live.current.isLeader
       if (leader && !wasLeader) nextSpawn = rand(SPIDER.firstSpawn)
       wasLeader = leader
-      if (leader && !layer.spiders.length) {
+      // (spiders sitting in their webs don't count: a new one may still come)
+      if (leader && !layer.spiders.some((s) => s.phase === 'route')) {
         nextSpawn -= dt
         if (nextSpawn <= 0) {
           spawnNew()

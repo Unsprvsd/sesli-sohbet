@@ -716,6 +716,25 @@ export const SCENES: Scene[] = [
       pair('pause', 'stand still (s)', 0, 10, 0.1),
       n('pauseChance', 'stand still chance', 0, 1, 0.05),
       { key: 'followMouse', label: 'follow mouse', kind: 'bool' },
+      ...grp('web: when',
+        n('webChance', 'web chance', 0, 1, 0.05, 'chance that its route ends in a corner'),
+        n('maxWebs', 'max webs at once', 0, 6, 1),
+        n('webPoints', 'points in the web', 1, 10, 1)),
+      ...grp('web: building',
+        n('webTime', 'build time (s)', 5, 120, 1),
+        n('webSize', 'web size', 0.05, 0.4, 0.005, 'part of the screen height'),
+        n('webInset', 'gap to the corner', 0, 2, 0.05, 'part of the leg length'),
+        n('webRadials', 'spokes', 3, 14, 1),
+        n('webRings', 'cross threads', 1, 20, 1),
+        n('webJitter', 'uneven threads', 0, 0.2, 0.005)),
+      ...grp('web: look',
+        n('webInk', 'thread ink', 0.1, 1, 0.01),
+        n('webWidth', 'thread thickness', 0.3, 4, 0.1),
+        n('webFade', 'fade after catch (s)', 0.2, 10, 0.1)),
+      ...grp('web: living on it',
+        n('webSpeed', 'walk speed', 0.002, 0.1, 0.001, 'screen heights per second'),
+        pair('webPause', 'sit still (s)', 0, 20, 0.5),
+        n('webPauseChance', 'sit still chance', 0, 1, 0.05)),
     ],
     mount(canvas, stage) {
       // mock layout with the same class names as the app (the spider reads its lines)
@@ -725,7 +744,7 @@ export const SCENES: Scene[] = [
         '<div class="sidebar"><div class="sidebar-foot"></div></div><div class="people"></div>'
       stage.appendChild(mock)
       const run = startSpider(canvas, { linesRoot: mock })
-      return { stop: () => { run.stop(); mock.remove() }, actions: { 'new spider': run.newSpider } }
+      return { stop: () => { run.stop(); mock.remove() }, actions: { 'new spider': run.newSpider, 'web spider': run.webSpider } }
     },
   },
   {

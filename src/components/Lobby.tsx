@@ -249,8 +249,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     [scoreKey],
   )
   const onGullCaught = useCallback(
-    (uid: string) => {
-      if (uid === selfId) addScore(1)
+    (uid: string, n = 1) => {
+      if (uid === selfId) addScore(n)
     },
     [selfId, addScore],
   )
@@ -436,6 +436,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       alive = false
     }
   }, [rawUsers, config])
+
+  // who is online (changes when someone comes or goes): the spider leader resends live spiders
+  const peopleKey = useMemo(() => rawUsers.map((u) => u.id).sort().join(','), [rawUsers])
 
   const users = useMemo(
     () => rawUsers.map((u) => (adminIds.has(u.id) ? { ...u, admin: true } : u)),
@@ -1006,6 +1009,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       />
       <AsciiSpider
         selfId={selfId}
+        peopleKey={peopleKey}
         isLeader={!!selfId && gullLeader === selfId}
         sendGull={sendGull}
         onGull={onGull}
