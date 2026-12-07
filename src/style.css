@@ -1891,6 +1891,50 @@ button.shop-item:disabled {
 }
 .opp.turn {
   border-color: var(--strong);
+  box-shadow: 0 0 0 1px var(--strong), 0 0 14px rgba(255, 255, 255, 0.25);
+}
+.opp.turn .opp-name {
+  background: var(--strong);
+  color: #000;
+  padding: 0 6px;
+}
+.opp.turn .opp-name .turn-mark {
+  color: #000;
+}
+/* "playing" tag on the box of the player whose turn it is */
+.turn-tag {
+  position: absolute;
+  top: -9px;
+  right: 8px;
+  background: #000;
+  border: 1px solid var(--strong);
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 15px;
+  animation: turn-blink 1.2s ease-in-out infinite;
+}
+/* whose turn it is, big, above the piles */
+.turn-line {
+  text-align: center;
+  font-size: 15px;
+  color: var(--muted, #888);
+  letter-spacing: 0.04em;
+}
+.turn-line.mine {
+  color: var(--strong);
+  font-weight: 700;
+  animation: turn-blink 1.2s ease-in-out infinite;
+}
+@keyframes turn-blink {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-tag,
+  .turn-line.mine {
+    animation: none;
+  }
 }
 .turn-mark {
   color: var(--strong);
@@ -2129,6 +2173,10 @@ button.shop-item:disabled {
 }
 
 /* my hand, at the bottom */
+.my-area.turn {
+  border-top-color: var(--strong);
+  box-shadow: 0 -1px 0 var(--strong), 0 -10px 18px -12px rgba(255, 255, 255, 0.35);
+}
 .my-area {
   border-top: 1px solid var(--line);
   padding-top: 8px;

@@ -126,9 +126,11 @@ export function useUfo({ srv, table, selfId, pid, seated, send, listen, points, 
       }
       const mine = l[v.round]
       if (v.phase === 'end' && mine?.state === 'paid') {
-        mine.state = v.winner === pid ? 'won' : 'done'
+        // the winner gets the pot at once (no claim needed: closing the tab must not lose it)
+        mine.state = 'done'
         mine.pot = v.pot
         changed = true
+        if (v.winner === pid) addScore(v.pot)
       }
       if (changed) writeLedger(l)
       setClaimable(v.phase === 'end' && l[v.round]?.state === 'won')

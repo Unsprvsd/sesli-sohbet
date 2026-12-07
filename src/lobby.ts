@@ -96,6 +96,12 @@ export type AquaMsg =
   // admin -> everyone: that fish ate the food (it is full now)
   | { type: 'eaten'; reqId: string; fishId: string }
   | { type: 'feed-no'; reqId: string; to: string; reason: string }
+  // the leading screen in the aquarium -> everyone: where the fish are (a few times a second)
+  | { type: 'swim'; f: (string | number)[][] }
+  // someone holding food -> everyone: their pointer pellet (0..1 of the tank; x = -1: put away)
+  | { type: 'lure'; x: number; y: number }
+  // a double-click wave (0..1 of the tank) -> everyone
+  | { type: 'wave'; x: number; y: number }
 
 export type AquaListener = (msg: AquaMsg, fromUserId: string) => void
 
@@ -131,7 +137,15 @@ function isAquaMsg(m: unknown): m is AquaMsg {
   if (x.type === 'buy-no') return short(x.reqId, 40) && short(x.to, 128) && typeof x.reason === 'string' && x.reason.length <= 100
   const unit = (v: unknown) => num(v) && (v as number) >= 0 && (v as number) <= 1
   if (x.type === 'feed') return short(x.reqId, 80) && unit(x.x) && unit(x.y)
-  if (x.type === 'fed') return short(x.reqId, 80) && unit(x.x) && unit(x.y) && short(x.fishId, 40) && short(x.to, 128)
+  if (x.type === 'fed') return short(x.reqId, 80) && unit(x.x) && unit(x.y) && typeof x.fishId === 'string' && x.fishId.length <= 40 && short(x.to, 128)
+  if (x.type === 'swim')
+    return (
+      Array.isArray(x.f) &&
+      x.f.length <= 20 &&
+      x.f.every((e: unknown) => Array.isArray(e) && e.length === 11 && typeof e[0] === 'string' && e[0].length <= 40 && e.slice(1).every((v) => num(v) && Math.abs(v as number) < 1e4))
+    )
+  if (x.type === 'lure') return num(x.x) && num(x.y) && (x.x === -1 || (unit(x.x) && unit(x.y)))
+  if (x.type === 'wave') return unit(x.x) && unit(x.y)
   if (x.type === 'feed-no') return short(x.reqId, 80) && short(x.to, 128) && typeof x.reason === 'string' && x.reason.length <= 100
   return false
 }

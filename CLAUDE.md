@@ -333,6 +333,12 @@ Discord/
   ready, B/W blurred noise map of the seed), "angelfish through plants · function graph" (plants
   worker probe `decorProbe` in decor.ts, OFF in the app). User picked the function graph style
   both times; no rainbowfish in reels. Guide: marketing/README.md. vault/Decisions/051.
+- Friend-test fixes (2026-12-07, local, committed, not pushed): food now reaches others (`fed` check bug);
+  fish swim at the same places for everyone (smallest user id in the aquarium leads, aqua `swim`
+  4x/s, others ease in; `lure` + `wave` shared; vault/Decisions/052); UFO: other players' cards fly,
+  clear "your turn" line + "playing" tag; UFO winner paid at once (no claim); screen share VP9 first
+  (`rtcPolyfill` in voice.ts), default 1080p30, viewer sees real size + fps. Screen share still
+  needs a friend test.
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

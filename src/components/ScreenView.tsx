@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 type Props = {
   /** Text in the head, e.g. "Ali is sharing their screen". */
@@ -32,6 +32,25 @@ export default function ScreenView({ title, stream, muted, volume, mini, onToggl
     v.volume = volume
   }, [muted, volume, stream])
 
+  // what really arrives: size + frames per second (helps to see why it looks bad:
+  // small size = the network is short, low fps = the sharer's PC or upload is busy)
+  const [got, setGot] = useState('')
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v || !stream) {
+      setGot('')
+      return
+    }
+    let frames = v.getVideoPlaybackQuality?.().totalVideoFrames ?? 0
+    const t = window.setInterval(() => {
+      const now = v.getVideoPlaybackQuality?.().totalVideoFrames ?? 0
+      const fps = Math.max(0, Math.round((now - frames) / 2))
+      frames = now
+      setGot(v.videoWidth ? `${v.videoWidth}×${v.videoHeight} · ${fps} fps` : '')
+    }, 2000)
+    return () => window.clearInterval(t)
+  }, [stream])
+
   const fullscreen = () => {
     const box = boxRef.current
     if (!box) return
@@ -44,6 +63,7 @@ export default function ScreenView({ title, stream, muted, volume, mini, onToggl
       <div className="screen-head">
         <span className="screen-title">
           <span className="tag live">LIVE</span> {title}
+          {got && !mini && <small className="muted"> · {got}</small>}
         </span>
         <div className="screen-actions">
           <button onClick={onToggleMini} title={mini ? 'Make it big' : 'Small window bottom-right'}>

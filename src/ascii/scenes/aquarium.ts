@@ -2,7 +2,8 @@
 // Swimming comes from the fish v2 settings (FISH2); the LOOK is fish v3 (fish3.ts: the
 // "living letters" colours per fish kind, tuned in the studio scenes "fish v3 ...").
 // Which fish live in the tank comes from the shared tank (see src/aquarium/).
-// Each person's fish swim on their own (not the same positions for everyone).
+// The fish swim at the same places for everyone: one screen leads (syncOut, a few times a
+// second) and the others copy it (syncIn, eased in). See Environment.tsx.
 
 import { FISH2, Fish2 } from './fish2'
 import { decorForCached } from './decorSeed'
@@ -97,6 +98,18 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
   const PELLET_LIFE = 25
   // the pellet on my pointer (set while I hold food), in canvas px
   let lure: { x: number; y: number } | null = null
+  // other people's pointer pellets (0..1 of the tank, by user id); gone after 2 s without news
+  const remoteLures = new Map<string, { x: number; y: number; at: number }>()
+  /** every pellet on a pointer now (mine + others'), canvas px */
+  const allLures = () => {
+    const now = performance.now()
+    const out: { x: number; y: number }[] = lure ? [lure] : []
+    for (const [id, l] of remoteLures) {
+      if (now - l.at > 2000) remoteLures.delete(id)
+      else out.push({ x: l.x * layer.W, y: l.y * layer.H })
+    }
+    return out
+  }
 
   const nearestPellet = (fish: Fish2) => {
     let best: Pellet | null = null
@@ -123,6 +136,7 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
     }
     // full fish leave the food to the others (unless every fish is full)
     const someHungry = [...fishById.keys()].some((id) => (fullOf.get(id) ?? 0) < FULL_ENOUGH)
+    const lures = allLures()
     for (const [id, fish] of fishById) {
       const wants = !someHungry || (fullOf.get(id) ?? 0) < FULL_ENOUGH
       const m = fish.mouth(layer.H)
@@ -134,14 +148,16 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
         if (!bite.eater) onAte?.(bite.id, id)
       }
       const own = [...pellets.values()].find((p) => p.eater === id)
-      // the pointer wins on my screen; else food; else swim around
-      const target = lure ?? (own ?? (wants ? nearestPellet(fish) : null))
-      fish.speedMul = own || (wants && target && !lure) ? 1 : (calmSpeed.get(id) ?? 1)
+      // a pellet on someone's pointer wins (the nearest one); else food; else swim around
+      let near: { x: number; y: number } | null = null
+      for (const l of lures) if (!near || Math.hypot(l.x - fish.x, l.y - fish.y) < Math.hypot(near.x - fish.x, near.y - fish.y)) near = l
+      const target = near ?? (own ?? (wants ? nearestPellet(fish) : null))
+      fish.speedMul = own || (wants && target && !near) ? 1 : (calmSpeed.get(id) ?? 1)
       fish.goal = target ? { x: target.x, y: target.y } : null
-      fish.boost = lure ? 1.8 : own ? 2.2 : 1.8
+      fish.boost = near ? 1.8 : own ? 2.2 : 1.8
     }
     layer.marks = [...pellets.values()].map((p) => ({ x: p.x, y: p.y, ch: 'o' }))
-    if (lure) layer.marks.push({ x: lure.x, y: lure.y, ch: 'o' })
+    for (const l of lures) layer.marks.push({ x: l.x, y: l.y, ch: 'o' })
   }
 
   let raf = 0
@@ -197,6 +213,18 @@ export function startAquarium(canvas: HTMLCanvasElement, onAte?: (pelletId: stri
     /** The pellet on my pointer (canvas px), or null. */
     setLure: (x: number | null, y = 0) => {
       lure = x === null ? null : { x, y }
+    },
+    /** Someone else holds food: their pointer pellet (0..1 of the tank); x < 0 = put away. */
+    setRemoteLure: (who: string, x: number, y: number) => {
+      if (x < 0) remoteLures.delete(who)
+      else remoteLures.set(who, { x, y, at: performance.now() })
+    },
+    /** The fish as the leading screen sends them: [fish id, ...Fish2.syncOut] per fish. */
+    syncOut: (): (string | number)[][] => (layer.W > 0 && layer.H > 0 ? [...fishById].map(([id, f]) => [id, ...f.syncOut(layer.W, layer.H)]) : []),
+    /** The leading screen's fish: mine swim to the same places (eased in). */
+    syncIn: (list: (string | number)[][]) => {
+      if (!(layer.W > 0 && layer.H > 0)) return
+      for (const [id, ...a] of list) fishById.get(id as string)?.syncIn(a as number[], layer.W, layer.H)
     },
     /** Where the fish are now, as the decor sees them (plants bend away from them). */
     fishNear: (): FishNear[] => [...fishNearOf(layer), ...waves.near()],

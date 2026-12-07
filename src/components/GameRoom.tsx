@@ -128,6 +128,50 @@ export default function GameRoom({ table, myName, pid, view, isHost, claimable, 
     }
   }, [handKey])
 
+  // the others' moves fly too: a card they play goes from their box to the pile,
+  // cards they draw go from the draw pile to their box
+  const boardRef = useRef<HTMLDivElement>(null)
+  const lastSeen = useRef<{ top: number | null; turn: string | null; phase: string; counts: Map<string, number> } | null>(null)
+  const topUid = view?.top?.uid ?? null
+  const countsKey = players.map((p) => `${p.pid}:${p.count}`).join(',')
+  useLayoutEffect(() => {
+    const prev = lastSeen.current
+    const counts = new Map(players.map((p) => [p.pid, p.count]))
+    lastSeen.current = { top: topUid, turn: view?.turn ?? null, phase, counts }
+    if (!prev || prev.phase !== 'play' || phase !== 'play') return // the deal: cards just appear
+    const box = (p: string) => boardRef.current?.querySelector<HTMLElement>(`.opp[data-pid="${p}"]`)
+    const miniRect = (p: string) => {
+      const b = box(p)
+      const card = b?.querySelector<HTMLElement>('.mini-hand .ufo-card:last-child') ?? b?.querySelector<HTMLElement>('.mini-hand')
+      return (card ?? b)?.getBoundingClientRect()
+    }
+    let played = ''
+    // someone else put a new card on the pile
+    if (topUid !== null && topUid !== prev.top) {
+      const shrunk = players.find((p) => p.pid !== pid && p.count < (prev.counts.get(p.pid) ?? 0))
+      played = prev.turn && prev.turn !== pid ? prev.turn : (shrunk?.pid ?? '')
+      const target = discardRef.current
+      const from = played ? miniRect(played) : undefined
+      const src = target?.querySelector('canvas')
+      if (target && from && src) {
+        target.style.visibility = 'hidden'
+        flyCard(src, from, target.getBoundingClientRect(), 420).then(() => {
+          target.style.visibility = ''
+        })
+      }
+    }
+    // someone else got new cards (drew, or a penalty)
+    const pile = drawRef.current
+    if (!pile) return
+    for (const p of players) {
+      if (p.pid === pid) continue
+      const more = p.count - (prev.counts.get(p.pid) ?? p.count)
+      const to = more > 0 ? miniRect(p.pid) : undefined
+      if (!to) continue
+      for (let k = 0; k < Math.min(more, 4); k++) flyCard(pile.querySelector('canvas'), pile.getBoundingClientRect(), to, 320 + 120 * k)
+    }
+  }, [topUid, countsKey, phase])
+
   // a short red note after a penalty
   const note = view?.note
   const [shownNote, setShownNote] = useState(0)
@@ -159,7 +203,7 @@ export default function GameRoom({ table, myName, pid, view, isHost, claimable, 
         </span>
       </div>
 
-      <div className="game-board">
+      <div className="game-board" ref={boardRef}>
         {!view ? (
           <div className="hand-empty muted">connecting to the table…</div>
         ) : (
@@ -180,6 +224,7 @@ export default function GameRoom({ table, myName, pid, view, isHost, claimable, 
                     className={`opp ${view.turn === o.pid ? 'turn' : ''} ${phase === 'end' && o.pid === view.winner ? 'winner' : ''}`}
                   >
                     {phase === 'play' && o.final && <div className="stamp">final card</div>}
+                    {phase === 'play' && view.turn === o.pid && <div className="turn-tag">playing</div>}
                     <div className="opp-name">
                       {view.turn === o.pid && <span className="turn-mark">&gt; </span>}
                       {o.name}
@@ -211,6 +256,11 @@ export default function GameRoom({ table, myName, pid, view, isHost, claimable, 
             </div>
 
             {/* the middle: piles (in game), the result, or the bet box (before start) */}
+            {phase === 'play' && (
+              <div className={`turn-line ${myTurn ? 'mine' : ''}`} aria-live="polite">
+                {myTurn ? '> your turn' : `${players.find((p) => p.pid === view.turn)?.name ?? '…'}'s turn`}
+              </div>
+            )}
             {phase === 'play' ? (
               <div className="piles">
                 <div className="pile">

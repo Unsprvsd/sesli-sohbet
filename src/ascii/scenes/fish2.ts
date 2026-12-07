@@ -198,6 +198,49 @@ export class Fish2 {
   /** fleeing from a wave: where to, how long still, how long in all, extra speed */
   private flee = { x: 0, y: 0, left: 0, total: 1, extra: 0 }
 
+  // --- shared swimming (aquarium): one screen leads, the others copy its fish ---
+  /** seconds left in which this fish copies the leader's screen (it makes no own choices) */
+  private followLeft = 0
+  /** got the leader's state at least once (the first one is taken at once) */
+  private synced = false
+  /** what is still left to move towards the leader's fish (eased in over a few frames) */
+  private corr = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }
+
+  /** this fish's swimming for the other screens, in units that do not depend on the screen size */
+  syncOut(W: number, H: number): number[] {
+    const D = Math.max(1, FISH2.tankDepth * H)
+    const r = (v: number) => Math.round(v * 1000) / 1000
+    return [r(this.x / W), r(this.y / H), r(this.zPos / D), r(this.yaw), r(this.pitch), r(this.tx / W), r(this.ty / H), r(this.tz / D), r(this.restLeft), r(this.speedNow / H)]
+  }
+
+  /** the leader's state for this fish (from syncOut): same target; the position is eased in */
+  syncIn(a: number[], W: number, H: number) {
+    const D = Math.max(1, FISH2.tankDepth * H)
+    const [x, y, z, yaw, pitch, tx, ty, tz, rest, sp] = a
+    this.tx = tx * W
+    this.ty = ty * H
+    this.tz = tz * D
+    this.restLeft = rest
+    const ex = x * W - this.x, ey = y * H - this.y, ez = z * D - this.zPos
+    if (!this.synced || Math.hypot(ex, ey) > FISH2.size * H * 1.5) {
+      // far off (first time, or after a long gap): jump there
+      this.x = x * W
+      this.y = y * H
+      this.zPos = z * D
+      this.yaw = yaw
+      this.pitch = pitch
+      this.yawRate = 0
+      this.pitchRate = 0
+      this.speedNow = sp * H
+      this.corr = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }
+    } else {
+      this.corr = { x: ex, y: ey, z: ez, yaw: wrapAngle(yaw - this.yaw), pitch: pitch - this.pitch }
+      this.speedNow += (sp * H - this.speedNow) * 0.5
+    }
+    this.synced = true
+    this.followLeft = 1.5
+  }
+
   /** A wave hit this fish: dart away from (x, y) to the other side of the tank.
    *  `extra` = extra speed at the start (x normal), `time` = seconds; both fade out. */
   scare(x: number, y: number, extra: number, time: number, W: number) {
@@ -267,6 +310,8 @@ export class Fish2 {
   }
 
   private pickTarget(W: number, H: number) {
+    // copying the leader's screen: the leader picks the next point
+    if (this.followLeft > 0) return
     const S = FISH2
     const m = S.size * H * 0.75
     // a few tries: the target must not be inside a stone / the wood
@@ -353,6 +398,22 @@ export class Fish2 {
     const S = FISH2
     this.Hlast = H
     const len = S.size * H
+    if (this.followLeft > 0) {
+      // ease towards the leader's fish (no jumps)
+      this.followLeft -= dt
+      const k = Math.min(1, dt * 4)
+      const c = this.corr
+      this.x += c.x * k
+      this.y += c.y * k
+      this.zPos += c.z * k
+      this.yaw = wrapAngle(this.yaw + c.yaw * k)
+      this.pitch += c.pitch * k
+      c.x -= c.x * k
+      c.y -= c.y * k
+      c.z -= c.z * k
+      c.yaw -= c.yaw * k
+      c.pitch -= c.pitch * k
+    }
     const fl = this.flee
     const fleeing = fl.left > 0
     // 1 at the start of a scare -> 0 at its end (the fright fades)
@@ -397,7 +458,7 @@ export class Fish2 {
       this.restLeft -= dt
       want *= 0.15
       if (this.restLeft <= 0) this.pickTarget(W, H)
-    } else if (dist < len * 0.6) {
+    } else if (dist < len * 0.6 && this.followLeft <= 0) {
       if (Math.random() < S.restChance) this.restLeft = randIn(S.rest)
       else this.pickTarget(W, H)
     }

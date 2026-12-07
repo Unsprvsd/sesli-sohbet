@@ -99,7 +99,7 @@ export function useVoice(opts: Options) {
       streamRef.current = stream
       setTrackEnabled(stream, transmitRef.current)
 
-      const room = joinRoom({ appId: APP_ID, password, identity: 'none' }, `voice-${roomId}`)
+      const room = joinRoom({ appId: APP_ID, password, identity: 'none', rtcPolyfill: ScreenFriendlyPC }, `voice-${roomId}`)
       const watchAct = room.makeAction<WatchMsg>('screen-watch')
       roomRef.current = room
       activeRoom = room
@@ -282,10 +282,44 @@ export const SCREEN_QUALITIES = [
 ] as const
 
 export type ScreenQuality = (typeof SCREEN_QUALITIES)[number]
-export const DEFAULT_SCREEN_QUALITY = '720p30'
+export const DEFAULT_SCREEN_QUALITY = '1080p30'
 
 export function findScreenQuality(id: string): ScreenQuality {
   return SCREEN_QUALITIES.find((q) => q.id === id) ?? SCREEN_QUALITIES[1]
+}
+
+/** Video codecs in the order we want them. VP9 keeps text and sharp edges much clearer
+ *  than VP8 (the browser's usual pick) at the same bitrate; H.264 is often done by the
+ *  graphics card. Helpers (rtx, red, fec) stay at the end. */
+function codecRank(mime: string) {
+  const m = mime.toLowerCase()
+  if (m === 'video/vp9') return 0
+  if (m === 'video/h264') return 1
+  if (m === 'video/vp8') return 2
+  if (m === 'video/av1') return 3
+  return 4
+}
+
+/**
+ * The voice room's connection, with one change: every video we send (the screen share)
+ * asks for VP9 first. The order is set right after the track is added, before the
+ * browser makes the offer, so the other side picks from our order.
+ */
+class ScreenFriendlyPC extends RTCPeerConnection {
+  addTrack(track: MediaStreamTrack, ...streams: MediaStream[]): RTCRtpSender {
+    const sender = super.addTrack(track, ...streams)
+    if (track.kind === 'video') {
+      try {
+        const tr = this.getTransceivers().find((t) => t.sender === sender)
+        const codecs = RTCRtpSender.getCapabilities?.('video')?.codecs
+        if (tr && codecs?.length && typeof tr.setCodecPreferences === 'function')
+          tr.setCodecPreferences([...codecs].sort((a, b) => codecRank(a.mimeType) - codecRank(b.mimeType)))
+      } catch {
+        /* the browser keeps its own order */
+      }
+    }
+    return sender
+  }
 }
 
 // The quality chosen for each screen share, and the voice room it is sent in.

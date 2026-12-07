@@ -476,6 +476,14 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const tankSeed = look.seed
   const shownSeed = previewSeed ?? tankSeed
 
+  // Shared swimming: of everyone in my environment, the smallest user id leads (sends the fish)
+  const envLeader = useMemo(() => {
+    if (!env) return false
+    const ids = new Set(users.filter((u) => u.env === env).map((u) => u.id))
+    ids.add(selfId)
+    return [...ids].sort()[0] === selfId
+  }, [env, users, selfId])
+
   // Food in hand: the pointer is a pellet in the aquarium; a click drops it (1 point).
   const [holding, setHolding] = useState(false)
   const stopHolding = useCallback(() => setHolding(false), [])
@@ -1271,6 +1279,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               onFed={onFed}
               onAte={ate}
               onLoud={subscribeLoud}
+              leader={envLeader}
+              sendAqua={sendAqua}
+              onAqua={onAqua}
             />
           )}
 

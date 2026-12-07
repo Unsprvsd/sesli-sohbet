@@ -3,6 +3,7 @@ import { startAquarium } from '../ascii/scenes/aquarium'
 import { startTankViewFast } from '../aquarium/tankInWorker'
 import { sheetKind, type Tank } from '../aquarium/tank'
 import type { FedEvent } from '../aquarium/useTank'
+import type { AquaListener, AquaMsg } from '../lobby'
 import { newId } from '../server'
 
 /** Environments: a live scene in the middle of the screen. You stay in your voice room. */
@@ -35,9 +36,18 @@ type Props = {
   /** subscribe to loud voices: a wave from the left at screen height `clientY` (the loud
    *  person's voice room row in the sidebar; null = use `y`, 0..1 of the water), p = strength */
   onLoud?: (fn: (clientY: number | null, y: number, p: number) => void) => () => void
+  /** shared swimming: I lead (my fish positions go to the others) */
+  leader: boolean
+  sendAqua: (msg: AquaMsg) => void
+  onAqua: (fn: AquaListener) => () => void
 }
 
-export default function Environment({ env, tank, seed, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed, onAte, onLoud }: Props) {
+/** the leading screen sends where the fish are this often (ms) */
+const SWIM_EVERY = 250
+/** my pointer pellet goes to the others at most this often (ms) */
+const LURE_EVERY = 100
+
+export default function Environment({ env, tank, seed, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed, onAte, onLoud, leader, sendAqua, onAqua }: Props) {
   const ateRef = useRef(onAte)
   ateRef.current = onAte
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -62,6 +72,43 @@ export default function Environment({ env, tank, seed, adminOnline, others, onLe
       else runRef.current?.addPellet({ id: e.reqId, x: e.x, y: e.y, mine: e.mine })
     })
   }, [env, onFed])
+
+  // Shared swimming: the leader sends the fish a few times a second (only when someone
+  // else is here); everyone else copies them. Pointer pellets and waves go to everyone too.
+  const leaderRef = useRef(leader)
+  leaderRef.current = leader
+  const anyoneElse = others.length > 0
+  useEffect(() => {
+    if (env !== 'aquarium' || !leader || !anyoneElse) return
+    const t = window.setInterval(() => {
+      const f = runRef.current?.syncOut()
+      if (f && f.length) sendAqua({ type: 'swim', f })
+    }, SWIM_EVERY)
+    return () => window.clearInterval(t)
+  }, [env, leader, anyoneElse, sendAqua])
+  useEffect(() => {
+    if (env !== 'aquarium') return
+    return onAqua((msg, from) => {
+      const run = runRef.current
+      if (!run) return
+      if (msg.type === 'swim') {
+        if (!leaderRef.current) run.syncIn(msg.f)
+      } else if (msg.type === 'lure') run.setRemoteLure(from, msg.x, msg.y)
+      else if (msg.type === 'wave') {
+        const c = canvas.current
+        if (c) run.addWave(msg.x * c.clientWidth, msg.y * c.clientHeight)
+      }
+    })
+  }, [env, onAqua])
+  const lureSentAt = useRef(0)
+  const lureOut = useRef(false)
+  useEffect(() => {
+    // food put away (or dropped): take my pointer pellet off the others' screens
+    if (!holding && lureOut.current) {
+      lureOut.current = false
+      sendAqua({ type: 'lure', x: -1, y: -1 })
+    }
+  }, [holding, sendAqua])
 
   // Someone was loud in voice: a wave comes in from the left.
   useEffect(() => {
@@ -109,6 +156,19 @@ export default function Environment({ env, tank, seed, adminOnline, others, onLe
     if (!holding) return
     const p = where(e)
     runRef.current?.setLure(p.px, p.py)
+    const now = performance.now()
+    if (now - lureSentAt.current > LURE_EVERY && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1) {
+      lureSentAt.current = now
+      lureOut.current = true
+      sendAqua({ type: 'lure', x: p.x, y: p.y })
+    }
+  }
+  const onPointerLeave = () => {
+    runRef.current?.setLure(null)
+    if (lureOut.current) {
+      lureOut.current = false
+      sendAqua({ type: 'lure', x: -1, y: -1 })
+    }
   }
   const onClick = (e: React.MouseEvent) => {
     if (!holding || dropping.current) return
@@ -125,18 +185,21 @@ export default function Environment({ env, tank, seed, adminOnline, others, onLe
     })
   }
 
-  // double-click (not while holding food): a wave from that spot, only on my screen for now
+  // double-click (not while holding food): a wave from that spot, on everyone's screen
   const onDouble = (e: React.MouseEvent) => {
     if (holding) return
     const p = where(e)
     if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return
     runRef.current?.addWave(p.px, p.py)
+    sendAqua({ type: 'wave', x: p.x, y: p.y })
   }
 
   useEffect(() => {
     if (!canvas.current || env !== 'aquarium') return
     const run = startAquarium(canvas.current, (id, fishId) => ateRef.current(id, fishId))
     runRef.current = run
+    // dev only: tests read the fish from the console
+    if (import.meta.env.DEV) (window as unknown as { __aquaRun?: typeof run }).__aquaRun = run
     // the tank box runs in its own thread (Web Worker) so the page stays smooth
     run.setSeed(seedRef.current)
     const stopBack = back.current ? startTankViewFast(back.current, (m) => run.setOcclusion(m), () => run.fishNear(), () => seedRef.current) : () => {}
@@ -180,7 +243,7 @@ export default function Environment({ env, tank, seed, adminOnline, others, onLe
           ref={canvas}
           className="env-canvas"
           onPointerMove={onMove}
-          onPointerLeave={() => runRef.current?.setLure(null)}
+          onPointerLeave={onPointerLeave}
           onClick={onClick}
           onDoubleClick={onDouble}
         />
