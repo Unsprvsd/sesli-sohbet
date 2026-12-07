@@ -1435,6 +1435,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                 setLookMsg('')
                 setPreviewSeed(1 + Math.floor(Math.random() * 9999))
               },
+              onStandard: () => {
+                setLookMsg('')
+                setPreviewSeed(0)
+              },
               onKeep: () => {
                 if (!lookPaid || previewSeed === null) return
                 setLook(previewSeed, name)

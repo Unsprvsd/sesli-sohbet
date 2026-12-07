@@ -18,6 +18,8 @@ export type LayoutControls = {
   /** a note to show (e.g. how to go on) */
   msg: string
   onNew: () => void
+  /** back to the standard tank (seed 0), only on my screen until keep */
+  onStandard: () => void
   onKeep: () => void
 }
 
@@ -44,6 +46,7 @@ export default function FishList({ tank, layout }: { tank: Tank | null; layout?:
           {layout.paid && (
             <span>
               <button type="button" onClick={layout.onNew} title="another random tank (only on your screen)">new</button>
+              <button type="button" onClick={layout.onStandard} disabled={layout.seed === 0} title="the standard tank (only on your screen until keep)">standard</button>
               <button type="button" onClick={layout.onKeep} disabled={!layout.preview} title="everyone sees this tank">keep</button>
             </span>
           )}
