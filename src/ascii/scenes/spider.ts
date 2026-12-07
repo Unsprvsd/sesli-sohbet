@@ -438,10 +438,11 @@ export class Spider {
 
   private stepLegs(dt: number, H: number, speedPx: number) {
     const S = SPIDER
-    const stepping = this.legs.some((l) => l.t >= 0)
+    // fast (e.g. weaving): quicker steps, so the feet keep up with the body
+    const stepTime = speedPx > 0 ? Math.max(0.05, Math.min(S.stepTime, (S.stepAt * this.L(H) * 0.9) / speedPx)) : S.stepTime
     for (const leg of this.legs) {
       if (leg.t < 0) continue
-      leg.t += dt / Math.max(0.03, S.stepTime)
+      leg.t += dt / Math.max(0.03, stepTime)
       if (leg.t >= 1) {
         leg.t = -1
         leg.foot = leg.to
@@ -450,17 +451,25 @@ export class Spider {
         leg.foot = [lerp(leg.from[0], leg.to[0], k), lerp(leg.from[1], leg.to[1], k)]
       }
     }
-    if (stepping) return
     const limit = S.stepAt * this.L(H)
     const far = (l: Leg) => {
       const r = this.restFoot(l, H)
       return Math.hypot(l.foot[0] - r[0], l.foot[1] - r[1])
     }
+    const ahead = speedPx * stepTime * 0.8 // land where the body will be
+    // a foot left far behind (sharp turn, fast walk) steps at once, whatever its group
+    for (const l of this.legs) {
+      if (l.t >= 0 || Math.hypot(l.foot[0] - this.x, l.foot[1] - this.y) < this.L(H) * 0.85) continue
+      const r = this.restFoot(l, H)
+      l.from = l.foot
+      l.to = [r[0] + Math.cos(this.heading) * ahead, r[1] + Math.sin(this.heading) * ahead]
+      l.t = 0
+    }
+    if (this.legs.some((l) => l.t >= 0)) return
     // the group that waited longest goes first, if any of its feet is too far
     for (const g of [this.lastGroup === 0 ? 1 : 0, this.lastGroup] as (0 | 1)[]) {
       const group = this.legs.filter((l) => l.group === g)
       if (!group.some((l) => far(l) > limit)) continue
-      const ahead = speedPx * S.stepTime * 0.8 // land where the body will be
       for (const l of group) {
         const r = this.restFoot(l, H)
         l.from = l.foot
@@ -877,10 +886,14 @@ export class Spider {
       const ha = this.heading + leg.side * leg.angle
       const hx = this.x + Math.cos(ha) * br * 0.8, hy = this.y + Math.sin(ha) * br * 0.8
       const lift = leg.t >= 0 ? Math.sin(Math.PI * leg.t) * S.stepLift * len : 0
+      // never draw a leg longer than it is: a foot that lags is drawn at the leg's reach
+      let foot: P2 = leg.foot
+      const fd = Math.hypot(foot[0] - hx, foot[1] - hy), reachMax = (a + b) * 0.97
+      if (fd > reachMax) foot = [hx + ((foot[0] - hx) * reachMax) / fd, hy + ((foot[1] - hy) * reachMax) / fd]
 
       // walking pose (3D): the knee bends UP in the plane through hip, foot and "up"
       const hipW: [number, number, number] = [hx, hy, bz]
-      const footW: [number, number, number] = [leg.foot[0], leg.foot[1], lift]
+      const footW: [number, number, number] = [foot[0], foot[1], lift]
       let dx = footW[0] - hipW[0], dy = footW[1] - hipW[1]
       const dz = footW[2] - hipW[2]
       let d = Math.min(Math.hypot(dx, dy, dz), (a + b) * 0.999)
@@ -897,7 +910,7 @@ export class Spider {
       // climbing pose (flat 2D): the knee bows OUT to the leg's side; a lifted foot
       // moves a little outwards too
       const ox = -Math.sin(this.heading) * leg.side, oy = Math.cos(this.heading) * leg.side
-      const footC: P2 = [leg.foot[0] + ox * lift, leg.foot[1] + oy * lift]
+      const footC: P2 = [foot[0] + ox * lift, foot[1] + oy * lift]
       dx = footC[0] - hx
       dy = footC[1] - hy
       d = Math.min(Math.hypot(dx, dy), (a + b) * 0.999)
