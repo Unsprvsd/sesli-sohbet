@@ -76,8 +76,8 @@ export const SPIDER = {
   webInk: 0.5, // thread brightness 0..1
   webWidth: 1, // thread thickness (px on the hidden canvas)
   webSpeed: 0.025, // walking speed on the finished web (screen heights / s)
-  webPause: [1, 6] as P2, // seconds it sits still on the web
-  webPauseChance: 0.4, // chance to sit still at each crossing
+  webPause: [0.5, 2] as P2, // seconds it sits still on the web
+  webPauseChance: 0.15, // chance to sit still at each crossing
   webPoints: 5, // points for catching a spider in its web (building or done)
   maxWebs: 2, // at most this many webs at once (more spiders just walk past)
   webFade: 1.5, // seconds the web fades after its spider is caught
