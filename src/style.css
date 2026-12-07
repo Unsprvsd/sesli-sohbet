@@ -2730,7 +2730,7 @@ button.shop-item:disabled {
   }
 }
 
-/* ---- music bot (MusicBox.tsx): next to the sidebar, opened from "music bot" in the room ---- */
+/* ---- music bot (MusicBox.tsx): next to the sidebar, opened by a click on "music bot" in the room ---- */
 .music-box {
   position: fixed;
   top: 14px;

@@ -1,4 +1,4 @@
-// The music bot's panel (next to the sidebar; opened by double-clicking "music bot" in my
+// The music bot's panel (next to the sidebar; a click on "music bot" in my
 // voice room): search YouTube, pick a song, the shared queue, play / pause / skip, my volume.
 // Closed: the panel is gone but the YouTube player keeps playing out of view (user's choice
 // 2026-12-07; YouTube's embed rules ask for a visible player - see vault/Decisions/053).

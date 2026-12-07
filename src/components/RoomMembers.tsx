@@ -14,7 +14,7 @@ type Props = {
   shutCost: number
   myPoints: number
   onShut: (uid: string) => void
-  /** the music bot as a member of this room (null = not here): double-click opens its panel */
+  /** the music bot as a member of this room (null = not here): a click opens / closes its panel */
   bot?: { title: string | null; note?: string; canOpen: boolean; onOpen: () => void } | null
 }
 
@@ -57,8 +57,8 @@ export default function RoomMembers(p: Props) {
           <div className="rm-row">
             <button
               className="rm-name clickable"
-              onDoubleClick={p.bot.canOpen ? p.bot.onOpen : undefined}
-              title={p.bot.canOpen ? 'Music bot: double-click to open' : 'Music bot: join this room to use it'}
+              onClick={p.bot.canOpen ? p.bot.onOpen : undefined}
+              title={p.bot.canOpen ? 'Music bot: click to open / close' : 'Music bot: join this room to use it'}
             >
               <span className="rm-bot-name">music bot</span>
               <small className="muted rm-bot-song" title={p.bot.note}>{p.bot.title ? `♪ ${p.bot.title}` : p.bot.note || 'idle'}</small>
