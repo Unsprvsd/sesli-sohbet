@@ -2837,6 +2837,12 @@ button.shop-item:disabled {
   text-transform: uppercase;
   color: var(--muted);
 }
+/* the second player loading the next song: out of view */
+.music-spare {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+}
 /* panel closed: the player plays on out of view */
 .music-hidden {
   position: fixed;

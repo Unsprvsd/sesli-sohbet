@@ -24,6 +24,9 @@ export const MAX_QUEUE = 50
 const RESEND_MS = 4000
 /** further off than this (s): jump to the shared position */
 export const DRIFT_S = 1.5
+/** a song picked / skipped to by hand starts after this shared loading time (s): the position
+ *  starts below 0, so everyone loads it first and then all start together (no stutter) */
+export const PREP_S = 3
 
 const str = (v: unknown, n: number) => typeof v === 'string' && v.length <= n
 const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
@@ -38,7 +41,7 @@ export function isMusicMsg(m: unknown): m is MusicMsg {
     (s.v as number) >= 0 &&
     str(s.by, 128) &&
     num(s.pos) &&
-    (s.pos as number) >= 0 &&
+    (s.pos as number) >= -10 &&
     (s.pos as number) < 86400 &&
     typeof s.playing === 'boolean' &&
     Array.isArray(s.queue) &&
@@ -135,15 +138,15 @@ export function useMusic({ selfId, myName, myRoom, users, send, listen }: Args) 
       change((s, pos) => {
         if (s.queue.length >= MAX_QUEUE) return null
         const q: QSong = { ...song, uid: newUid(), by: live.current.myName.slice(0, 40) }
-        return s.queue.length ? { queue: [...s.queue, q], pos, playing: s.playing } : { queue: [q], pos: 0, playing: true }
+        return s.queue.length ? { queue: [...s.queue, q], pos, playing: s.playing } : { queue: [q], pos: -PREP_S, playing: true }
       }),
     [change],
   )
-  const skip = useCallback(() => change((s) => (s.queue.length ? { queue: s.queue.slice(1), pos: 0, playing: true } : null)), [change])
+  const skip = useCallback(() => change((s) => (s.queue.length ? { queue: s.queue.slice(1), pos: -PREP_S, playing: true } : null)), [change])
   const remove = useCallback(
     (uid: string) =>
       change((s, pos) => {
-        if (s.queue[0]?.uid === uid) return { queue: s.queue.slice(1), pos: 0, playing: true }
+        if (s.queue[0]?.uid === uid) return { queue: s.queue.slice(1), pos: -PREP_S, playing: true }
         if (!s.queue.some((q) => q.uid === uid)) return null
         return { queue: s.queue.filter((q) => q.uid !== uid), pos, playing: s.playing }
       }),
@@ -154,7 +157,7 @@ export function useMusic({ selfId, myName, myRoom, users, send, listen }: Args) 
     [change],
   )
   /** the song could not be played (e.g. its owner blocks embedding): skip it for everyone */
-  const failed = useCallback((uid: string) => change((s) => (s.queue[0]?.uid === uid ? { queue: s.queue.slice(1), pos: 0, playing: true } : null)), [change])
+  const failed = useCallback((uid: string) => change((s) => (s.queue[0]?.uid === uid ? { queue: s.queue.slice(1), pos: -PREP_S, playing: true } : null)), [change])
 
   // the clock: songs end by time (every screen alike), empty rooms forget their music,
   // the leader resends my room's state

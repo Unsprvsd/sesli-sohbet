@@ -47,11 +47,21 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
     }
   }, [vol])
 
-  // --- the YouTube player: follows the shared state ---------------------------
-  const holder = useRef<HTMLDivElement>(null)
-  const player = useRef<YTPlayer | null>(null)
-  const ready = useRef(false)
-  const loadedUid = useRef('')
+  // --- two YouTube players: one plays the song now, the other one (out of view, muted)
+  // already loads the NEXT song in the queue; when the song changes they swap, so the next
+  // song starts at once without loading (like Spotify). A new song picked by hand starts
+  // after a short shared "loading" time (pos < 0, see useMusic PREP_S): everyone loads it first.
+  type Slot = { p: YTPlayer | null; ready: boolean; uid: string }
+  const holder0 = useRef<HTMLDivElement>(null)
+  const holder1 = useRef<HTMLDivElement>(null)
+  const holders = [holder0, holder1]
+  const slots = useRef<Slot[]>([
+    { p: null, ready: false, uid: '' },
+    { p: null, ready: false, uid: '' },
+  ])
+  const active = useRef(0)
+  const [activeIdx, setActiveIdx] = useState(0)
+  const yt = useRef<Awaited<ReturnType<typeof loadYouTube>> | null>(null)
   const failedUid = useRef('')
   const quietUntil = useRef(0)
   const [playerError, setPlayerError] = useState('')
@@ -59,31 +69,113 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
   live.current = { state, vol, deafened, onFailed }
   const [, setTick] = useState(0)
 
+  /** hold a player at the very start, quiet (loading time / the next song waiting) */
+  const hold = (p: YTPlayer) => {
+    p.mute()
+    p.pauseVideo()
+    p.seekTo(0, true)
+  }
+
+  const makePlayer = (i: number, videoId: string, start: number) => {
+    const YT = yt.current
+    const box = holders[i].current
+    if (!YT || !box) return
+    const el = document.createElement('div')
+    box.appendChild(el)
+    const slot = slots.current[i]
+    slot.ready = false
+    slot.p = new YT.Player(el, {
+      width: PLAYER_W,
+      height: PLAYER_H,
+      videoId,
+      // starts muted: the spare must never be heard, the song now is unmuted by sync()
+      playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, rel: 0, playsinline: 1, start: Math.floor(start) },
+      events: {
+        onReady: () => {
+          slot.ready = true
+          sync()
+        },
+        onStateChange: (e) => {
+          if (e.data !== YT_PLAYING || !slot.p) return
+          // the spare loaded a bit of the next song: wait at its start
+          if (i !== active.current) hold(slot.p)
+          // the song now during the loading time: wait at the start too
+          else if ((live.current.state?.pos() ?? 0) < 0) hold(slot.p)
+        },
+        onError: () => {
+          // e.g. the owner does not allow it on other sites: skip it for everyone (once).
+          // A spare that fails is left alone: the song fails again when it is its turn.
+          const uid = slot.uid
+          if (i === active.current && uid && failedUid.current !== uid) {
+            failedUid.current = uid
+            live.current.onFailed(uid)
+          }
+        },
+      },
+    })
+  }
+
   const sync = () => {
-    const p = player.current
     const st = live.current.state
-    const song = st?.s.queue[0]
-    if (!p || !ready.current || !st || !song) return
+    const queue = st?.s.queue
+    if (!yt.current || !st || !queue?.length) return
+    const cur = queue[0], next = queue[1]
+    const now = performance.now()
+    // the spare already holds the song now: swap (it starts at once)
+    if (slots.current[active.current].uid !== cur.uid && slots.current[1 - active.current].uid === cur.uid) {
+      active.current = 1 - active.current
+      setActiveIdx(active.current)
+      quietUntil.current = now + SEEK_QUIET_MS
+    }
+    const A = slots.current[active.current]
+    const S = slots.current[1 - active.current]
     const want = st.pos()
-    if (loadedUid.current !== song.uid) {
-      loadedUid.current = song.uid
-      quietUntil.current = performance.now() + SEEK_QUIET_MS
-      p.loadVideoById({ videoId: song.id, startSeconds: want })
-    } else {
-      const state = p.getPlayerState()
-      // 3 = still loading: don't jump around while it buffers; after a jump give it time
-      if (state !== 3 && performance.now() > quietUntil.current && Math.abs(p.getCurrentTime() - want) > SEEK_OFF_S) {
-        quietUntil.current = performance.now() + SEEK_QUIET_MS
-        p.seekTo(want + 0.3, true) // a jump takes a moment: land a bit ahead
+
+    // the song now
+    if (!A.p) {
+      A.uid = cur.uid
+      quietUntil.current = now + SEEK_QUIET_MS
+      makePlayer(active.current, cur.id, Math.max(0, want))
+    } else if (A.ready) {
+      if (A.uid !== cur.uid) {
+        A.uid = cur.uid
+        quietUntil.current = now + SEEK_QUIET_MS
+        A.p.loadVideoById({ videoId: cur.id, startSeconds: Math.max(0, want) })
+      } else if (want < 0) {
+        // loading time: everyone loads it, nobody hears it yet
+        if (A.p.getPlayerState() === YT_PLAYING) hold(A.p)
+        A.p.mute()
+      } else {
+        const ps = A.p.getPlayerState()
+        // 3 = still loading: don't jump around while it buffers; after a jump give it time
+        if (ps !== 3 && now > quietUntil.current && Math.abs(A.p.getCurrentTime() - want) > SEEK_OFF_S) {
+          quietUntil.current = now + SEEK_QUIET_MS
+          A.p.seekTo(want + 0.3, true) // a jump takes a moment: land a bit ahead
+        }
+        if (st.s.playing && ps !== YT_PLAYING && ps !== 3) A.p.playVideo()
+        if (!st.s.playing && ps === YT_PLAYING) A.p.pauseVideo()
+        if (live.current.deafened) A.p.mute()
+        else {
+          A.p.unMute()
+          A.p.setVolume(live.current.vol)
+        }
       }
-      if (st.s.playing && state !== YT_PLAYING && state !== 3) p.playVideo()
-      if (!st.s.playing && state === YT_PLAYING) p.pauseVideo()
+      // dev only: tests read the real player from the console
+      if (import.meta.env.DEV) (window as unknown as { __music?: YTPlayer | null }).__music = A.p
     }
-    if (live.current.deafened) p.mute()
-    else {
-      p.unMute()
-      p.setVolume(live.current.vol)
+
+    // the next song: loaded ahead in the spare player (muted, waiting at its start)
+    if (next && S.uid !== next.uid) {
+      if (!S.p) {
+        S.uid = next.uid
+        makePlayer(1 - active.current, next.id, 0)
+      } else if (S.ready) {
+        S.uid = next.uid
+        S.p.mute()
+        S.p.loadVideoById({ videoId: next.id, startSeconds: 0 })
+      }
     }
+    if (S.p && S.ready) S.p.mute()
   }
 
   const hasSong = !!cur
@@ -92,54 +184,33 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
     let alive = true
     loadYouTube()
       .then((YT) => {
-        const st = live.current.state
-        const song = st?.s.queue[0]
-        if (!alive || !holder.current || player.current || !st || !song) return
-        const el = document.createElement('div')
-        holder.current.appendChild(el)
-        loadedUid.current = song.uid
-        quietUntil.current = performance.now() + SEEK_QUIET_MS
-        player.current = new YT.Player(el, {
-          width: PLAYER_W,
-          height: PLAYER_H,
-          videoId: song.id,
-          playerVars: { autoplay: 1, controls: 0, disablekb: 1, rel: 0, playsinline: 1, start: Math.floor(st.pos()) },
-          events: {
-            onReady: () => {
-              ready.current = true
-              // dev only: tests read the real player time from the console
-              if (import.meta.env.DEV) (window as unknown as { __music?: YTPlayer | null }).__music = player.current
-              sync()
-            },
-            onError: () => {
-              // e.g. the owner does not allow it on other sites: skip it for everyone (once)
-              const uid = loadedUid.current
-              if (uid && failedUid.current !== uid) {
-                failedUid.current = uid
-                live.current.onFailed(uid)
-              }
-            },
-          },
-        })
+        if (!alive) return
+        yt.current = YT
+        sync()
       })
       .catch((e: Error) => setPlayerError(e.message))
     const t = window.setInterval(() => {
       sync()
       setTick((n) => n + 1) // the time display
-    }, 1000)
+    }, 500)
     return () => {
       alive = false
       window.clearInterval(t)
-      player.current?.destroy()
-      player.current = null
-      ready.current = false
-      loadedUid.current = ''
-      if (holder.current) holder.current.innerHTML = ''
+      for (const [i, slot] of slots.current.entries()) {
+        slot.p?.destroy()
+        slot.p = null
+        slot.ready = false
+        slot.uid = ''
+        if (holders[i].current) holders[i].current!.innerHTML = ''
+      }
+      active.current = 0
+      setActiveIdx(0)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasSong])
 
   // a change (skip, pause, someone else's pick): follow at once
-  useEffect(sync, [state?.s.v, state?.s.playing, cur?.uid, vol, deafened])
+  useEffect(sync, [state?.s.v, state?.s.playing, cur?.uid, state?.s.queue[1]?.uid, vol, deafened])
 
   // --- search -------------------------------------------------------------------
   const [q, setQ] = useState('')
@@ -203,14 +274,18 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
         </div>
       )}
 
-      {cur && <div className="music-player" ref={holder} style={{ width: PLAYER_W, height: PLAYER_H }} />}
+      {cur &&
+        holders.map((h, i) => (
+          // both always here (iframes must not be torn down); the spare one is out of view
+          <div key={i} ref={h} className={i === activeIdx ? 'music-player' : 'music-spare'} style={{ width: PLAYER_W, height: PLAYER_H }} />
+        ))}
       {open && cur && (
         <div className="music-now">
           <div className="music-title" title={`${cur.title} · ${cur.author}`}>
             {cur.title}
           </div>
           <small className="muted">
-            {cur.author} · picked by {cur.by} · {clock(pos)} / {clock(cur.secs)}
+            {cur.author} · picked by {cur.by} · {state!.pos() < 0 ? 'loading…' : `${clock(pos)} / ${clock(cur.secs)}`}
           </small>
           <div className="music-controls">
             <button className="btn ghost" onClick={() => onPlaying(!state!.s.playing)}>
