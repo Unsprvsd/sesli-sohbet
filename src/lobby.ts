@@ -36,6 +36,8 @@ export type Presence = {
   /** my seat id at the table, and the table whose game runs in MY browser */
   gamePid?: string | null
   gameHost?: string | null
+  /** my tab is in the background (its animations are paused): I should not lead the animals */
+  away?: boolean
 }
 
 /**
@@ -182,6 +184,7 @@ const initialPresence = (name: string): Presence => ({
   gameName: null,
   gamePid: null,
   gameHost: null,
+  away: typeof document !== 'undefined' && document.hidden,
 })
 
 function isValidMessage(m: unknown): m is ChatMessage {

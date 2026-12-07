@@ -143,7 +143,8 @@ export default function AsciiButterfly({ selfId, isLeader, sendGull, onGull, nam
     let drawn = false
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop)
-      const dt = Math.min(0.1, (now - last) / 1000)
+      // real time passed; after a background tab (paused) catch up, so it matches the others
+      const dt = Math.min(60, (now - last) / 1000)
       last = now
       // leader: send a butterfly now and then (one at a time)
       const leader = live.current.isLeader
@@ -165,7 +166,7 @@ export default function AsciiButterfly({ selfId, isLeader, sendGull, onGull, nam
       }
       drawn = true
       const lines = layoutLines(root, canvas)
-      layer.update(dt, lines)
+      for (let t = dt; t > 1e-6; t -= 0.1) layer.update(Math.min(0.1, t), lines)
       layer.draw()
       const ctx = canvas.getContext('2d')!
       eraseEnvHole(ctx, canvas) // animals pass behind the aquarium, waves stay whole

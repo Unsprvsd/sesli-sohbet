@@ -338,7 +338,8 @@ Discord/
   4x/s, others ease in; `lure` + `wave` shared; vault/Decisions/052); UFO: other players' cards fly,
   clear "your turn" line + "playing" tag; UFO winner paid at once (no claim); screen share VP9 first
   (`rtcPolyfill` in voice.ts), default 1080p30, viewer sees real size + fps. Screen share still
-  needs a friend test.
+  needs a friend test. Animals: leader = smallest id among OPEN tabs (presence `away`), loops catch up
+  after a background tab (vault/Bugs/Animals out of step in background tabs).
 - Rule: test big changes on localhost BEFORE pushing — friends use the live site.
 - Speaking state is self-reported through lobby presence (no peer-id mapping
   between lobby and voice rooms needed).

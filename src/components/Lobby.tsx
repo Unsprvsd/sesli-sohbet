@@ -218,8 +218,18 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   useEffect(() => {
     updatePresence({ score: gullScore })
   }, [gullScore, updatePresence])
-  // The "leader" (smallest user id online) spawns gulls and decides catches.
-  const gullLeader = useMemo(() => rawUsers.map((u) => u.id).sort()[0] ?? '', [rawUsers])
+  // The "leader" spawns gulls / spiders / butterflies and decides catches: the smallest user id
+  // of those whose tab is open (a background tab is paused by the browser and would spawn nothing)
+  useEffect(() => {
+    const onVis = () => updatePresence({ away: document.hidden })
+    onVis()
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [updatePresence])
+  const gullLeader = useMemo(() => {
+    const open = rawUsers.filter((u) => !u.away)
+    return (open.length ? open : rawUsers).map((u) => u.id).sort()[0] ?? ''
+  }, [rawUsers])
   const nameOf = useCallback((uid: string) => rawUsers.find((u) => u.id === uid)?.name ?? '', [rawUsers])
   const addScore = useCallback(
     (delta: number) =>

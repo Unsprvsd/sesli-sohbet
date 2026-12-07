@@ -141,7 +141,8 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
     let drawn = false
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop)
-      const dt = Math.min(0.1, (now - last) / 1000)
+      // real time passed; after a background tab (paused) catch up, so it matches the others
+      const dt = Math.min(60, (now - last) / 1000)
       last = now
       // leader: send a spider now and then (one at a time)
       const leader = live.current.isLeader
@@ -163,7 +164,7 @@ export default function AsciiSpider({ selfId, isLeader, sendGull, onGull, nameOf
       }
       drawn = true
       const lines = layoutLines(root, canvas)
-      for (const s of layer.spiders) s.updateLines(dt, layer.W, layer.H, lines)
+      for (let t = dt; t > 1e-6; t -= 0.1) for (const s of layer.spiders) s.updateLines(Math.min(0.1, t), layer.W, layer.H, lines)
       layer.spiders = layer.spiders.filter((s) => !s.done)
       layer.draw()
       const ctx = canvas.getContext('2d')!

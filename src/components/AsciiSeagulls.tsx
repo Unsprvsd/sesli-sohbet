@@ -137,9 +137,10 @@ export default function AsciiSeagulls({ selfId, isLeader, sendGull, onGull, name
     let last = performance.now()
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop)
-      const dt = Math.min(0.25, (now - last) / 1000)
+      // real time passed; after a background tab (paused) catch up, so the gulls match the others
+      const dt = Math.min(60, (now - last) / 1000)
       last = now
-      flock.update(dt)
+      for (let t = dt; t > 1e-6; t -= 0.25) flock.update(Math.min(0.25, t))
       screen.draw(reduceMotion, (ctx) => eraseEnvHole(ctx, canvas)) // gulls pass behind the aquarium; reduced motion: waves only, no gulls
     }
 
