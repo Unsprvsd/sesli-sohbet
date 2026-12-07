@@ -72,7 +72,7 @@ export const SPIDER = {
   webDense: 2, // cross threads closer together near the corner (1 = even)
   webGaps: 0.12, // chance a cross thread piece is missing
   webTangle: 20, // short tangled threads in the corner
-  webStrays: 3, // loose threads (hanging, or anchored further along a wall)
+  webStrays: 3, // loose loops out of the edge (to a point in the air or on a wall, and back)
   webInk: 0.5, // thread brightness 0..1
   webWidth: 1, // thread thickness (px on the hidden canvas)
   webSpeed: 0.025, // walking speed on the finished web (screen heights / s)
@@ -710,19 +710,31 @@ export class Spider {
         join(ringN[j][a], ringN[j][b], pts)
       }
     }
-    // 4. a tangle in the corner: short threads every which way, most near the corner
-    const near = (): P2 => pt(R * 0.45 * Math.pow(this.rnd(), 0.8), this.rnd() * (Math.PI / 2))
-    for (let t = 0; t < Math.round(S.webTangle); t++) thread(curve(near(), near(), sag * 2))
-    // 5. loose threads: hanging from the edge, or anchored further along a wall
+    // Every thread end must sit on another thread (user: no stranded threads):
+    // 4. a tangle in the corner: short threads between crossings near the corner
+    const d2 = (p: P2, q: P2) => Math.hypot(p[0] - q[0], p[1] - q[1])
+    const inner = [k.c, ...ring.flat()].filter((p) => d2(p, k.c) < R * 0.5)
+    for (let t = 0, tries = 0; t < Math.round(S.webTangle) && tries < 400 && inner.length > 2; tries++) {
+      const p = inner[Math.floor(this.rnd() * inner.length)], q = inner[Math.floor(this.rnd() * inner.length)]
+      const dd = d2(p, q)
+      if (dd < R * 0.06 || dd > R * 0.4) continue
+      thread(curve(p, q, sag * 2))
+      t++
+    }
+    // 5. loose loops: from one spoke end out to a point (in the air, or on a wall a bit further)
+    //    and back to the next spoke end - so the outer point holds two threads
     for (let t = 0; t < Math.round(S.webStrays); t++) {
-      const i = Math.floor(this.rnd() * n)
-      const from = ends[i]
-      if (this.rnd() < 0.5) {
-        const wall = this.rnd() < 0.5 ? 0 : Math.PI / 2
-        thread(curve(from, pt(R * this.r(1.15, 1.7), wall), sag * 1.2))
+      if (this.rnd() < 0.4) {
+        const onU = this.rnd() < 0.5 // which wall
+        const i = onU ? 0 : n - 1, j = onU ? 1 : n - 2
+        const w = pt(R * this.r(1.15, 1.5), onU ? 0 : Math.PI / 2)
+        thread(curve(ends[j], w, sag * 1.2))
+        thread(curve(w, ends[i], 0))
       } else {
-        const out = pt(len[i] * this.r(1.25, 1.6), ang[i] + (this.rnd() - 0.5) * 0.5)
-        thread(curve(from, [out[0], out[1] + R * this.r(0.1, 0.35)], sag * 3))
+        const i = Math.floor(this.rnd() * (n - 1)), j = Math.min(n - 1, i + 1 + Math.floor(this.rnd() * 2))
+        const out = pt(((len[i] + len[j]) / 2) * this.r(1.2, 1.45), (ang[i] + ang[j]) / 2 + (this.rnd() - 0.5) * 0.15)
+        thread(curve(ends[i], out, sag * 1.5))
+        thread(curve(out, ends[j], sag * 1.5))
       }
     }
     // 6. rest in the middle of the inner rings

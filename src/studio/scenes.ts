@@ -732,7 +732,7 @@ export const SCENES: Scene[] = [
         n('webDense', 'dense in the corner', 1, 3, 0.05, '1 = even'),
         n('webGaps', 'missing pieces', 0, 0.5, 0.01),
         n('webTangle', 'tangle threads', 0, 40, 1),
-        n('webStrays', 'loose threads', 0, 12, 1)),
+        n('webStrays', 'loose loops', 0, 12, 1)),
       ...grp('web done: glow + sparkles',
         color('glowColor', 'spider glow colour'),
         n('glowBlur', 'spider glow', 0, 20, 0.5),
