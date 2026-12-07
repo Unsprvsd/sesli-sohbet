@@ -227,10 +227,21 @@ export function act(s: UfoState, pid: string, action: Action, hostPid: string, r
       if (s.top) s.pile.push(s.top)
       s.top = c
       s.color = c.color === 'wild' ? (action.color as Suit) : c.color
+      const called = p.final
       if (p.hand.length !== 1) p.final = false
       if (!p.hand.length) {
-        finish(s, p)
-        return true
+        if (called) {
+          finish(s, p)
+          return true
+        }
+        // the last card without calling "final card": no win; the card counts, +penalty, play on
+        for (let k = 0; k < FINAL_PENALTY; k++) take(s, p, rand)
+        s.note = { id: (s.note?.id ?? 0) + 1, pid: p.pid, text: `last card without "final card": +${FINAL_PENALTY}` }
+        if (!p.hand.length) {
+          // no cards left to draw anywhere: the win stands
+          finish(s, p)
+          return true
+        }
       }
       const n = s.players.length
       let steps = 1
