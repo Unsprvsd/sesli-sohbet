@@ -747,9 +747,10 @@ export const SCENES: Scene[] = [
         n('webInk', 'thread ink', 0.1, 1, 0.01),
         n('webWidth', 'thread thickness', 0.3, 4, 0.1),
         n('webFade', 'fade after catch (s)', 0.2, 10, 0.1)),
-      ...grp('web done: resting',
-        n('idleBreath', 'breathing', 0, 0.15, 0.005, 'body moves this much (part of leg length)'),
-        pair('idleTwitch', 'leg twitch every (s)', 0.3, 15, 0.1)),
+      ...grp('web: living on it',
+        n('webSpeed', 'walk speed', 0.002, 0.1, 0.001, 'screen heights per second'),
+        pair('webPause', 'sit still (s)', 0, 20, 0.5),
+        n('webPauseChance', 'sit still chance', 0, 1, 0.05)),
     ],
     mount(canvas, stage) {
       // mock layout with the same class names as the app (the spider reads its lines)
