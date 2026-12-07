@@ -21,7 +21,8 @@ type Props = {
   onSkip: () => void
   onRemove: (uid: string) => void
   onPlaying: (on: boolean) => void
-  onFailed: (uid: string) => void
+  /** the song can never play here (`why` is shown to everyone) */
+  onFailed: (uid: string, why: string) => void
 }
 
 const VOL_KEY = 'sesli-sohbet:musicVol'
@@ -36,6 +37,8 @@ const SEEK_OFF_S = 2.5
 /** after loading / jumping, wait this long (ms) before jumping again (it was jumping in a loop
  *  while the video buffered: the music stuttered) */
 const SEEK_QUIET_MS = 5000
+/** a song that keeps erroring (not a known "blocked" error) is skipped after this many tries */
+const MAX_RETRIES = 3
 
 export default function MusicBox({ roomName, state, open, onOpen, onClose, deafened, onAdd, onSkip, onRemove, onPlaying, onFailed }: Props) {
   const cur = state?.s.queue[0] ?? null
@@ -67,6 +70,8 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
   const [activeIdx, setActiveIdx] = useState(0)
   const yt = useRef<Awaited<ReturnType<typeof loadYouTube>> | null>(null)
   const failedUid = useRef('')
+  /** short glitches per song (uid): tried again this often already */
+  const retries = useRef(new Map<string, number>())
   const quietUntil = useRef(0)
   const [playerError, setPlayerError] = useState('')
   const live = useRef({ state, vol, deafened, onFailed })
@@ -106,14 +111,27 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
           // the song now during the loading time: wait at the start too
           else if ((live.current.state?.pos() ?? 0) < 0) hold(slot.p)
         },
-        onError: () => {
-          // e.g. the owner does not allow it on other sites: skip it for everyone (once).
+        onError: (e) => {
           // A spare that fails is left alone: the song fails again when it is its turn.
           const uid = slot.uid
-          if (i === active.current && uid && failedUid.current !== uid) {
+          if (i !== active.current || !uid || failedUid.current === uid) return
+          // YouTube's codes: 100 = removed / private, 101 + 150 = its owner blocks other sites.
+          // Only these skip the song (for everyone). Anything else may be a short glitch on MY
+          // screen: try again from the same spot (the first version skipped for everyone on
+          // any error, so one friend's glitch stopped the music for the whole room).
+          const why = e.data === 100 ? "can't be found (removed or private)" : e.data === 101 || e.data === 150 ? "can't play here (its owner blocks it)" : ''
+          const tries = (retries.current.get(uid) ?? 0) + 1
+          retries.current.set(uid, tries)
+          if (why || tries > MAX_RETRIES) {
             failedUid.current = uid
-            live.current.onFailed(uid)
+            live.current.onFailed(uid, why || 'kept failing to play')
+            return
           }
+          const st = live.current.state
+          const song = st?.s.queue[0]
+          window.setTimeout(() => {
+            if (slot.p && slot.uid === uid && song) slot.p.loadVideoById({ videoId: song.id, startSeconds: Math.max(0, live.current.state?.pos() ?? 0) })
+          }, 1500)
         },
       },
     })
@@ -319,6 +337,7 @@ export default function MusicBox({ roomName, state, open, onOpen, onClose, deafe
         </div>
       )}
       {open && playerError && <small className="warn-text">{playerError}</small>}
+      {open && state?.s.note && <small className="warn-text">{state.s.note}</small>}
 
       {open && (
         <>

@@ -811,6 +811,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     if (!myRoom) setMusicOpen(false)
   }, [myRoom])
   const myMusic = music.stateOf(myRoom)
+  // dev only: tests add songs from the console (e.g. a broken id to test the error path)
+  if (import.meta.env.DEV) (window as unknown as { __musicAdd?: typeof music.add }).__musicAdd = music.add
   const roomMembers = users.filter((u) => u.voiceRoom === myRoom)
 
   // --- text channels ----------------------------------------------------
@@ -1037,6 +1039,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                   inside || music.stateOf(room.id)?.s.queue[0]
                     ? {
                         title: music.stateOf(room.id)?.s.queue[0]?.title ?? null,
+                        note: music.stateOf(room.id)?.s.note,
                         canOpen: inside,
                         onOpen: () => setMusicOpen((o) => !o),
                       }

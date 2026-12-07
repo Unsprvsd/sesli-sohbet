@@ -15,7 +15,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { VIDEO_ID, type Song } from './search'
 
 export type QSong = Song & { uid: string; by: string }
-export type MusicState = { room: string; v: number; by: string; queue: QSong[]; pos: number; playing: boolean }
+export type MusicState = {
+  room: string
+  v: number
+  by: string
+  queue: QSong[]
+  pos: number
+  playing: boolean
+  /** why the last song was skipped by the player (e.g. its owner blocks other sites); shown to all */
+  note?: string
+}
 export type MusicMsg = { t: 'state'; s: MusicState }
 export type MusicListener = (msg: MusicMsg, fromUserId: string) => void
 
@@ -44,6 +53,7 @@ export function isMusicMsg(m: unknown): m is MusicMsg {
     (s.pos as number) >= -10 &&
     (s.pos as number) < 86400 &&
     typeof s.playing === 'boolean' &&
+    (s.note === undefined || str(s.note, 200)) &&
     Array.isArray(s.queue) &&
     s.queue.length <= MAX_QUEUE &&
     s.queue.every(
@@ -157,7 +167,15 @@ export function useMusic({ selfId, myName, myRoom, users, send, listen }: Args) 
     [change],
   )
   /** the song could not be played (e.g. its owner blocks embedding): skip it for everyone */
-  const failed = useCallback((uid: string) => change((s) => (s.queue[0]?.uid === uid ? { queue: s.queue.slice(1), pos: -PREP_S, playing: true } : null)), [change])
+  const failed = useCallback(
+    (uid: string, why: string) =>
+      change((s) => {
+        const song = s.queue[0]
+        if (song?.uid !== uid) return null
+        return { queue: s.queue.slice(1), pos: -PREP_S, playing: true, note: `"${song.title.slice(0, 80)}" ${why}, skipped` }
+      }),
+    [change],
+  )
 
   // the clock: songs end by time (every screen alike), empty rooms forget their music,
   // the leader resends my room's state
