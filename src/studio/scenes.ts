@@ -58,6 +58,7 @@ function studioWaves(fishCv: HTMLCanvasElement, layer: () => WaveLayer | null) {
 }
 import { CARDS, startCards } from '../ascii/scenes/cards'
 import { DECK, startDeck } from '../ascii/scenes/deck'
+import { ANTNEST, startAntNest } from '../ascii/scenes/antnest'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -631,6 +632,48 @@ export const SCENES: Scene[] = [
     mount(canvas) {
       const run = startFish(canvas)
       return { stop: run.stop, actions: { 'new fish': run.newFish, 'turn now': run.turnNow } }
+    },
+  },
+  {
+    id: 'antnest',
+    name: 'ant nest (side view)',
+    where: 'not in the app yet: ant farm environment study',
+    note: 'One seed = one nest. Wide flat rooms (flat floor, lumpy ceiling), narrow wobbly corridors. New rooms are dug next to rooms (mostly sideways); nearby rooms get extra corridors = alternative routes. Every part has a dig time: "three stages" shows the SAME nest at start / middle / full. "play growth" digs it in the big view. The queen lives in the deepest finished room, brood just above her, food (amber) in the middle.',
+    settings: ANTNEST,
+    knobs: [
+      ...grp('nest + stages',
+        n('seed', 'seed', 1, 99999, 1),
+        { key: 'view', label: 'view', kind: 'choice', options: { 'three stages': 'three', 'one big': 'one' } },
+        n('stageStart', 'start stage', 0, 1, 0.01),
+        n('stageMid', 'middle stage', 0, 1, 0.01),
+        n('growth', 'growth (one big)', 0, 1, 0.01),
+        n('playSeconds', 'play time (s)', 3, 120, 1)),
+      ...grp('shape: growth',
+        n('wild', 'wildness', 0, 1, 0.01, 'corridor curves + swell, room tilt'),
+        n('down', 'down', 0, 1, 0.01, '0 = grows sideways, 1 = mostly downward'),
+        n('wander', 'wander', 0, 1, 0.01, '1 = long wandering chains, 0 = bushy'),
+        n('loops', 'alternative routes', 0, 1, 0.01, 'extra corridors between nearby rooms'),
+        n('surface', 'ground line', 0.04, 0.3, 0.01, 'part of the height')),
+      ...grp('shape: rooms',
+        n('chambers', 'rooms', 1, 40, 1),
+        n('roomSize', 'room size', 0.4, 2.5, 0.05),
+        n('roomFlat', 'width / height', 1, 6, 0.1, '1 = round'),
+        n('floorFlat', 'flat floor', 0, 1, 0.01, '0 = round bottom'),
+        n('lumpy', 'lumpy ceiling', 0, 1.5, 0.05, 'the floor stays flat'),
+        n('depthShrink', 'smaller deeper down', 0, 0.9, 0.01)),
+      ...grp('shape: corridors',
+        n('corridor', 'corridor width', 0.3, 2.5, 0.05),
+        n('corridorLen', 'corridor length', 1, 20, 0.5)),
+      ...grp('letters + colours (first try)',
+        n('fontSize', 'letter size', 4, 12, 1),
+        color('soilDark', 'soil dark'), color('soilLight', 'soil light'),
+        n('layers', 'sand layers', 0, 1, 0.01),
+        n('rim', 'packed rim (px)', 0, 30, 1), color('rimLight', 'rim colour'),
+        color('grass', 'grass'), color('brood', 'eggs + brood'), color('food', 'food'), color('queen', 'queen')),
+    ],
+    mount(canvas) {
+      const run = startAntNest(canvas)
+      return { stop: run.stop, actions: { 'new nest': run.newNest, 'play growth': run.play, 'three stages': () => { ANTNEST.view = 'three' } } }
     },
   },
   {
