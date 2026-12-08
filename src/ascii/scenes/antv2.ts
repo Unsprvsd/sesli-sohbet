@@ -60,6 +60,18 @@ export const ANTV2 = {
   queenLegs: 0.85, // leg length (relative to her body)
   queenSpeed: 0.3, // x a worker's speed
   queenWings: false, // young queen with wings (a founding queen bites them off)
+  queenColor: '#fff1cf', // brighter than the workers
+  queenGlow: 3, // soft light around her letters (px)
+  queenGlowColor: '#ffcf70',
+  queenGlowAlpha: 0.55, // glow strength (too strong = the letters melt into one blob)
+  // sparkles rising off the queen (like the spider on its web)
+  sparkRate: 6, // per second
+  sparkLife: [1.2, 2.8] as P2, // seconds
+  sparkSpeed: 0.35, // body lengths / s (away from the floor)
+  sparkSize: 8, // letter size in the studio (px; in the nest it grows with the zoom)
+  sparkColor: '#ffe7a8',
+  sparkGlow: 6, // px
+  sparkLetters: "*+.'`",
   // ---- in the nest (side view) ----
   nestScale: 1, // letter size in the nest compared to this study (1 = same look: letters grow with the zoom)
   nestColor: '#9a9a9a',
@@ -71,6 +83,63 @@ applyFinal(ANTV2, 'antv2')
 /** how floor points (x, y) + height z become screen points. Top view (studio): the floor is the
  *  screen. Side view (nest): x runs along the ant's path, y goes into the screen. */
 export type Proj = { pt: (x: number, y: number, z: number) => P2; ang: (x: number) => number; side: boolean; k?: number } // k = screen px per floor unit (sizes)
+
+/** the queen's glow colour with its strength */
+function glowRgba() {
+  const v = parseInt(ANTV2.queenGlowColor.replace('#', ''), 16)
+  return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${ANTV2.queenGlowAlpha})`
+}
+
+type Spark = { x: number; y: number; vx: number; vy: number; age: number; life: number; ch: string; tw: number; ph: number; sway: number }
+/** sparkles rising off the queen: drift along (ux, uy), sway, twinkle, fade in and out */
+export class Sparks {
+  list: Spark[] = []
+  private acc = 0
+  /** spawn around (x, y) within r; v = speed (px / s) */
+  update(dt: number, x: number, y: number, r: number, ux: number, uy: number, v: number) {
+    const S = ANTV2
+    this.acc += dt * S.sparkRate
+    while (this.acc >= 1) {
+      this.acc -= 1
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r
+      const sp = v * (0.6 + 0.8 * Math.random()), side = (Math.random() - 0.5) * 0.7
+      const L = S.sparkLetters || '*'
+      this.list.push({
+        x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.6,
+        vx: (ux - uy * side) * sp, vy: (uy + ux * side) * sp, age: 0,
+        life: S.sparkLife[0] + Math.random() * (S.sparkLife[1] - S.sparkLife[0]),
+        ch: L[Math.floor(Math.random() * L.length)], tw: 4 + Math.random() * 6, ph: Math.random() * 6.283, sway: (Math.random() - 0.5) * 2,
+      })
+    }
+    for (const p of this.list) {
+      p.age += dt
+      const w = Math.sin(p.age * 2 + p.ph) * p.sway * v * 0.4
+      p.x += (p.vx - uy * w) * dt
+      p.y += (p.vy + ux * w) * dt
+    }
+    this.list = this.list.filter((p) => p.age < p.life)
+  }
+  draw(ctx: CanvasRenderingContext2D, toScreen: (x: number, y: number) => P2, font: string, size: number) {
+    const S = ANTV2
+    if (!this.list.length) return
+    ctx.save()
+    ctx.font = `${Math.max(3, size)}px ${font}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = S.sparkColor
+    ctx.shadowColor = S.sparkColor
+    ctx.shadowBlur = S.sparkGlow
+    for (const p of this.list) {
+      const t = p.age / p.life
+      const al = Math.min(1, t * 6) * (1 - t) * (0.55 + 0.45 * Math.sin(p.age * p.tw))
+      if (al <= 0.02) continue
+      ctx.globalAlpha = al
+      const [sx, sy] = toScreen(p.x, p.y)
+      ctx.fillText(p.ch, sx, sy)
+    }
+    ctx.restore()
+  }
+}
 
 type Leg = { side: -1 | 1; i: number; angle: number; group: 0 | 1; foot: P2; from: P2; to: P2; t: number }
 
@@ -389,6 +458,7 @@ export class AntV2 {
 /** canvas that shows ants as letters (the spider layer's way) */
 export class AntV2Layer {
   ants: AntV2[] = []
+  sparks = new Sparks()
   private ctx: CanvasRenderingContext2D
   private hidden = document.createElement('canvas')
   private hctx = this.hidden.getContext('2d', { willReadFrequently: true })!
@@ -454,10 +524,15 @@ export class AntV2Layer {
       hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
       ant.draw(hctx, this.H)
       const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
+      ctx.fillStyle = ant.queen ? S.queenColor : S.color
+      ctx.shadowColor = glowRgba()
+      ctx.shadowBlur = ant.queen ? S.queenGlow : 0
       m.convert(data, bw, bh).forEach((line, y) => {
         if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
       })
+      ctx.shadowBlur = 0
     }
+    this.sparks.draw(ctx, (x, y) => [x, y], this.font, S.sparkSize)
   }
 }
 
@@ -478,6 +553,12 @@ export function startAntV2(canvas: HTMLCanvasElement) {
     last = now
     sync()
     for (const a of layer.ants) a.update(dt, layer.W, layer.H, mouse)
+    const q = layer.ants.find((a) => a.queen)
+    if (q) {
+      // sparkles rise off her back (up on screen)
+      const bl = antV2Length() * layer.H * q.m.size
+      layer.sparks.update(dt, q.x, q.y - ANTV2.legLength * layer.H * ANTV2.bodyHeight * ANTV2.tilt * q.m.size, bl * 0.4, 0, -1, ANTV2.sparkSpeed * bl)
+    } else layer.sparks.update(dt, 0, 0, 0, 0, -1, 0)
     layer.draw()
   }
   const onMove = (e: PointerEvent) => {
@@ -558,7 +639,10 @@ export function drawAntV2At(ctx: CanvasRenderingContext2D, ant: AntV2, H: number
       ctx.fillStyle = '#000'
       for (let x = 0; x < line.length; x++) if (line[x] !== ' ') ctx.fillRect(gx + (c0 + x) * cw - 0.5, Y, cw + 1, lh)
     }
-    ctx.fillStyle = S.nestColor
+    ctx.fillStyle = ant.queen ? S.queenColor : S.nestColor
+    ctx.shadowColor = glowRgba()
+    ctx.shadowBlur = ant.queen ? S.queenGlow : 0
     ctx.fillText(line, gx + c0 * cw, Y)
+    ctx.shadowBlur = 0
   })
 }

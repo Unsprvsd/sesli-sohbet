@@ -9,7 +9,7 @@
 
 import { applyFinal } from '../tune'
 import { hash, edgeChar } from './antShared'
-import { ANTV2, AntV2, antV2Length, drawAntV2At, type Proj } from './antv2'
+import { ANTV2, AntV2, Sparks, antV2Length, drawAntV2At, type Proj } from './antv2'
 
 export const ANTNEST = {
   seed: 1,
@@ -507,7 +507,7 @@ class Surface {
 
 /** an ant in the nest: an ant v2 that clings to the wall surface (floors, walls, ceilings) and
  *  walks along it the ant v2 way: walk a bit, stop now and then, sometimes turn around */
-type NestAnt = { ant: AntV2; surf: Surface; target: number; dir: 1 | -1; wait: number; home: [number, number] | null } // home = the queen's stretch of floor
+type NestAnt = { ant: AntV2; surf: Surface; target: number; dir: 1 | -1; wait: number; home: [number, number] | null; sparks?: Sparks } // home = the queen's stretch of floor
 const LATENT: [number, number, number] = [9, 9, 9] // near black: only shows where a light falls
 
 /** moving parts of one panel (drawn every frame over the still picture) */
@@ -1170,6 +1170,14 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     const bodyL = S.antSize * a.u
     const ant = na.ant
     na.surf.extend(ant.x - bodyL * 3, ant.x + bodyL * 3)
+    if (ant.queen) {
+      // sparkles rise off her back, away from the floor
+      if (!na.sparks) na.sparks = new Sparks()
+      const q = na.surf.at(ant.x)
+      const bl = bodyL * ant.m.size
+      const up = ANTV2.bodyHeight * ANTV2.legLength * Heff * ant.m.size * ant.m.legs * 1.3
+      na.sparks.update(dt, q.x + q.ux * up, q.y + q.uy * up, bl * 0.4, q.ux, q.uy, ANTV2.sparkSpeed * bl)
+    }
     if (na.wait > 0) {
       na.wait -= dt
       ant.rest(dt, Heff)
@@ -1292,6 +1300,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           ang: () => Math.atan2(ty, tx),
         }
         drawAntV2At(ctx, ant, Heff, pj, sx, sy, antL * 1.8 * ant.m.size, font, a.x0, 0, [a.x0, 0, a.x0 + a.w, H])
+        na.sparks?.draw(ctx, (x, y) => [a.x0 + (x - a.vx) * a.z, (y - a.vy) * a.z], font, Math.max(6, Math.round(ANTV2.sparkSize * (Heff * a.z) / 912)))
         ctx.font = `${S.fontSize}px ${font}`
       }
       ctx.restore()
