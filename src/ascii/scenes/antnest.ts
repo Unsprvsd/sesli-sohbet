@@ -1180,8 +1180,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         }
         drawAnt3D(ctx, {
           x: sx, y: sy, L: antL, yaw: c.yaw, pitch: c.pitch, phase: c.phase, t, moving: c.rest <= 0,
-          mode: c.carry ? 'carry' : 'walk', cw, lh, gx: a.x0, gy: 0, back: true, clip: [a.x0, 0, a.x0 + a.w, H],
+          mode: c.carry ? 'carry' : 'walk', font, fontSize: ANT.nestFontSize, gx: a.x0, gy: 0, back: true, clip: [a.x0, 0, a.x0 + a.w, H],
         })
+        ctx.font = `${S.fontSize}px ${font}`
       }
       ctx.restore()
     }

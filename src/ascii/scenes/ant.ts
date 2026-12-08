@@ -12,6 +12,7 @@
 
 import { applyFinal } from '../tune'
 import { edgeChar, hash } from './antShared'
+import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
 
 export const ANT = {
   mode: 'walk', // walk | run | idle | carry | ceiling
@@ -26,7 +27,15 @@ export const ANT = {
   turnTime: 1.4, // s for a full turn around
   tilt: 0.18, // view from a little above: far parts show higher
   size: 0.42, // body length (part of the stage width)
-  fontSize: 5,
+  style: 'shape', // 'shape' = letters picked by shape like the spider (strokes -> / \\ | _ ' ,), 'shaded' = lit letter fill
+  fontSize: 9, // letter size in this study
+  nestFontSize: 6, // letter size of the ants in the nest
+  letters: LETTER_SETS.symbols, // shape style: letters it may use
+  contrast: 1.8, // shape style: sharper letter edges
+  minInk: 0.06, // shape style: less ink than this = empty cell
+  legInk: 0.8, // shape style: leg brightness (lower = thinner letters)
+  legThin: 0.4, // shape style: leg + antenna thickness (1 = full 3D thickness)
+  bodyInk: 0.85, // shape style: body brightness
   lightFrom: 135, // degrees: 135 = top left
   body: '#e8dccb',
   farDim: 0.45, // far-side legs + antenna
@@ -161,6 +170,88 @@ export function antGait(mode: string) {
   return { duty: run ? 0.4 : g.duty, off: run ? GAITS.tripod.off : g.off, stride: ANT.stride * (run ? 1.3 : 1) }
 }
 
+// ---- shape letters (like the spider): paint the ant on a hidden canvas, letters picked by shape ----
+const hidden = document.createElement('canvas')
+const hctx = hidden.getContext('2d', { willReadFrequently: true })!
+const matchers = new Map<string, ShapeAscii>()
+function matcherFor(font: string, fontSize: number, cw: number, lh: number) {
+  const key = [font, fontSize, cw.toFixed(3), lh, ANT.letters, ANT.minInk, document.fonts?.status].join('|')
+  let m = matchers.get(key)
+  if (!m) {
+    if (matchers.size > 6) matchers.clear()
+    m = new ShapeAscii(font, fontSize, cw, lh, { chars: ANT.letters, sub: [6, 9], contrast: ANT.contrast, minInk: ANT.minInk })
+    matchers.set(key, m)
+  }
+  m.setContrast(ANT.contrast)
+  return m
+}
+type PP = { k: 0 | 1; ax: number; ay: number; bx: number; by: number; da: number; db: number; r0: number; r1: number; rot: number; col?: 'eye' | 'crystal' }
+function shapeLetters(ctx: CanvasRenderingContext2D, o: AntDraw, P: PP[], c0: number, r0: number, cols: number, rows: number, cw: number, lh: number, gx: number, gy: number, L: number) {
+  const S = ANT
+  const m = matcherFor(o.font, o.fontSize, cw, lh)
+  const sx = m.sx, sy = m.sy
+  if (hidden.width < cols * sx) hidden.width = cols * sx
+  if (hidden.height < rows * sy) hidden.height = rows * sy
+  hctx.setTransform(1, 0, 0, 1, 0, 0)
+  hctx.fillStyle = '#000'
+  hctx.fillRect(0, 0, cols * sx, rows * sy)
+  const kx = sx / cw, ky = sy / lh
+  hctx.setTransform(kx, 0, 0, ky, -(gx + c0 * cw) * kx, -(gy + r0 * lh) * ky)
+  const la = (S.lightFrom * Math.PI) / 180
+  const lx = Math.cos(la), ly = -Math.sin(la)
+  const inkOf = (d: number) => (d >= -0.02 ? 1 : Math.max(S.farDim, 1 - ((-d - 0.02) / 0.2) * (1 - S.farDim)))
+  const grey = (v: number) => { const g = Math.round(255 * Math.max(0, Math.min(1, v))); return `rgb(${g},${g},${g})` }
+  const edge = Math.max(0.8, cw * 0.3) // thin black edge: overlapping parts stay apart
+  // back to front
+  const order = P.map((_, i) => i).sort((a, b) => (P[a].da + P[a].db) - (P[b].da + P[b].db))
+  hctx.lineCap = 'round'
+  for (const i of order) {
+    const p = P[i]
+    if (p.col === 'crystal') continue
+    const ink = inkOf((p.da + p.db) / 2)
+    if (p.k === 0) {
+      hctx.beginPath()
+      hctx.ellipse(p.ax, p.ay, p.r0, p.r1, p.rot, 0, Math.PI * 2)
+      if (p.col === 'eye') { hctx.fillStyle = '#000'; hctx.fill(); continue }
+      // lit from the light side: bright spot there, darker at the far edge
+      const R = Math.max(p.r0, p.r1)
+      const gr = hctx.createRadialGradient(p.ax + lx * p.r0 * 0.45, p.ay + ly * p.r1 * 0.45, 0, p.ax, p.ay, R * 1.1)
+      gr.addColorStop(0, grey(ink * S.bodyInk))
+      gr.addColorStop(1, grey(ink * S.bodyInk * 0.35))
+      hctx.fillStyle = gr
+      hctx.fill()
+      hctx.strokeStyle = '#000'
+      hctx.lineWidth = edge
+      hctx.stroke()
+    } else {
+      const w = Math.max(cw * 0.35, (p.r0 + p.r1) * S.legThin)
+      hctx.beginPath()
+      hctx.moveTo(p.ax, p.ay)
+      hctx.lineTo(p.bx, p.by)
+      hctx.strokeStyle = '#000'
+      hctx.lineWidth = w + edge * 2
+      hctx.stroke()
+      hctx.strokeStyle = grey(ink * S.legInk)
+      hctx.lineWidth = w
+      hctx.stroke()
+    }
+  }
+  const data = hctx.getImageData(0, 0, cols * sx, rows * sy).data
+  const txt = m.convert(data, cols, rows)
+  const col = hex(S.body)
+  txt.forEach((line, y) => {
+    if (!line.trim()) return
+    const Y = gy + (r0 + y) * lh
+    if (o.back) {
+      ctx.fillStyle = '#000'
+      for (let x = 0; x < line.length; x++) if (line[x] !== ' ') ctx.fillRect(gx + (c0 + x) * cw - 0.5, Y, cw + 1, lh)
+    }
+    ctx.fillStyle = `rgb(${col.join(',')})`
+    ctx.fillText(line, gx + c0 * cw, Y)
+  })
+  void L
+}
+
 export type AntDraw = {
   x: number; y: number // screen point under the ant (on the ground, below the thorax)
   L: number // body length (px)
@@ -168,7 +259,7 @@ export type AntDraw = {
   pitch: number // tilt in the screen plane (walking up / down a slope)
   flip?: number // -1 = upside down (ceiling)
   phase: number; t: number; moving: boolean; mode?: string
-  cw: number; lh: number // letter cell (ctx.font must already be set)
+  font: string; fontSize: number // letters (cell size comes from them)
   gx?: number; gy?: number // letter grid origin
   back?: boolean // black cell behind every ant letter (readable on busy ground)
   clip?: [number, number, number, number]
@@ -181,7 +272,12 @@ export function drawAnt3D(ctx: CanvasRenderingContext2D, o: AntDraw): { down: bo
   const mode = o.mode ?? 'walk'
   const { duty, off, stride } = antGait(mode)
   const { prims, down } = pose(S, mode, o.phase, duty, off, stride, o.t, o.moving)
-  const L = o.L, flip = o.flip ?? 1, cw = o.cw, lh = o.lh
+  const shape = S.style !== 'shaded'
+  ctx.font = `${o.fontSize}px ${o.font}`
+  ctx.textBaseline = 'top'
+  const cw = ctx.measureText('M').width || o.fontSize * 0.6
+  const lh = shape ? Math.round(o.fontSize * 1.15) : o.fontSize
+  const L = o.L, flip = o.flip ?? 1
   const gx = o.gx ?? 0, gy = o.gy ?? 0
   const clip = o.clip ?? [-1e9, -1e9, 1e9, 1e9]
   const cY = Math.cos(o.yaw), sY = Math.sin(o.yaw), cP = Math.cos(o.pitch), sP = Math.sin(o.pitch)
@@ -215,6 +311,18 @@ export function drawAnt3D(ctx: CanvasRenderingContext2D, o: AntDraw): { down: bo
   const c0 = Math.floor((x0 - gx) / cw) - 1, c1 = Math.ceil((x1 - gx) / cw) + 1
   const r0 = Math.floor((y0 - gy) / lh) - 1, r1 = Math.ceil((y1 - gy) / lh) + 1
   const cols = c1 - c0, rows = r1 - r0
+  if (shape) {
+    shapeLetters(ctx, o, P, c0, r0, cols, rows, cw, lh, gx, gy, L)
+    if (crystal) {
+      const cc = hex(S.crystal).join(',')
+      ctx.shadowColor = S.crystal
+      ctx.shadowBlur = 6
+      ctx.fillStyle = `rgb(${cc})`
+      ctx.fillText('*', crystal[0] - cw / 2, crystal[1] - lh / 2)
+      ctx.shadowBlur = 0
+    }
+    return { down, crystal }
+  }
   // per cell: the NEAREST surface (depth buffer), its normal and how bright its depth is
   const part = new Int16Array(cols * rows).fill(-1)
   const dep = new Float32Array(cols * rows)
@@ -363,11 +471,12 @@ export function startAnt(canvas: HTMLCanvasElement) {
     const groundY = ceil ? areaH * 0.22 : areaH * 0.78
     ctx.fillStyle = '#000'
     ctx.fillRect(0, 0, W, H)
-    ctx.font = `${S.fontSize}px ${font}`
+    ctx.font = `5px ${font}`
     ctx.textBaseline = 'top'
-    const cw = ctx.measureText('M').width || S.fontSize * 0.6
-    const lh = S.fontSize
-    const res = drawAnt3D(ctx, { x: x * W, y: groundY, L, yaw, pitch: 0, flip: ceil ? -1 : 1, phase, t: tSim, moving, mode: S.mode, cw, lh, clip: [0, 0, W, areaH] })
+    const cw = ctx.measureText('M').width || 5 * 0.6
+    const lh = 5
+    const res = drawAnt3D(ctx, { x: x * W, y: groundY, L, yaw, pitch: 0, flip: ceil ? -1 : 1, phase, t: tSim, moving, mode: S.mode, font, fontSize: S.fontSize, clip: [0, 0, W, areaH] })
+    ctx.font = `5px ${font}`
     const down = res.down
 
     // step chart samples (30 / s of ant time)
