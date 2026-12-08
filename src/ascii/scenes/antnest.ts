@@ -377,11 +377,58 @@ type Anim = {
   x0: number; w: number
   water: { x: number; y: number; k: number; c: number; d: number; b: number }[] // k = rows under the water line, d = pool depth (rows), b = inner slope light
   lights: { x: number; y: number; ph: number }[] // crystal clusters (light on the walls)
-  lamps: { x: number; y: number; r: number; ph: number }[] // crystal lamps on room floors
+  lamps: { x: number; y: number; r: number; ph: number; cells: [number, number][] }[] // crystal lamps on room floors (+ the cells their light reaches)
+  cols: number; rows: number; cw: number; lh: number
+  kind: Uint8Array // 0 = soil, 1 = open (room / corridor), 2 = wall letter
+  cellCh: string[] // the still letter of each cell ('' = none)
   carriers: Carrier[]
   adj: Map<number, Tunnel[]>
   rooms: Room[]
   crys: { x: number; y: number; ch: string; ph: number; tip: boolean }[]
+}
+
+/** cells a room light reaches from (sx, sy): spreads only through open cells (path length
+ *  <= r), lights the wall letters it meets, never goes into the soil. [cell, 1 .. 0] */
+function glowCells(a: Anim, sx: number, sy: number, r: number): [number, number][] {
+  const { cols, rows, cw, lh, kind } = a
+  let c0 = Math.floor(sx / cw), r0 = Math.floor(sy / lh)
+  if (c0 < 0 || r0 < 0 || c0 >= cols || r0 >= rows || r < 1) return []
+  if (kind[r0 * cols + c0] !== 1) {
+    // start just off the open space (e.g. on a floor letter): use an open neighbour
+    let found = false
+    for (let dy = -1; dy <= 1 && !found; dy++) for (let dx = -1; dx <= 1 && !found; dx++) {
+      const xx = c0 + dx, yy = r0 + dy
+      if (xx >= 0 && yy >= 0 && xx < cols && yy < rows && kind[yy * cols + xx] === 1) { c0 = xx; r0 = yy; found = true }
+    }
+    if (!found) return []
+  }
+  const dg = Math.hypot(cw, lh)
+  const dist = new Map<number, number>()
+  const start = r0 * cols + c0
+  dist.set(start, 0)
+  const q = [start]
+  for (let h = 0; h < q.length; h++) {
+    const i = q[h]
+    if (kind[i] !== 1) continue // walls catch the light, they don't pass it on
+    const d = dist.get(i)!
+    const x = i % cols, y = (i / cols) | 0
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue
+      const xx = x + dx, yy = y + dy
+      if (xx < 0 || yy < 0 || xx >= cols || yy >= rows) continue
+      const j = yy * cols + xx
+      if (!kind[j]) continue
+      const nd = d + (dx && dy ? dg : dx ? cw : lh)
+      if (nd > r) continue
+      const old = dist.get(j)
+      if (old !== undefined && old <= nd) continue
+      dist.set(j, nd)
+      q.push(j)
+    }
+  }
+  const out: [number, number][] = []
+  for (const [i, d] of dist) out.push([i, 1 - d / r])
+  return out
 }
 
 function pathOf(pts: [number, number][]): [number, number][] { return pts }
@@ -445,7 +492,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   /** one panel (nest at growth g) at x0, width pw: still letters into `sctx`, returns the moving parts */
   const panel = (x0: number, pw: number, g: number, label: string): Anim => {
     const ph = H
-    const anim: Anim = { x0, w: pw, water: [], crys: [], lights: [], lamps: [], carriers: [], adj: new Map(), rooms: [] }
+    const anim: Anim = { x0, w: pw, water: [], crys: [], lights: [], lamps: [], carriers: [], adj: new Map(), rooms: [], cols: 0, rows: 0, cw: 1, lh: 1, kind: new Uint8Array(0), cellCh: [] }
     const shapeKey = JSON.stringify([pw, ph, S.seed, S.surface, S.wild, S.chambers, S.down, S.wander, S.loops, S.roomSize, S.roomFlat, S.floorFlat, S.depthShrink, S.corridor, S.corridorLen,
       S.stones, S.stoneSize, S.crystals, S.crystalSize, S.pools, S.poolSize, S.poolFill])
     if (!nest || shapeKey !== nestKey) {
@@ -642,7 +689,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       const fr = floorRow(col, Math.floor(r.cy / lh))
       if (fr < 0) return
       for (let c = col - 1; c <= col + 1; c++) extra.delete(fr * cols + c)
-      anim.lamps.push({ x: col * cw, y: fr * lh, r: r.a * S.lampLight, ph: hash(k, 3) })
+      anim.lamps.push({ x: col * cw, y: fr * lh, r: r.a * S.lampLight, ph: hash(k, 3), cells: [] })
     })
     anim.lights = ns.crystals.map((cl) => {
       let sx = 0, sy = 0
@@ -676,7 +723,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     const moundW = moundH * 3.2
     const groups = new Map<string, number[]>()
     const chars: string[] = []
+    const cellCh: string[] = new Array(cols * rows).fill('')
     const put = (x: number, y: number, ch: string, c: [number, number, number]) => {
+      cellCh[Math.round(y / lh) * cols + Math.round(x / cw)] = ch
       const key = `rgb(${c[0] & 248},${c[1] & 248},${c[2] & 248})`
       let gr = groups.get(key)
       if (!gr) groups.set(key, (gr = []))
@@ -791,6 +840,15 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     sctx.font = `12px ${font}`
     sctx.fillStyle = '#9a9a9a'
     sctx.fillText(label, x0 + 10, 8)
+
+    // where room light may go: open cells spread it, wall letters catch it, soil blocks it
+    const kind = new Uint8Array(cols * rows)
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const i = y * cols + x
+      kind[i] = dug[i] ? 1 : y >= sr && touches(x, y, (j) => !!dug[j]) ? 2 : 0
+    }
+    Object.assign(anim, { cols, rows, cw, lh, kind, cellCh })
+    for (const l of anim.lamps) l.cells = glowCells(anim, l.x + cw * 0.5, l.y - lh * 0.5, l.r)
     return anim
   }
 
@@ -845,15 +903,23 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     ctx.drawImage(tmp, 0, 0, s, s, x - r, y - r, r * 2, r * 2)
     ctx.globalCompositeOperation = 'source-over'
   }
-  /** soft glow in the air (between the letters) */
-  const air = (x: number, y: number, r: number, rgb: string, k: number) => {
-    if (r < 2 || k <= 0) return
-    const gr = ctx.createRadialGradient(x, y, 0, x, y, r)
-    gr.addColorStop(0, `rgba(${rgb},${k.toFixed(3)})`)
-    gr.addColorStop(1, `rgba(${rgb},0)`)
+  /** room light: the reached letters in the light colour + soft glow on the open cells */
+  const glow = (a: Anim, cells: [number, number][], k: number, rgb: string) => {
+    if (!cells.length || k <= 0) return
     ctx.globalCompositeOperation = 'lighter'
-    ctx.fillStyle = gr
-    ctx.fillRect(x - r, y - r, r * 2, r * 2)
+    for (const [i, b0] of cells) {
+      const b = b0 * b0 * (3 - 2 * b0)
+      const x = a.x0 + (i % a.cols) * a.cw, y = ((i / a.cols) | 0) * a.lh
+      if (S.airGlow > 0 && a.kind[i] === 1) {
+        ctx.fillStyle = `rgba(${rgb},${(S.airGlow * b).toFixed(3)})`
+        ctx.fillRect(x, y, a.cw, a.lh)
+      }
+      const ch = a.cellCh[i]
+      if (ch) {
+        ctx.fillStyle = `rgba(${rgb},${Math.min(1, k * b).toFixed(2)})`
+        ctx.fillText(ch, x, y)
+      }
+    }
     ctx.globalCompositeOperation = 'source-over'
   }
 
@@ -912,10 +978,8 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       for (const c of a.carriers) step(a, c, dt)
       // light on the walls
       for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight, cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
-      for (const l of a.lamps) light(a.x0 + l.x, l.y - lh, l.r, cc, S.lampStrength * (0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283)))
-      for (const c of a.carriers) light(a.x0 + c.x, c.y, S.carryLight, cc, S.crystalLightStrength)
-      for (const l of a.lamps) air(a.x0 + l.x, l.y - lh, l.r * 0.8, cc, S.airGlow * (0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283)))
-      for (const c of a.carriers) air(a.x0 + c.x, c.y, S.carryLight * 0.7, cc, S.airGlow)
+      for (const l of a.lamps) glow(a, l.cells, S.lampStrength * (0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283)), cc)
+      for (const c of a.carriers) glow(a, glowCells(a, c.x, c.y, S.carryLight), S.crystalLightStrength, cc)
       // water: slope light under the water (blue, darker deeper) + waves
       for (const c of a.water) {
         let ch = '', al = 0
