@@ -60,6 +60,7 @@ import { CARDS, startCards } from '../ascii/scenes/cards'
 import { DECK, startDeck } from '../ascii/scenes/deck'
 import { ANTNEST, startAntNest } from '../ascii/scenes/antnest'
 import { ANT, startAnt } from '../ascii/scenes/ant'
+import { ANTV2, startAntV2 } from '../ascii/scenes/antv2'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -633,6 +634,55 @@ export const SCENES: Scene[] = [
     mount(canvas) {
       const run = startFish(canvas)
       return { stop: run.stop, actions: { 'new fish': run.newFish, 'turn now': run.turnNow } }
+    },
+  },
+  {
+    id: 'antv2',
+    name: 'ant v2 (spider-based)',
+    where: 'not in the app yet: the ants of the ant farm',
+    note: 'The ant rebuilt on our spider: same walking (feet planted, a tripod group steps when a foot is too far, lands where the body will be), same 3D knees seen a little from above, same drawing (white strokes on a hidden canvas -> letters picked by shape, one colour). Ant body: gaster, waist knob, thorax with 6 legs, head with jaws, elbowed antennae. Turn on "follow the mouse" to lead them.',
+    settings: ANTV2,
+    knobs: [
+      ...grp('look (as the spider)',
+        n('fontSize', 'letter size', 4, 20, 1, 'smaller = finer legs'),
+        color('color', 'colour'),
+        { key: 'letters', label: 'letter set', kind: 'choice', options: { symbols: LETTER_SETS.symbols, mixed: LETTER_SETS.mixed, all: LETTER_SETS.all } },
+        n('contrast', 'edge contrast', 1, 4, 0.1),
+        n('minInk', 'min ink', 0, 0.4, 0.01),
+        n('legWidth', 'leg thickness (px)', 0.5, 6, 0.1),
+        n('legInk', 'leg ink', 0.1, 1, 0.01),
+        n('bodyInk', 'body ink', 0.1, 1, 0.01),
+        n('seams', 'seams between body parts (px)', 0, 4, 0.1)),
+      ...grp('body',
+        n('bodySize', 'size', 0.005, 0.08, 0.001, 'gaster radius, part of the screen height'),
+        n('headSize', 'head', 0.2, 1, 0.01),
+        n('thorax', 'thorax length', 0.3, 1.5, 0.01)),
+      ...grp('legs',
+        n('legLength', 'leg length', 0.02, 0.3, 0.001, 'part of the screen height'),
+        n('thigh', 'thigh / shin', 0.2, 0.8, 0.01),
+        n('reach', 'feet distance', 0.3, 0.95, 0.01),
+        pair('legSpread', 'leg angles (front - hind)', 0, 180, 1),
+        n('bodyHeight', 'body height', 0, 0.8, 0.01),
+        n('tilt', '3D view', 0, 1.2, 0.01, '0 = straight from above')),
+      ...grp('antennae',
+        n('antennaLen', 'length', 0.2, 1.5, 0.01, 'part of leg length'),
+        n('antennaSweep', 'sweep (rad)', 0, 1, 0.01),
+        n('antennaSpeed', 'sweeps / s', 0, 6, 0.05)),
+      ...grp('walking',
+        n('speed', 'speed', 0.005, 0.3, 0.005, 'screen widths / s'),
+        n('turn', 'turn speed', 0.5, 12, 0.1),
+        n('stepAt', 'step when foot is this far', 0.05, 0.8, 0.01),
+        n('stepTime', 'step time (s)', 0.04, 0.5, 0.01),
+        n('stepLift', 'step height', 0, 0.6, 0.01),
+        n('bob', 'body bob', 0, 0.2, 0.005),
+        pair('pause', 'pause (s)', 0, 6, 0.1),
+        n('pauseChance', 'pause chance', 0, 1, 0.01),
+        { key: 'followMouse', label: 'follow the mouse', kind: 'bool' },
+        n('count', 'ants', 1, 12, 1)),
+    ],
+    mount(canvas) {
+      const run = startAntV2(canvas)
+      return { stop: run.stop, actions: { 'new ants': run.newAnts } }
     },
   },
   {

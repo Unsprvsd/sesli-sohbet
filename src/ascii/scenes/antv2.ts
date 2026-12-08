@@ -1,0 +1,398 @@
+// ANT V2 — the ant rebuilt on our SPIDER (src/ascii/scenes/spider.ts, floor mode): same walking
+// (feet planted at rest places, a step group lifts when a foot is too far, it lands where the body
+// will be), same 3D knees (bend UP, seen a little from above) and the same drawing: white strokes
+// on a hidden canvas -> letters picked by SHAPE (src/ascii/shapeAscii.ts), one colour.
+// Ant instead of spider: 6 legs on the thorax (tripod groups L1 R2 L3 / R1 L2 R3), big gaster at
+// the back, waist knob, head with jaws, elbowed antennae that sweep. Studio only for now
+// (user 2026-12-09: the first 3D ant looked like a fixed drawing).
+// Settings: ANTV2 (final values: src/ascii/final.json "antv2").
+
+import { applyFinal } from '../tune'
+import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
+
+type P2 = [number, number]
+
+export const ANTV2 = {
+  // ---- look (as the spider) ----
+  fontSize: 10,
+  lineHeight: 1.15,
+  color: '#9a9a9a',
+  letters: LETTER_SETS.symbols,
+  contrast: 1.8,
+  minInk: 0.06,
+  legWidth: 2.2, // px on the hidden canvas
+  legInk: 0.75,
+  bodyInk: 1, // body parts (1 = full white = dense letters)
+  seams: 1.4, // thin dark lines between the body parts (px, 0 = off)
+  // ---- body (part of the screen height) ----
+  bodySize: 0.022, // gaster radius; the other parts follow it
+  headSize: 0.5, // head, part of bodySize
+  thorax: 0.75, // thorax length, part of bodySize
+  // ---- legs ----
+  legLength: 0.09, // thigh + shin (part of the screen height)
+  thigh: 0.45,
+  reach: 0.62, // feet distance from the hips (part of leg length)
+  legSpread: [38, 140] as P2, // front .. hind leg angle (degrees from forward)
+  bodyHeight: 0.32, // body above the floor (part of leg length)
+  tilt: 0.55, // how much height shows (0 = straight from above)
+  // ---- antennae ----
+  antennaLen: 0.75, // part of leg length (scape + bent tip)
+  antennaSweep: 0.35, // rad
+  antennaSpeed: 2.2, // sweeps / s
+  // ---- moving (as the spider) ----
+  speed: 0.06, // screen widths / s
+  turn: 2.4, // rad / s
+  stepAt: 0.28, // a foot steps when this far from its rest place (part of leg length)
+  stepTime: 0.12, // s per step
+  stepLift: 0.18, // part of leg length
+  bob: 0.04,
+  pause: [0.3, 1.8] as P2,
+  pauseChance: 0.3,
+  margin: 0.1,
+  followMouse: false,
+  count: 3, // ants in the studio
+}
+applyFinal(ANTV2, 'antv2')
+
+type Leg = { side: -1 | 1; i: number; angle: number; group: 0 | 1; foot: P2; from: P2; to: P2; t: number }
+
+const DEG = Math.PI / 180
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+
+export class AntV2 {
+  x = 0
+  y = 0
+  heading = 0
+  legs: Leg[] = []
+  private lastGroup: 0 | 1 = 1
+  private placed = false
+  private target: P2 = [0, 0]
+  private moving = true
+  private wait = 0
+  private t = Math.random() * 10
+
+  private L(H: number) { return ANTV2.legLength * H }
+  private br(H: number) { return ANTV2.bodySize * H }
+  /** hip of leg i (0 front .. 2 hind) along the thorax */
+  private hip(leg: Leg, H: number): P2 {
+    const br = this.br(H), f = [0.75, 0.38, 0.02][leg.i] * br * ANTV2.thorax / 0.75
+    const fx = Math.cos(this.heading), fy = Math.sin(this.heading)
+    return [this.x + fx * f - fy * leg.side * br * 0.28, this.y + fy * f + fx * leg.side * br * 0.28]
+  }
+  private restFoot(leg: Leg, H: number): P2 {
+    const R = ANTV2.reach * this.L(H)
+    const a = this.heading + leg.side * leg.angle
+    const [hx, hy] = this.hip(leg, H)
+    return [hx + Math.cos(a) * R, hy + Math.sin(a) * R]
+  }
+  private makeLegs(H: number) {
+    const [a0, a1] = ANTV2.legSpread
+    this.legs = []
+    for (let i = 0; i < 3; i++) {
+      const angle = lerp(a0, a1, i / 2) * DEG
+      for (const side of [-1, 1] as const) {
+        const group = ((i + (side > 0 ? 1 : 0)) % 2) as 0 | 1 // tripod: L1 R2 L3 / R1 L2 R3
+        const leg: Leg = { side, i, angle, group, foot: [0, 0], from: [0, 0], to: [0, 0], t: -1 }
+        leg.foot = this.restFoot(leg, H)
+        this.legs.push(leg)
+      }
+    }
+  }
+  /** the spider's stepping: feet move only while stepping; the group that waited longest goes */
+  private stepLegs(dt: number, H: number, speedPx: number) {
+    const S = ANTV2
+    const stepping = this.legs.some((l) => l.t >= 0)
+    for (const leg of this.legs) {
+      if (leg.t < 0) continue
+      leg.t += dt / Math.max(0.03, S.stepTime)
+      if (leg.t >= 1) {
+        leg.t = -1
+        leg.foot = leg.to
+      } else {
+        const k = leg.t * leg.t * (3 - 2 * leg.t)
+        leg.foot = [lerp(leg.from[0], leg.to[0], k), lerp(leg.from[1], leg.to[1], k)]
+      }
+    }
+    if (stepping) return
+    const limit = S.stepAt * this.L(H)
+    const far = (l: Leg) => {
+      const r = this.restFoot(l, H)
+      return Math.hypot(l.foot[0] - r[0], l.foot[1] - r[1])
+    }
+    for (const g of [this.lastGroup === 0 ? 1 : 0, this.lastGroup] as (0 | 1)[]) {
+      const group = this.legs.filter((l) => l.group === g)
+      if (!group.some((l) => far(l) > limit)) continue
+      const ahead = speedPx * S.stepTime * 0.8
+      for (const l of group) {
+        const r = this.restFoot(l, H)
+        l.from = l.foot
+        l.to = [r[0] + Math.cos(this.heading) * ahead, r[1] + Math.sin(this.heading) * ahead]
+        l.t = 0
+      }
+      this.lastGroup = g
+      break
+    }
+  }
+  /** wander like the spider on the floor (or follow the mouse) */
+  update(dt: number, W: number, H: number, mouse: { x: number; y: number; on: boolean }) {
+    const S = ANTV2
+    this.t += dt
+    if (!this.placed) {
+      this.x = W * (0.25 + Math.random() * 0.5)
+      this.y = H * (0.25 + Math.random() * 0.5)
+      this.heading = (Math.random() - 0.5) * Math.PI * 2
+      this.pick(W, H)
+      this.makeLegs(H)
+      this.placed = true
+    }
+    const L = this.L(H)
+    if (S.followMouse && mouse.on) {
+      this.target = [mouse.x, mouse.y]
+      this.moving = Math.hypot(this.target[0] - this.x, this.target[1] - this.y) > L * 0.6
+    } else if (!this.moving) {
+      this.wait -= dt
+      if (this.wait <= 0) this.moving = true
+    } else if (Math.hypot(this.target[0] - this.x, this.target[1] - this.y) < L * 0.4) {
+      this.pick(W, H)
+      if (Math.random() < S.pauseChance) {
+        this.moving = false
+        this.wait = S.pause[0] + Math.random() * (S.pause[1] - S.pause[0])
+      }
+    }
+    let v = 0
+    if (this.moving) {
+      const want = Math.atan2(this.target[1] - this.y, this.target[0] - this.x)
+      const d = wrapAngle(want - this.heading)
+      this.heading += Math.max(-S.turn * dt, Math.min(S.turn * dt, d))
+      v = S.speed * W * (0.35 + 0.65 * Math.max(0, Math.cos(d)))
+      this.x += Math.cos(this.heading) * v * dt
+      this.y += Math.sin(this.heading) * v * dt
+    }
+    this.stepLegs(dt, H, v)
+  }
+  private pick(W: number, H: number) {
+    const m = ANTV2.margin
+    this.target = [(m + Math.random() * (1 - 2 * m)) * W, (m + Math.random() * (1 - 2 * m)) * H]
+  }
+
+  /** draw on the hidden canvas (screen px), like the spider: legs = strokes, body = white */
+  draw(h: CanvasRenderingContext2D, H: number) {
+    const S = ANTV2
+    const len = this.L(H), br = this.br(H)
+    const a = len * S.thigh, b = len * (1 - S.thigh)
+    const stepping = this.legs.some((l) => l.t >= 0)
+    const bob = stepping ? S.bob * Math.sin(Math.PI * Math.max(0, ...this.legs.map((l) => l.t))) : 0
+    const bz = len * (S.bodyHeight + bob)
+    const tilt = S.tilt
+    const scr = (x: number, y: number, z: number): P2 => [x, y - z * tilt]
+    const fx = Math.cos(this.heading), fy = Math.sin(this.heading)
+    const at = (f: number, s: number, z: number): P2 => scr(this.x + fx * f - fy * s, this.y + fy * f + fx * s, z)
+    const ink = Math.round(Math.max(0, Math.min(1, S.legInk)) * 255)
+    const legStroke = `rgb(${ink},${ink},${ink})`
+    h.lineCap = 'round'
+    h.lineJoin = 'round'
+
+    // legs: the spider's 3D knee (bends UP in the plane through hip, foot and "up")
+    const drawLeg = (leg: Leg) => {
+      const [hx, hy] = this.hip(leg, H)
+      const lift = leg.t >= 0 ? Math.sin(Math.PI * leg.t) * S.stepLift * len : 0
+      const hipW: [number, number, number] = [hx, hy, bz]
+      const footW: [number, number, number] = [leg.foot[0], leg.foot[1], lift]
+      const dx = footW[0] - hipW[0], dy = footW[1] - hipW[1], dz = footW[2] - hipW[2]
+      const d = Math.min(Math.hypot(dx, dy, dz), (a + b) * 0.999)
+      const ux = dx / (d || 1), uy = dy / (d || 1), uz = dz / (d || 1)
+      const along = (a * a - b * b + d * d) / (2 * d || 1)
+      const up = Math.sqrt(Math.max(0, a * a - along * along))
+      let px = -uz * ux, py = -uz * uy
+      const pz0 = 1 - uz * uz
+      const pl = Math.hypot(px, py, pz0) || 1
+      px /= pl; py /= pl
+      const kneeW: [number, number, number] = [hipW[0] + ux * along + px * up, hipW[1] + uy * along + py * up, hipW[2] + uz * along + (pz0 / pl) * up]
+      const P0 = scr(...hipW), K = scr(...kneeW), F = scr(...footW)
+      h.strokeStyle = legStroke
+      h.lineWidth = S.legWidth
+      h.beginPath()
+      h.moveTo(P0[0], P0[1])
+      h.lineTo(K[0], K[1])
+      h.lineTo(F[0], F[1])
+      h.stroke()
+    }
+    // legs on the far (upper screen) side first, then body, then the near legs
+    const nearSide = fx >= 0 ? 1 : -1 // the side lower on screen is nearer to the viewer
+    for (const l of this.legs) if (l.side !== nearSide) drawLeg(l)
+
+    // body parts: gaster, waist knob, thorax, head (white fills, dark seams between)
+    const bi = Math.round(Math.max(0, Math.min(1, S.bodyInk)) * 255)
+    const part = (f: number, rx: number, ry: number, z: number) => {
+      const [cx, cy] = at(f, 0, z)
+      h.beginPath()
+      h.ellipse(cx, cy, rx, ry, this.heading, 0, Math.PI * 2)
+      h.fillStyle = `rgb(${bi},${bi},${bi})`
+      h.fill()
+      if (S.seams > 0) {
+        h.strokeStyle = '#000'
+        h.lineWidth = S.seams
+        h.stroke()
+      }
+    }
+    const th = S.thorax / 0.75
+    const sway = Math.sin(this.t * 3) * 0.04
+    // order: whichever part is further back on screen first
+    const parts: [number, () => void][] = [
+      [-1.45 * br, () => part(-1.45 * br + sway * br, 1.15 * br, 0.82 * br, bz * 1.05)],
+      [-0.42 * br, () => part(-0.42 * br, 0.22 * br, 0.2 * br, bz * 1.1)],
+      [0.38 * br * th, () => part(0.38 * br * th, 0.72 * br * th, 0.36 * br, bz * 1.12)],
+      [(0.38 + 0.72 + 0.4) * br * th, () => part((0.38 + 0.72) * br * th + 0.42 * br * S.headSize / 0.5, S.headSize * br, S.headSize * 0.88 * br, bz * 1.15)],
+    ]
+    parts.sort((p, q) => (fy >= 0 ? p[0] - q[0] : q[0] - p[0])).forEach((p) => p[1]())
+
+    // jaws + elbowed antennae (from the head, sweeping)
+    const headF = (0.38 + 0.72) * br * th + 0.42 * br * S.headSize / 0.5
+    const hr = S.headSize * br
+    h.strokeStyle = legStroke
+    h.lineWidth = Math.max(1, S.legWidth * 0.8)
+    for (const s of [-1, 1]) {
+      const j0 = at(headF + hr * 0.85, s * hr * 0.3, bz * 1.1), j1 = at(headF + hr * 1.35, s * hr * 0.12, bz)
+      h.beginPath()
+      h.moveTo(j0[0], j0[1])
+      h.lineTo(j1[0], j1[1])
+      h.stroke()
+      const sw = S.antennaSweep * Math.sin(this.t * S.antennaSpeed * Math.PI * 2 + (s > 0 ? Math.PI : 0))
+      const A = S.antennaLen * len
+      const base = at(headF + hr * 0.5, s * hr * 0.45, bz * 1.25)
+      // scape: forward, out and up; tip part: bent forward and down
+      const a1 = s * (0.75 + sw * 0.4)
+      const ex = A * 0.45 * Math.cos(a1), ey = A * 0.45 * Math.sin(a1)
+      const elbow = at(headF + hr * 0.5 + ex, s * hr * 0.45 + ey, bz * 1.25 + A * 0.32)
+      const a2 = s * (-0.15 + sw)
+      const tip = at(headF + hr * 0.5 + ex + A * 0.55 * Math.cos(a2), s * hr * 0.45 + ey + A * 0.55 * Math.sin(a2), bz * 0.7)
+      h.beginPath()
+      h.moveTo(base[0], base[1])
+      h.lineTo(elbow[0], elbow[1])
+      h.lineTo(tip[0], tip[1])
+      h.stroke()
+    }
+    for (const l of this.legs) if (l.side === nearSide) drawLeg(l)
+  }
+
+  box(H: number) {
+    const pad = this.L(H) * 1.2 + this.br(H) * 3
+    const up = this.L(H) * ANTV2.tilt
+    return { x0: this.x - pad, y0: this.y - pad - up, x1: this.x + pad, y1: this.y + pad + up }
+  }
+}
+
+/** canvas that shows ants as letters (the spider layer's way) */
+export class AntV2Layer {
+  ants: AntV2[] = []
+  private ctx: CanvasRenderingContext2D
+  private hidden = document.createElement('canvas')
+  private hctx = this.hidden.getContext('2d', { willReadFrequently: true })!
+  private matcher: ShapeAscii | null = null
+  private key = ''
+  readonly font: string
+  W = 0
+  H = 0
+  cols = 0
+  rows = 0
+  cellW = 6
+  lineH = 12
+
+  constructor(private canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext('2d')!
+    this.font = getComputedStyle(canvas).fontFamily || 'monospace'
+    this.resize()
+  }
+  private settingsKey() {
+    const S = ANTV2
+    return [S.fontSize, S.lineHeight, S.letters, S.minInk, document.fonts?.status, this.canvas.clientWidth, this.canvas.clientHeight].join('|')
+  }
+  resize() {
+    const S = ANTV2
+    const { canvas, ctx } = this
+    this.W = canvas.clientWidth
+    this.H = canvas.clientHeight
+    const dpr = window.devicePixelRatio || 1
+    canvas.width = this.W * dpr
+    canvas.height = this.H * dpr
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.font = `${S.fontSize}px ${this.font}`
+    ctx.textBaseline = 'top'
+    this.cellW = ctx.measureText('M').width || 6
+    this.lineH = Math.round(S.fontSize * S.lineHeight)
+    this.cols = Math.ceil(this.W / this.cellW)
+    this.rows = Math.ceil(this.H / this.lineH)
+    this.matcher = new ShapeAscii(this.font, S.fontSize, this.cellW, this.lineH, { chars: S.letters, sub: [6, 9], contrast: S.contrast, minInk: S.minInk })
+    this.hidden.width = this.cols * this.matcher.sx
+    this.hidden.height = this.rows * this.matcher.sy
+    this.key = this.settingsKey()
+  }
+  draw() {
+    const S = ANTV2
+    if (this.key !== this.settingsKey()) this.resize()
+    const { ctx, hctx, cellW, lineH, cols, rows } = this
+    const m = this.matcher!
+    m.setContrast(S.contrast)
+    ctx.clearRect(0, 0, this.W, this.H)
+    const sx = m.sx, sy = m.sy
+    ctx.fillStyle = S.color
+    ctx.font = `${S.fontSize}px ${this.font}`
+    ctx.textBaseline = 'top'
+    for (const ant of this.ants) {
+      const b = ant.box(this.H)
+      const c0 = Math.max(0, Math.floor(b.x0 / cellW)), c1 = Math.min(cols, Math.ceil(b.x1 / cellW))
+      const r0 = Math.max(0, Math.floor(b.y0 / lineH)), r1 = Math.min(rows, Math.ceil(b.y1 / lineH))
+      const bw = c1 - c0, bh = r1 - r0
+      if (bw <= 0 || bh <= 0) continue
+      hctx.setTransform(1, 0, 0, 1, 0, 0)
+      hctx.fillStyle = '#000'
+      hctx.fillRect(c0 * sx, r0 * sy, bw * sx, bh * sy)
+      hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
+      ant.draw(hctx, this.H)
+      const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
+      m.convert(data, bw, bh).forEach((line, y) => {
+        if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
+      })
+    }
+  }
+}
+
+/** studio runner: a few ants wandering (or following the mouse) */
+export function startAntV2(canvas: HTMLCanvasElement) {
+  const layer = new AntV2Layer(canvas)
+  const mouse = { x: -1, y: -1, on: false }
+  let raf = 0, last = performance.now()
+  const sync = () => {
+    const n = Math.max(1, Math.round(ANTV2.count))
+    while (layer.ants.length < n) layer.ants.push(new AntV2())
+    if (layer.ants.length > n) layer.ants.length = n
+  }
+  const loop = (now: number) => {
+    raf = requestAnimationFrame(loop)
+    const dt = Math.min(0.1, (now - last) / 1000)
+    last = now
+    sync()
+    for (const a of layer.ants) a.update(dt, layer.W, layer.H, mouse)
+    layer.draw()
+  }
+  const onMove = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect()
+    const k = r.width / (layer.W || 1) || 1
+    mouse.x = (e.clientX - r.left) / k
+    mouse.y = (e.clientY - r.top) / k
+    mouse.on = mouse.x >= 0 && mouse.y >= 0 && mouse.x <= layer.W && mouse.y <= layer.H
+  }
+  const ro = new ResizeObserver(() => layer.resize())
+  ro.observe(canvas)
+  window.addEventListener('pointermove', onMove)
+  raf = requestAnimationFrame(loop)
+  return {
+    stop: () => {
+      cancelAnimationFrame(raf)
+      ro.disconnect()
+      window.removeEventListener('pointermove', onMove)
+    },
+    newAnts: () => { layer.ants = [] },
+  }
+}
