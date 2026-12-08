@@ -372,7 +372,6 @@ const mix = (a: [number, number, number], b: [number, number, number], t: number
 const SOIL_RAMP = '.,:;=+*#%@'
 const STONE_RAMP = ' .:-=+*'
 const BEVEL_RAMP = '.,:;-=+*'
-const QUEEN = 'oO8@'
 
 const lineChar = (dx: number, dy: number) =>
   Math.abs(dx) > 2 * Math.abs(dy) ? '-' : Math.abs(dy) > 2 * Math.abs(dx) ? '|' : dx * dy > 0 ? '\\' : '/'
@@ -508,7 +507,7 @@ class Surface {
 
 /** an ant in the nest: an ant v2 that clings to the wall surface (floors, walls, ceilings) and
  *  walks along it the ant v2 way: walk a bit, stop now and then, sometimes turn around */
-type NestAnt = { ant: AntV2; surf: Surface; target: number; dir: 1 | -1; wait: number }
+type NestAnt = { ant: AntV2; surf: Surface; target: number; dir: 1 | -1; wait: number; home: [number, number] | null } // home = the queen's stretch of floor
 const LATENT: [number, number, number] = [9, 9, 9] // near black: only shows where a light falls
 
 /** moving parts of one panel (drawn every frame over the still picture) */
@@ -770,9 +769,8 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         if (fr < 0) continue
         const hs = hc(c * 3.1 + S.seed, fr * 1.7)
         if (role === 'queen') {
-          const qi = c - (cc - 1)
-          if (qi >= 0 && qi < QUEEN.length) extra.set(fr * cols + c, [QUEEN[qi], C.queen])
-          else if (Math.abs(c - cc) < 7 && hs < 0.8) extra.set(fr * cols + c, [hs < 0.5 ? 'o' : '.', C.brood])
+          // the queen herself is an ant v2 now; her eggs lie around the middle of the floor
+          if (Math.abs(c - cc) < 9 && Math.abs(c - cc) > 1 && hs < 0.7) extra.set(fr * cols + c, [hs < 0.45 ? 'o' : '.', C.brood])
         } else if (role === 'brood') {
           if (hs < 0.75) extra.set(fr * cols + c, ['oO0c'[Math.floor(hs * 5.3) % 4], C.brood])
           const mid = 1 - Math.abs(c - cc) / Math.max(1, (c1 - c0) / 2)
@@ -862,7 +860,20 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           const ant = new AntV2()
           const dir: 1 | -1 = hash(k, 6) < 0.5 ? 1 : -1
           ant.place(0, 0, dir > 0 ? 0 : Math.PI, Heff)
-          anim.ants.push({ ant, surf, target: 0, dir, wait: hash(k, 7) * 2 })
+          anim.ants.push({ ant, surf, target: 0, dir, wait: hash(k, 7) * 2, home: null })
+        }
+        // the queen: on the floor of the deepest finished room, among her eggs
+        let qi = -1
+        ns.rooms.forEach((r, k) => { if (fin.has(r) && (qi < 0 || base.rooms[k].cy > base.rooms[qi].cy)) qi = k })
+        if (qi >= 0) {
+          const r = base.rooms[qi]
+          let x = r.cx, y = r.cy
+          for (let i = 0; i < 400 && fieldAt(field, x, y) > field.gr; i++) y += field.gr * 0.5
+          const surf = new Surface(field, x, y, field.gr * 0.4, uW * 0.4)
+          const ant = new AntV2()
+          ant.queen = true
+          ant.place(0, 0, hash(qi, 3) < 0.5 ? 0 : Math.PI, Heff)
+          anim.ants.unshift({ ant, surf, target: 0, dir: 1, wait: 1, home: [-r.a * 0.45, r.a * 0.45] })
         }
         if (antCache.size > 12) antCache.clear()
         antCache.set(ck, { ants: anim.ants, field })
@@ -1165,11 +1176,17 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       return
     }
     if (Math.abs(ant.x - na.target) < bodyL * 0.3) {
-      if (Math.random() < ANTV2.pauseChance) na.wait = ANTV2.pause[0] + Math.random() * (ANTV2.pause[1] - ANTV2.pause[0])
-      if (Math.random() < 0.25) na.dir = (na.dir > 0 ? -1 : 1)
-      na.target = ant.x + na.dir * bodyL * (2 + Math.random() * 6)
+      if (na.home) {
+        // the queen: mostly rests, now and then a few slow steps on her own floor
+        if (Math.random() < 0.75) na.wait = (ANTV2.pause[0] + Math.random() * (ANTV2.pause[1] - ANTV2.pause[0])) * 3
+        na.target = na.home[0] + Math.random() * (na.home[1] - na.home[0])
+      } else {
+        if (Math.random() < ANTV2.pauseChance) na.wait = ANTV2.pause[0] + Math.random() * (ANTV2.pause[1] - ANTV2.pause[0])
+        if (Math.random() < 0.25) na.dir = (na.dir > 0 ? -1 : 1)
+        na.target = ant.x + na.dir * bodyL * (2 + Math.random() * 6)
+      }
     }
-    ant.walkTo(dt, Heff, na.target, 0, S.antSpeed, bodyL * 0.25)
+    ant.walkTo(dt, Heff, na.target, 0, S.antSpeed * ant.m.speed, bodyL * 0.25 * ant.m.size)
   }
 
   /** still picture + crystal light + water + crystals + lamps + ants */
@@ -1248,15 +1265,15 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         // The body is RIGID: one frame at the surface point under the ant, tilted like the line
         // between the surface under its back and its front (it tilts over corners, never stretches).
         // Only the feet sit exactly on the surface (blended by height: feet on it, body rigid).
-        const yOff = ANTV2.reach * ANTV2.legLength * Heff + ANTV2.bodySize * Heff * 0.3
-        const half = (S.antSize * a.u) / 2
+        const yOff = (ANTV2.reach * ANTV2.legLength * Heff * ant.m.legs + ANTV2.bodySize * Heff * 0.3) * ant.m.size
+        const half = ((S.antSize * a.u) / 2) * ant.m.size
         const qc = na.surf.at(ant.x), qa = na.surf.at(ant.x - half), qb = na.surf.at(ant.x + half)
         let tx = qb.x - qa.x, ty = qb.y - qa.y
         const tl = Math.hypot(tx, ty)
         if (tl < 1e-3) { tx = qc.tx; ty = qc.ty } else { tx /= tl; ty /= tl }
         let ux = -ty, uy = tx
         if (ux * qc.ux + uy * qc.uy < 0) { ux = -ux; uy = -uy }
-        const bh = ANTV2.bodyHeight * ANTV2.legLength * Heff
+        const bh = ANTV2.bodyHeight * ANTV2.legLength * Heff * ant.m.size * ant.m.legs
         const pj: Proj = {
           side: true,
           k: a.z,
@@ -1274,7 +1291,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           },
           ang: () => Math.atan2(ty, tx),
         }
-        drawAntV2At(ctx, ant, Heff, pj, sx, sy, antL * 1.8, font, a.x0, 0, [a.x0, 0, a.x0 + a.w, H])
+        drawAntV2At(ctx, ant, Heff, pj, sx, sy, antL * 1.8 * ant.m.size, font, a.x0, 0, [a.x0, 0, a.x0 + a.w, H])
         ctx.font = `${S.fontSize}px ${font}`
       }
       ctx.restore()

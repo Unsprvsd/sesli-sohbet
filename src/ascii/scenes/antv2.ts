@@ -51,6 +51,15 @@ export const ANTV2 = {
   margin: 0.1,
   followMouse: false,
   count: 3, // ants in the studio
+  studioQueen: true, // studio: the first ant is a queen
+  // ---- queen (bigger, long swollen gaster, bulky thorax, slow) ----
+  queenSize: 1.7, // x a worker
+  queenGaster: 1.55, // gaster size (x a worker's, relative to her body)
+  queenThorax: 1.25, // thorax length
+  queenThoraxH: 1.45, // thorax height (old wing muscles)
+  queenLegs: 0.85, // leg length (relative to her body)
+  queenSpeed: 0.3, // x a worker's speed
+  queenWings: false, // young queen with wings (a founding queen bites them off)
   // ---- in the nest (side view) ----
   nestScale: 1, // letter size in the nest compared to this study (1 = same look: letters grow with the zoom)
   nestColor: '#9a9a9a',
@@ -81,11 +90,20 @@ export class AntV2 {
   private wait = 0
   private t = Math.random() * 10
 
-  private L(H: number) { return ANTV2.legLength * H }
-  private br(H: number) { return ANTV2.bodySize * H }
+  /** queen or worker */
+  queen = false
+  /** body multipliers (1 = worker) */
+  get m() {
+    const S = ANTV2
+    return this.queen
+      ? { size: S.queenSize, gaster: S.queenGaster, thorax: S.queenThorax, thoraxH: S.queenThoraxH, legs: S.queenLegs, speed: S.queenSpeed, wings: S.queenWings }
+      : { size: 1, gaster: 1, thorax: 1, thoraxH: 1, legs: 1, speed: 1, wings: false }
+  }
+  private L(H: number) { return ANTV2.legLength * H * this.m.size * this.m.legs }
+  private br(H: number) { return ANTV2.bodySize * H * this.m.size }
   /** hip of leg i (0 front .. 2 hind) along the thorax */
   private hip(leg: Leg, H: number): P2 {
-    const br = this.br(H), f = [0.75, 0.38, 0.02][leg.i] * br * ANTV2.thorax / 0.75
+    const br = this.br(H), f = [0.75, 0.38, 0.02][leg.i] * br * (ANTV2.thorax / 0.75) * this.m.thorax
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading)
     return [this.x + fx * f - fy * leg.side * br * 0.28, this.y + fy * f + fx * leg.side * br * 0.28]
   }
@@ -174,7 +192,7 @@ export class AntV2 {
       const want = Math.atan2(this.target[1] - this.y, this.target[0] - this.x)
       const d = wrapAngle(want - this.heading)
       this.heading += Math.max(-S.turn * dt, Math.min(S.turn * dt, d))
-      v = S.speed * W * (0.35 + 0.65 * Math.max(0, Math.cos(d)))
+      v = S.speed * W * this.m.speed * (0.35 + 0.65 * Math.max(0, Math.cos(d)))
       this.x += Math.cos(this.heading) * v * dt
       this.y += Math.sin(this.heading) * v * dt
     }
@@ -248,17 +266,30 @@ export class AntV2 {
         h.stroke()
       }
     }
-    const th = S.thorax / 0.75
+    const M = this.m
+    const th = (S.thorax / 0.75) * M.thorax
     const sway = Math.sin(this.t * 3) * 0.04
+    const gF = -0.3 * br - 1.15 * br * M.gaster // gaster centre (bigger gaster reaches further back)
     // order: whichever part is further back on screen first
     const parts: [number, () => void][] = [
-      [-1.45 * br, () => part(-1.45 * br + sway * br, 1.15 * br, 0.82 * br, bz * 1.05)],
+      [gF, () => part(gF + sway * br, 1.15 * br * M.gaster, 0.82 * br * (1 + (M.gaster - 1) * 0.6), bz * 1.05)],
       [-0.42 * br, () => part(-0.42 * br, 0.22 * br, 0.2 * br, bz * 1.1)],
-      [0.38 * br * th, () => part(0.38 * br * th, 0.72 * br * th, 0.36 * br, bz * 1.12)],
+      [0.38 * br * th, () => part(0.38 * br * th, 0.72 * br * th, 0.36 * br * M.thoraxH, bz * 1.12)],
       [(0.38 + 0.72 + 0.4) * br * th, () => part((0.38 + 0.72) * br * th + 0.42 * br * S.headSize / 0.5, S.headSize * br, S.headSize * 0.88 * br, bz * 1.15)],
     ]
     if (!pr.side) parts.sort((p, q) => (fy >= 0 ? p[0] - q[0] : q[0] - p[0]))
     parts.forEach((p) => p[1]())
+    if (M.wings) {
+      // young queen: two thin wing outlines lying back over the gaster
+      h.strokeStyle = legStroke
+      h.lineWidth = Math.max(1, S.legWidth * 0.6 * wk)
+      for (const s of [-1, 1]) {
+        const [cx, cy] = at(gF * 0.75, s * br * 0.25, bz * 1.45)
+        h.beginPath()
+        h.ellipse(cx, cy, 1.5 * br * M.gaster * K, 0.42 * br * K, (pr.side ? pr.ang(this.x + fx * gF) : this.heading) + s * 0.12, 0, Math.PI * 2)
+        h.stroke()
+      }
+    }
 
     // jaws + elbowed antennae (from the head, sweeping)
     const headF = (0.38 + 0.72) * br * th + 0.42 * br * S.headSize / 0.5
@@ -343,7 +374,7 @@ export class AntV2 {
   }
   /** where the jaws are (for a carried crystal) */
   jaws(H: number, proj: Proj): P2 {
-    const S = ANTV2, br = this.br(H), th = S.thorax / 0.75
+    const S = ANTV2, br = this.br(H), th = (S.thorax / 0.75) * this.m.thorax
     const headF = (0.38 + 0.72) * br * th + 0.42 * br * S.headSize / 0.5
     return proj.pt(this.x + headF + S.headSize * br * 1.5, 0, this.L(H) * S.bodyHeight)
   }
@@ -439,6 +470,7 @@ export function startAntV2(canvas: HTMLCanvasElement) {
     const n = Math.max(1, Math.round(ANTV2.count))
     while (layer.ants.length < n) layer.ants.push(new AntV2())
     if (layer.ants.length > n) layer.ants.length = n
+    layer.ants.forEach((a, i) => { a.queen = i === 0 && ANTV2.studioQueen })
   }
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
@@ -498,7 +530,7 @@ export function drawAntV2At(ctx: CanvasRenderingContext2D, ant: AntV2, H: number
   font: string, gx: number, gy: number, clip: [number, number, number, number]) {
   const S = ANTV2
   // same letters-per-ant as the study (its stage is about REF_H tall): letters grow with the zoom
-  const fs = Math.max(4, Math.round(S.fontSize * S.nestScale * (H * (proj.k ?? 1)) / REF_H))
+  const fs = Math.max(4, Math.round(S.fontSize * S.nestScale * (H * (proj.k ?? 1) * ant.m.size) / REF_H))
   ctx.font = `${fs}px ${font}`
   ctx.textBaseline = 'top'
   const cw = ctx.measureText('M').width || fs * 0.6
