@@ -23,6 +23,8 @@ export const ANT = {
   bob: 0.01, // body up / down per step (body lengths)
   antennaSweep: 0.3, // rad
   antennaSpeed: 1.6, // sweeps / s
+  turnTime: 1.4, // s for a full turn around
+  tilt: 0.18, // view from a little above: far parts show higher
   size: 0.42, // body length (part of the stage width)
   fontSize: 5,
   lightFrom: 135, // degrees: 135 = top left
@@ -49,11 +51,15 @@ const TIBIA = [0.17, 0.16, 0.22]
 const TARSUS = [0.07, 0.06, 0.08]
 const OUT = [1, 0.3, -1] // which way the foot (tarsus) points
 const GROUND = 0.2 // feet line below the mesosoma centre
+const FOOT_Z = [0.2, 0.26, 0.24] // feet spread out to the side (3D)
+const HIP_Z = 0.035
 
+// parts in 3D (body lengths, facing right): x forward, y down, z = towards the viewer (left side)
 type Prim = {
-  k: 0 | 1 // 0 = ellipse (ax, ay, rx = r0, ry = r1, rot), 1 = capsule (ax, ay) -> (bx, by), radius r0 -> r1
-  ax: number; ay: number; bx: number; by: number; r0: number; r1: number; rot: number
-  layer: number; dim: number; part: number; col?: 'eye' | 'crystal'
+  k: 0 | 1 // 0 = ellipsoid (centre a, radii r0 (x), r1 (y), rz (z), tilt rot), 1 = capsule a -> b, radius r0 -> r1
+  ax: number; ay: number; az: number; bx: number; by: number; bz: number
+  r0: number; r1: number; rz: number; rot: number
+  part: number; col?: 'eye' | 'crystal'
 }
 
 /** knee for a two-part leg from hip (hx, hy) to ankle (ax, ay): the bend that puts the knee higher */
@@ -77,65 +83,67 @@ function footOf(phase: number, duty: number, stride: number, lift: number): { re
   return { rel: -stride / 2 + stride * ease(q), up: lift * Math.sin(Math.PI * q), down: false }
 }
 
-/** the ant's parts (body lengths, facing right) for one moment */
+/** the ant's parts (3D, body lengths, facing right) for one moment */
 function pose(S: typeof ANT, phase: number, duty: number, off: number[], stride: number, t: number, moving: boolean): { prims: Prim[]; down: boolean[] } {
   const prims: Prim[] = []
-  const E = (ax: number, ay: number, rx: number, ry: number, rot: number, layer: number, part: number, dim = 1, col?: Prim['col']) =>
-    prims.push({ k: 0, ax, ay, bx: 0, by: 0, r0: rx, r1: ry, rot, layer, dim, part, col })
-  const C = (ax: number, ay: number, bx: number, by: number, r0: number, r1: number, layer: number, part: number, dim = 1, col?: Prim['col']) =>
-    prims.push({ k: 1, ax, ay, bx, by, r0, r1, rot: 0, layer, dim, part, col })
+  const E = (ax: number, ay: number, az: number, rx: number, ry: number, rz: number, rot: number, part: number, col?: Prim['col']) =>
+    prims.push({ k: 0, ax, ay, az, bx: 0, by: 0, bz: 0, r0: rx, r1: ry, rz, rot, part, col })
+  const C = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, r0: number, r1: number, part: number, col?: Prim['col']) =>
+    prims.push({ k: 1, ax, ay, az, bx, by, bz, r0, r1, rz: 0, rot: 0, part, col })
   const run = S.mode === 'run'
   const carry = S.mode === 'carry'
   const bob = moving ? S.bob * Math.cos(phase * Math.PI * 4) : 0.003 * Math.sin(t * 2)
   const sway = moving ? 0.04 * Math.sin(phase * Math.PI * 2) : 0.03 * Math.sin(t * 1.1)
   const by = bob + (run ? -0.01 : 0)
 
-  // legs (far side first = behind the body)
+  // legs: each one bends in its own upright plane through hip and foot, knee up
   const down: boolean[] = []
-  for (let side = 1; side >= 0; side--) {
+  for (let side = 0; side < 2; side++) {
+    const sz = side === 0 ? 1 : -1 // 0 = left legs (towards the viewer at the start)
     for (let j = 0; j < 3; j++) {
       const li = side * 3 + j
       const f = footOf(phase + off[li], duty, moving ? stride : 0, moving ? S.lift : 0)
       down[li] = f.down
-      const far = side === 1
-      const hx = HIP[j][0] + (far ? 0.012 : 0), hy = HIP[j][1] + by + (far ? -0.012 : 0)
-      const fx = REST_X[j] + f.rel + (far ? 0.02 : 0), fy = GROUND - f.up - (far ? 0.012 : 0)
-      const ax = fx - OUT[j] * TARSUS[j] * 0.8, ay = fy - TARSUS[j] * 0.55
-      const [kx, ky] = knee(hx, hy, ax, ay, FEMUR[j], TIBIA[j])
-      const layer = far ? 0 : 2, dim = far ? S.farDim : 1, part = 10 + li
-      C(hx, hy, kx, ky, 0.02, 0.015, layer, part, dim)
-      C(kx, ky, ax, ay, 0.013, 0.008, layer, part, dim)
-      C(ax, ay, fx, fy, 0.007, 0.005, layer, part, dim)
+      const hx = HIP[j][0], hy = HIP[j][1] + by, hz = sz * HIP_Z
+      const fx = REST_X[j] + f.rel, fy = GROUND - f.up, fz = sz * FOOT_Z[j]
+      const ax = fx - OUT[j] * TARSUS[j] * 0.7, ay = fy - TARSUS[j] * 0.55, az = fz - sz * TARSUS[j] * 0.35
+      const dx = ax - hx, dz = az - hz, hd = Math.hypot(dx, dz) || 1e-6
+      const [kh, ky] = knee(0, hy, hd, ay, FEMUR[j], TIBIA[j])
+      const kx = hx + (dx / hd) * kh, kz = hz + (dz / hd) * kh
+      const part = 10 + li
+      C(hx, hy, hz, kx, ky, kz, 0.02, 0.015, part)
+      C(kx, ky, kz, ax, ay, az, 0.013, 0.008, part)
+      C(ax, ay, az, fx, fy, fz, 0.007, 0.005, part)
     }
   }
   // body: gaster, petiole (waist knob), mesosoma (thorax), neck, head
-  E(-0.3, 0.012 + by, 0.19, 0.125, -0.18 + sway, 1, 1)
-  C(-0.15, 0.012 + by, -0.075, 0.004 + by, 0.016, 0.016, 1, 2)
-  E(-0.115, -0.008 + by, 0.03, 0.046, 0.1, 1, 2)
-  E(-0.065, 0.002 + by, 0.042, 0.044, 0, 1, 3)
-  E(0.0, -0.01 + by, 0.11, 0.055, -0.08, 1, 3)
-  E(0.075, -0.02 + by, 0.06, 0.055, 0, 1, 3)
-  C(0.11, -0.02 + by, 0.16, -0.032 + by, 0.022, 0.022, 1, 4)
+  E(-0.3, 0.012 + by, 0, 0.19, 0.125, 0.14, -0.18 + sway, 1)
+  C(-0.15, 0.012 + by, 0, -0.075, 0.004 + by, 0, 0.016, 0.016, 2)
+  E(-0.115, -0.008 + by, 0, 0.03, 0.046, 0.025, 0.1, 2)
+  E(-0.065, 0.002 + by, 0, 0.042, 0.044, 0.04, 0, 3)
+  E(0.0, -0.01 + by, 0, 0.11, 0.055, 0.05, -0.08, 3)
+  E(0.075, -0.02 + by, 0, 0.06, 0.055, 0.052, 0, 3)
+  C(0.11, -0.02 + by, 0, 0.16, -0.032 + by, 0, 0.022, 0.022, 4)
   const hb = carry ? -0.02 : moving ? 0.004 * Math.sin(phase * Math.PI * 4) : 0
   const hx = 0.215, hy = -0.035 + by + hb
-  E(hx, hy, 0.08, 0.07, 0.15 + (carry ? -0.15 : 0), 1, 4)
-  E(hx + 0.008, hy - 0.026, 0.02, 0.016, 0, 1.5, 5, 1, 'eye')
-  // jaws
-  C(hx + 0.06, hy + 0.035, hx + 0.105, hy + 0.055, 0.012, 0.006, 1.6, 6)
-  C(hx + 0.055, hy + 0.045, hx + 0.095, hy + 0.068, 0.01, 0.005, 1.4, 6, 0.7)
-  if (carry) E(hx + 0.125, hy + 0.05, 0.035, 0.03, 0.5, 3, 7, 1, 'crystal')
-  // elbowed antennae: long scape up-forward, then the bent tip part (funiculus) down-forward
-  for (let side = 1; side >= 0; side--) {
-    const far = side === 1
-    const sw = S.antennaSweep * Math.sin(t * S.antennaSpeed * Math.PI * 2 + (far ? Math.PI : 0))
-    const bx = hx + 0.045 + (far ? 0.01 : 0), byy = hy - 0.045 + (far ? -0.01 : 0)
+  E(hx, hy, 0, 0.08, 0.07, 0.068, 0.15 + (carry ? -0.15 : 0), 4)
+  for (const sz of [1, -1]) {
+    E(hx + 0.008, hy - 0.026, sz * 0.052, 0.02, 0.016, 0.014, 0, 5, 'eye')
+    // jaws
+    C(hx + 0.06, hy + 0.035, sz * 0.025, hx + 0.105, hy + 0.055, sz * 0.012, 0.012, 0.006, 6)
+  }
+  if (carry) E(hx + 0.125, hy + 0.05, 0, 0.035, 0.03, 0.03, 0.5, 7, 'crystal')
+  // elbowed antennae: long scape up-forward and out, then the bent tip part (funiculus) down-forward
+  for (let side = 0; side < 2; side++) {
+    const sz = side === 0 ? 1 : -1
+    const sw = S.antennaSweep * Math.sin(t * S.antennaSpeed * Math.PI * 2 + (side ? Math.PI : 0))
+    const bx = hx + 0.045, byy = hy - 0.045, bz = sz * 0.03
     const a1 = -1.15 + sw * 0.5 + (carry ? 0.2 : 0)
-    const ex = bx + 0.16 * Math.cos(a1), ey = byy + 0.16 * Math.sin(a1)
+    const ex = bx + 0.16 * Math.cos(a1), ey = byy + 0.16 * Math.sin(a1), ez = bz + sz * 0.05
     const a2 = a1 + 1.75 + sw
-    const tx = ex + 0.2 * Math.cos(a2), ty = ey + 0.2 * Math.sin(a2)
-    const layer = far ? 0.5 : 2.5, dim = far ? S.farDim : 1, part = 20 + side
-    C(bx, byy, ex, ey, 0.009, 0.009, layer, part, dim)
-    C(ex, ey, tx, ty, 0.008, 0.012, layer, part, dim)
+    const tx = ex + 0.2 * Math.cos(a2), ty = ey + 0.2 * Math.sin(a2), tz = ez + sz * (0.04 + 0.03 * sw)
+    C(bx, byy, bz, ex, ey, ez, 0.009, 0.009, 20 + side)
+    C(ex, ey, ez, tx, ty, tz, 0.008, 0.012, 20 + side)
   }
   return { prims, down }
 }
@@ -152,7 +160,7 @@ export function startAnt(canvas: HTMLCanvasElement) {
   const S = ANT
   const font = getComputedStyle(canvas).fontFamily || 'monospace'
   let W = 0, H = 0, raf = 0, last = 0
-  let phase = 0, x = 0.3, face = 1, turn = -1, tSim = 0
+  let phase = 0, x = 0.3, yaw = 0, yawFrom = 0, turn = -1, tSim = 0
   const hist: boolean[][] = [] // step chart: one sample = which feet are down
   let histAcc = 0
 
@@ -181,19 +189,23 @@ export function startAnt(canvas: HTMLCanvasElement) {
     const v = S.mode === 'idle' ? 0 : S.speed * (run ? 2.4 : S.mode === 'carry' ? 0.7 : 1)
     const L = S.size * W
 
-    // walk across, turn around near the edges
-    let scaleX = 1
+    // walk across; near the edges turn around: a real turn around the up axis (yaw), eased,
+    // stepping on the spot. Halfway the ant faces you (or shows its back).
     if (turn >= 0) {
-      turn += dt / 0.7
-      if (turn >= 0.5 && turn - dt / 0.7 < 0.5) face = -face
-      scaleX = Math.abs(Math.cos(Math.PI * Math.min(1, turn)))
-      if (turn >= 1) turn = -1
-      phase += dt / 0.6 // stepping on the spot while turning
+      turn = Math.min(1, turn + dt / Math.max(0.2, S.turnTime))
+      const q = turn < 0.5 ? 4 * turn ** 3 : 1 - (-2 * turn + 2) ** 3 / 2
+      yaw = yawFrom + Math.PI * q
+      phase += dt / 0.6
+      if (turn >= 1) {
+        turn = -1
+        yaw = ((yawFrom + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2)
+      }
     } else if (v > 0) {
-      x += (face * v * L * dt) / W
+      const dir = Math.cos(yaw) >= 0 ? 1 : -1
+      x += (dir * v * L * dt) / W
       phase += dt / (stride / (v * duty))
-      const nose = x * W + face * 0.45 * L
-      if (nose > W * 0.97 || nose < W * 0.03) turn = 0
+      const nose = x * W + dir * 0.45 * L
+      if ((dir > 0 && nose > W * 0.97) || (dir < 0 && nose < W * 0.03)) { turn = 0; yawFrom = yaw }
     }
     const moving = turn >= 0 || v > 0
     const { prims, down } = pose(S, phase, duty, off, stride, tSim, moving)
@@ -206,19 +218,24 @@ export function startAnt(canvas: HTMLCanvasElement) {
       if (hist.length > 400) hist.shift()
     }
 
-    // screen placement: ground line, ceiling = upside down
+    // 3D -> screen: turn by yaw, look from a little above (far = higher), ceiling = upside down
     const ceil = S.mode === 'ceiling'
     const areaH = S.diagram ? H * 0.68 : H
     const groundY = ceil ? areaH * 0.22 : areaH * 0.78
     const flip = ceil ? -1 : 1
-    const sx = (lx: number) => x * W + face * scaleX * lx * L
-    const sy = (ly: number) => groundY + flip * (ly - GROUND) * L
-    const rotS = Math.sign(face * (scaleX || 1)) * flip
-    const P = prims.map((p) => ({
-      ...p,
-      ax: sx(p.ax), ay: sy(p.ay), bx: sx(p.bx), by: sy(p.by),
-      r0: p.k === 0 ? Math.max(0.5, p.r0 * L * scaleX) : p.r0 * L, r1: p.r1 * L, rot: p.rot * rotS,
-    }))
+    const cY = Math.cos(yaw), sY = Math.sin(yaw)
+    const proj = (px: number, py: number, pz: number): [number, number, number] => {
+      const xr = px * cY - pz * sY, d = px * sY + pz * cY
+      return [x * W + xr * L, groundY + flip * (py - GROUND) * L + d * S.tilt * L, d]
+    }
+    const P = prims.map((p) => {
+      const [ax, ay, da] = proj(p.ax, p.ay, p.az)
+      if (p.k === 0) {
+        return { ...p, ax, ay, bx: 0, by: 0, da, db: da, r0: Math.max(0.5, L * Math.hypot(p.r0 * cY, p.rz * sY)), r1: p.r1 * L, dr: Math.hypot(p.r0 * sY, p.rz * cY), rot: p.rot * cY * flip }
+      }
+      const [bx, by, db] = proj(p.bx, p.by, p.bz)
+      return { ...p, ax, ay, bx, by, da, db, r0: p.r0 * L, r1: p.r1 * L, dr: 0 }
+    })
 
     // per cell: top part (layer, then height), its normal
     ctx.fillStyle = '#000'
@@ -239,19 +256,21 @@ export function startAnt(canvas: HTMLCanvasElement) {
     const c0 = Math.max(0, Math.floor(x0 / cw) - 1), c1 = Math.min(Math.ceil(W / cw), Math.ceil(x1 / cw) + 1)
     const r0 = Math.max(0, Math.floor(y0 / lh) - 1), r1 = Math.min(Math.ceil(areaH / lh), Math.ceil(y1 / lh) + 1)
     const cols = c1 - c0, rows = r1 - r0
+    // per cell: the NEAREST surface (depth buffer), its normal and how bright its depth is
     const part = new Int16Array(cols * rows).fill(-1)
-    const lay = new Float32Array(cols * rows)
+    const dep = new Float32Array(cols * rows)
+    const dimA = new Float32Array(cols * rows)
     const nxA = new Float32Array(cols * rows), nyA = new Float32Array(cols * rows), nzA = new Float32Array(cols * rows)
     const pi = new Int16Array(cols * rows)
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const px = (c0 + c + 0.5) * cw, py = (r0 + r + 0.5) * lh
-        let best = -1, bl = -1, bz = 0, bnx = 0, bny = 0, bnz = 0
+        let best = -1, bd = -1e9, bnx = 0, bny = 0, bnz = 0
         for (let k = 0; k < P.length; k++) {
           const b = box[k]
           if (px < b[0] || px > b[2] || py < b[1] || py > b[3]) continue
           const p = P[k]
-          let z = 0, nx = 0, ny = 0
+          let z = 0, nx = 0, ny = 0, d = 0
           if (p.k === 0) {
             const dx = px - p.ax, dy = py - p.ay
             const cs = Math.cos(p.rot), sn = Math.sin(p.rot)
@@ -261,24 +280,27 @@ export function startAnt(canvas: HTMLCanvasElement) {
             z = Math.sqrt(1 - d2)
             nx = u * cs - w * sn
             ny = u * sn + w * cs
+            d = p.da + z * p.dr
           } else {
             const vx = p.bx - p.ax, vy = p.by - p.ay
             const l2 = vx * vx + vy * vy || 1
             const tt = Math.max(0, Math.min(1, ((px - p.ax) * vx + (py - p.ay) * vy) / l2))
             const qx = p.ax + vx * tt, qy = p.ay + vy * tt
             const rr = p.r0 + (p.r1 - p.r0) * tt
-            const d = Math.hypot(px - qx, py - qy)
-            if (d >= rr) continue
-            z = Math.sqrt(1 - (d / rr) ** 2)
+            const dd = Math.hypot(px - qx, py - qy)
+            if (dd >= rr) continue
+            z = Math.sqrt(1 - (dd / rr) ** 2)
             nx = (px - qx) / rr
             ny = (py - qy) / rr
+            d = p.da + (p.db - p.da) * tt + (z * rr) / L
           }
-          if (p.layer > bl || (p.layer === bl && z > bz)) { best = k; bl = p.layer; bz = z; bnx = nx; bny = ny; bnz = z }
+          if (d > bd) { best = k; bd = d; bnx = nx; bny = ny; bnz = z }
         }
         const i = r * cols + c
         if (best >= 0) {
           part[i] = P[best].part
-          lay[i] = bl
+          dep[i] = bd
+          dimA[i] = bd >= -0.02 ? 1 : Math.max(S.farDim, 1 - ((-bd - 0.02) / 0.2) * (1 - S.farDim))
           pi[i] = best
           nxA[i] = bnx; nyA[i] = bny; nzA[i] = bnz
         }
@@ -304,20 +326,20 @@ export function startAnt(canvas: HTMLCanvasElement) {
         const p = P[pi[i]]
         const nx = nxA[i], ny = nyA[i], nz = nzA[i]
         const lam = Math.max(0, nx * lx + ny * ly + nz * lzn)
-        const br = (0.18 + 0.82 * lam) * p.dim
+        const br = (0.18 + 0.82 * lam) * dimA[i]
         // outline: a 4-neighbour is empty or belongs to a part BEHIND this one
         let gx = 0, gy = 0, edge = false
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const cc = c + dx, rr = r + dy
           const j = cc >= 0 && rr >= 0 && cc < cols && rr < rows ? rr * cols + cc : -1
-          if (j < 0 || part[j] < 0 || (part[j] !== part[i] && lay[j] < lay[i])) { edge = true; gx += dx; gy += dy }
+          if (j < 0 || part[j] < 0 || (part[j] !== part[i] && dep[j] < dep[i] - 0.01)) { edge = true; gx += dx; gy += dy }
         }
         if (p.col === 'eye') { put(c, r, nz > 0.8 && nx * lx + ny * ly > 0.2 ? '.' : 'o', [70, 70, 70], 1); continue }
         if (p.col === 'crystal') { put(c, r, edge ? '*' : '+', cryC, 0.7 + 0.3 * lam); continue }
-        if (edge && (gx || gy)) { put(c, r, edgeChar(-gx, -gy), bodyC, (0.55 + 0.45 * lam) * p.dim); continue }
+        if (edge && (gx || gy)) { put(c, r, edgeChar(-gx, -gy), bodyC, (0.55 + 0.45 * lam) * dimA[i]); continue }
         // a few white shine letters where the light hits straight on
         const spec = Math.pow(Math.max(0, nx * lx * 0.5 + ny * ly * 0.5 + nz * 0.85), 24)
-        if (spec * S.shine > 0.5 && p.dim > 0.9) { put(c, r, '@', [255, 255, 255], 1); continue }
+        if (spec * S.shine > 0.5 && dimA[i] > 0.9) { put(c, r, '@', [255, 255, 255], 1); continue }
         put(c, r, RAMP[Math.min(RAMP.length - 1, Math.floor(br * RAMP.length))], bodyC, Math.max(0.25, br))
       }
     }
@@ -414,7 +436,7 @@ export function startAnt(canvas: HTMLCanvasElement) {
   raf = requestAnimationFrame(frame)
   return {
     stop: () => cancelAnimationFrame(raf),
-    turnNow: () => { if (turn < 0) turn = 0 },
+    turnNow: () => { if (turn < 0) { turn = 0; yawFrom = yaw } },
     setMode: (m: string) => { S.mode = m },
   }
 }
