@@ -11,7 +11,7 @@
 // shape of the planted feet. Settings: ANT (final values: src/ascii/final.json "ant").
 
 import { applyFinal } from '../tune'
-import { edgeChar, hash } from './antnest'
+import { edgeChar, hash } from './antShared'
 
 export const ANT = {
   mode: 'walk', // walk | run | idle | carry | ceiling
@@ -84,14 +84,14 @@ function footOf(phase: number, duty: number, stride: number, lift: number): { re
 }
 
 /** the ant's parts (3D, body lengths, facing right) for one moment */
-function pose(S: typeof ANT, phase: number, duty: number, off: number[], stride: number, t: number, moving: boolean): { prims: Prim[]; down: boolean[] } {
+function pose(S: typeof ANT, mode: string, phase: number, duty: number, off: number[], stride: number, t: number, moving: boolean): { prims: Prim[]; down: boolean[] } {
   const prims: Prim[] = []
   const E = (ax: number, ay: number, az: number, rx: number, ry: number, rz: number, rot: number, part: number, col?: Prim['col']) =>
     prims.push({ k: 0, ax, ay, az, bx: 0, by: 0, bz: 0, r0: rx, r1: ry, rz, rot, part, col })
   const C = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, r0: number, r1: number, part: number, col?: Prim['col']) =>
     prims.push({ k: 1, ax, ay, az, bx, by, bz, r0, r1, rz: 0, rot: 0, part, col })
-  const run = S.mode === 'run'
-  const carry = S.mode === 'carry'
+  const run = mode === 'run'
+  const carry = mode === 'carry'
   const bob = moving ? S.bob * Math.cos(phase * Math.PI * 4) : 0.003 * Math.sin(t * 2)
   const sway = moving ? 0.04 * Math.sin(phase * Math.PI * 2) : 0.03 * Math.sin(t * 1.1)
   const by = bob + (run ? -0.01 : 0)
@@ -154,6 +154,156 @@ const hex = (h: string): [number, number, number] => {
 }
 const RAMP = '.:-=+*#%'
 
+/** gait numbers for a mode (shared with the nest's ants) */
+export function antGait(mode: string) {
+  const g = GAITS[ANT.gait] ?? GAITS.tripod
+  const run = mode === 'run'
+  return { duty: run ? 0.4 : g.duty, off: run ? GAITS.tripod.off : g.off, stride: ANT.stride * (run ? 1.3 : 1) }
+}
+
+export type AntDraw = {
+  x: number; y: number // screen point under the ant (on the ground, below the thorax)
+  L: number // body length (px)
+  yaw: number // 0 = facing right, PI = facing left (turns go through 3D)
+  pitch: number // tilt in the screen plane (walking up / down a slope)
+  flip?: number // -1 = upside down (ceiling)
+  phase: number; t: number; moving: boolean; mode?: string
+  cw: number; lh: number // letter cell (ctx.font must already be set)
+  gx?: number; gy?: number // letter grid origin
+  back?: boolean // black cell behind every ant letter (readable on busy ground)
+  clip?: [number, number, number, number]
+}
+
+/** draws one 3D ant in letters (the walk study and the nest use this). Returns which feet are down
+ *  and where the carried crystal is. Look + gait come from ANT (studio "ant (walk study)"). */
+export function drawAnt3D(ctx: CanvasRenderingContext2D, o: AntDraw): { down: boolean[]; crystal: [number, number] | null } {
+  const S = ANT
+  const mode = o.mode ?? 'walk'
+  const { duty, off, stride } = antGait(mode)
+  const { prims, down } = pose(S, mode, o.phase, duty, off, stride, o.t, o.moving)
+  const L = o.L, flip = o.flip ?? 1, cw = o.cw, lh = o.lh
+  const gx = o.gx ?? 0, gy = o.gy ?? 0
+  const clip = o.clip ?? [-1e9, -1e9, 1e9, 1e9]
+  const cY = Math.cos(o.yaw), sY = Math.sin(o.yaw), cP = Math.cos(o.pitch), sP = Math.sin(o.pitch)
+  const minR = 0.5 * Math.max(cw, lh) // thin legs / antennae stay one unbroken letter line
+  const proj = (px: number, py: number, pz: number): [number, number, number] => {
+    const xr = px * cY - pz * sY, d = px * sY + pz * cY
+    const rx = xr * L, ry = flip * (py - GROUND) * L + d * S.tilt * L
+    return [o.x + rx * cP - ry * sP, o.y + rx * sP + ry * cP, d]
+  }
+  const P = prims.map((p) => {
+    const [ax, ay, da] = proj(p.ax, p.ay, p.az)
+    if (p.k === 0) {
+      return { ...p, ax, ay, bx: 0, by: 0, da, db: da, r0: Math.max(0.5, L * Math.hypot(p.r0 * cY, p.rz * sY)), r1: p.r1 * L, dr: Math.hypot(p.r0 * sY, p.rz * cY), rot: p.rot * cY * flip + o.pitch }
+    }
+    const [bx, by, db] = proj(p.bx, p.by, p.bz)
+    return { ...p, ax, ay, bx, by, da, db, r0: Math.max(minR, p.r0 * L), r1: Math.max(minR, p.r1 * L), dr: 0 }
+  })
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
+  const box = P.map((p) => {
+    const r = Math.max(p.r0, p.r1)
+    const b = p.k === 0
+      ? [p.ax - r, p.ay - r, p.ax + r, p.ay + r]
+      : [Math.min(p.ax, p.bx) - r, Math.min(p.ay, p.by) - r, Math.max(p.ax, p.bx) + r, Math.max(p.ay, p.by) + r]
+    x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3])
+    return b
+  })
+  x0 = Math.max(x0, clip[0]); y0 = Math.max(y0, clip[1]); x1 = Math.min(x1, clip[2]); y1 = Math.min(y1, clip[3])
+  const cr = P.find((p) => p.col === 'crystal')
+  const crystal: [number, number] | null = cr ? [cr.ax, cr.ay] : null
+  if (x1 <= x0 || y1 <= y0) return { down, crystal }
+  const c0 = Math.floor((x0 - gx) / cw) - 1, c1 = Math.ceil((x1 - gx) / cw) + 1
+  const r0 = Math.floor((y0 - gy) / lh) - 1, r1 = Math.ceil((y1 - gy) / lh) + 1
+  const cols = c1 - c0, rows = r1 - r0
+  // per cell: the NEAREST surface (depth buffer), its normal and how bright its depth is
+  const part = new Int16Array(cols * rows).fill(-1)
+  const dep = new Float32Array(cols * rows)
+  const dimA = new Float32Array(cols * rows)
+  const nxA = new Float32Array(cols * rows), nyA = new Float32Array(cols * rows), nzA = new Float32Array(cols * rows)
+  const pi = new Int16Array(cols * rows)
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const px = gx + (c0 + c + 0.5) * cw, py = gy + (r0 + r + 0.5) * lh
+      let best = -1, bd = -1e9, bnx = 0, bny = 0, bnz = 0
+      for (let k = 0; k < P.length; k++) {
+        const b = box[k]
+        if (px < b[0] || px > b[2] || py < b[1] || py > b[3]) continue
+        const p = P[k]
+        let z = 0, nx = 0, ny = 0, d = 0
+        if (p.k === 0) {
+          const dx = px - p.ax, dy = py - p.ay
+          const cs = Math.cos(p.rot), sn = Math.sin(p.rot)
+          const u = (dx * cs + dy * sn) / p.r0, w = (-dx * sn + dy * cs) / p.r1
+          const d2 = u * u + w * w
+          if (d2 >= 1) continue
+          z = Math.sqrt(1 - d2)
+          nx = u * cs - w * sn
+          ny = u * sn + w * cs
+          d = p.da + z * p.dr
+        } else {
+          const vx = p.bx - p.ax, vy = p.by - p.ay
+          const l2 = vx * vx + vy * vy || 1
+          const tt = Math.max(0, Math.min(1, ((px - p.ax) * vx + (py - p.ay) * vy) / l2))
+          const qx = p.ax + vx * tt, qy = p.ay + vy * tt
+          const rr = p.r0 + (p.r1 - p.r0) * tt
+          const dd = Math.hypot(px - qx, py - qy)
+          if (dd >= rr) continue
+          z = Math.sqrt(1 - (dd / rr) ** 2)
+          nx = (px - qx) / rr
+          ny = (py - qy) / rr
+          d = p.da + (p.db - p.da) * tt + (z * rr) / L
+        }
+        if (d > bd) { best = k; bd = d; bnx = nx; bny = ny; bnz = z }
+      }
+      const i = r * cols + c
+      if (best >= 0) {
+        part[i] = P[best].part
+        dep[i] = bd
+        dimA[i] = bd >= -0.02 ? 1 : Math.max(S.farDim, 1 - ((-bd - 0.02) / 0.2) * (1 - S.farDim))
+        pi[i] = best
+        nxA[i] = bnx; nyA[i] = bny; nzA[i] = bnz
+      }
+    }
+  }
+  // letters: outline where the part ends (or a nearer part starts), shaded letters inside
+  const la = (S.lightFrom * Math.PI) / 180
+  let lx = Math.cos(la), ly = -Math.sin(la)
+  const lz = 0.8, ln = Math.hypot(lx, ly, lz)
+  lx /= ln; ly /= ln
+  const lzn = lz / ln
+  const bodyC = hex(S.body), cryC = hex(S.crystal)
+  const put = (c: number, r: number, ch: string, rgb: [number, number, number], k: number) => {
+    const X = gx + (c0 + c) * cw, Y = gy + (r0 + r) * lh
+    if (o.back) { ctx.fillStyle = '#000'; ctx.fillRect(X - 0.5, Y, cw + 1, lh) }
+    const kk = Math.max(0, Math.min(1, k))
+    ctx.fillStyle = `rgb(${(rgb[0] * kk) | 0},${(rgb[1] * kk) | 0},${(rgb[2] * kk) | 0})`
+    ctx.fillText(ch, X, Y)
+  }
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c
+      if (part[i] < 0) continue
+      const p = P[pi[i]]
+      const nx = nxA[i], ny = nyA[i], nz = nzA[i]
+      const lam = Math.max(0, nx * lx + ny * ly + nz * lzn)
+      const br = (0.18 + 0.82 * lam) * dimA[i]
+      let gxx = 0, gyy = 0, edge = false
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const cc = c + dx, rr = r + dy
+        const j = cc >= 0 && rr >= 0 && cc < cols && rr < rows ? rr * cols + cc : -1
+        if (j < 0 || part[j] < 0 || (part[j] !== part[i] && dep[j] < dep[i] - 0.01)) { edge = true; gxx += dx; gyy += dy }
+      }
+      if (p.col === 'eye') { put(c, r, nz > 0.8 && nx * lx + ny * ly > 0.2 ? '.' : 'o', [70, 70, 70], 1); continue }
+      if (p.col === 'crystal') { put(c, r, edge ? '*' : '+', cryC, 0.7 + 0.3 * lam); continue }
+      if (edge && (gxx || gyy)) { put(c, r, edgeChar(-gxx, -gyy), bodyC, (0.55 + 0.45 * lam) * dimA[i]); continue }
+      const spec = Math.pow(Math.max(0, nx * lx * 0.5 + ny * ly * 0.5 + nz * 0.85), 24)
+      if (spec * S.shine > 0.5 && dimA[i] > 0.9) { put(c, r, '@', [255, 255, 255], 1); continue }
+      put(c, r, RAMP[Math.min(RAMP.length - 1, Math.floor(br * RAMP.length))], bodyC, Math.max(0.25, br))
+    }
+  }
+  return { down, crystal }
+}
+
 /** Runs the ant study on a canvas (sized by CSS). */
 export function startAnt(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')!
@@ -208,7 +358,17 @@ export function startAnt(canvas: HTMLCanvasElement) {
       if ((dir > 0 && nose > W * 0.97) || (dir < 0 && nose < W * 0.03)) { turn = 0; yawFrom = yaw }
     }
     const moving = turn >= 0 || v > 0
-    const { prims, down } = pose(S, phase, duty, off, stride, tSim, moving)
+    const ceil = S.mode === 'ceiling'
+    const areaH = S.diagram ? H * 0.68 : H
+    const groundY = ceil ? areaH * 0.22 : areaH * 0.78
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, W, H)
+    ctx.font = `${S.fontSize}px ${font}`
+    ctx.textBaseline = 'top'
+    const cw = ctx.measureText('M').width || S.fontSize * 0.6
+    const lh = S.fontSize
+    const res = drawAnt3D(ctx, { x: x * W, y: groundY, L, yaw, pitch: 0, flip: ceil ? -1 : 1, phase, t: tSim, moving, mode: S.mode, cw, lh, clip: [0, 0, W, areaH] })
+    const down = res.down
 
     // step chart samples (30 / s of ant time)
     histAcc += dt
@@ -216,132 +376,6 @@ export function startAnt(canvas: HTMLCanvasElement) {
       histAcc -= 1 / 30
       hist.push(down.slice())
       if (hist.length > 400) hist.shift()
-    }
-
-    // 3D -> screen: turn by yaw, look from a little above (far = higher), ceiling = upside down
-    const ceil = S.mode === 'ceiling'
-    const areaH = S.diagram ? H * 0.68 : H
-    const groundY = ceil ? areaH * 0.22 : areaH * 0.78
-    const flip = ceil ? -1 : 1
-    const cY = Math.cos(yaw), sY = Math.sin(yaw)
-    const proj = (px: number, py: number, pz: number): [number, number, number] => {
-      const xr = px * cY - pz * sY, d = px * sY + pz * cY
-      return [x * W + xr * L, groundY + flip * (py - GROUND) * L + d * S.tilt * L, d]
-    }
-    const P = prims.map((p) => {
-      const [ax, ay, da] = proj(p.ax, p.ay, p.az)
-      if (p.k === 0) {
-        return { ...p, ax, ay, bx: 0, by: 0, da, db: da, r0: Math.max(0.5, L * Math.hypot(p.r0 * cY, p.rz * sY)), r1: p.r1 * L, dr: Math.hypot(p.r0 * sY, p.rz * cY), rot: p.rot * cY * flip }
-      }
-      const [bx, by, db] = proj(p.bx, p.by, p.bz)
-      return { ...p, ax, ay, bx, by, da, db, r0: p.r0 * L, r1: p.r1 * L, dr: 0 }
-    })
-
-    // per cell: top part (layer, then height), its normal
-    ctx.fillStyle = '#000'
-    ctx.fillRect(0, 0, W, H)
-    ctx.font = `${S.fontSize}px ${font}`
-    ctx.textBaseline = 'top'
-    const cw = ctx.measureText('M').width || S.fontSize * 0.6
-    const lh = S.fontSize
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
-    const box = P.map((p) => {
-      const r = Math.max(p.r0, p.r1)
-      const b = p.k === 0
-        ? [p.ax - Math.max(p.r0, p.r1), p.ay - Math.max(p.r0, p.r1), p.ax + Math.max(p.r0, p.r1), p.ay + Math.max(p.r0, p.r1)]
-        : [Math.min(p.ax, p.bx) - r, Math.min(p.ay, p.by) - r, Math.max(p.ax, p.bx) + r, Math.max(p.ay, p.by) + r]
-      x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3])
-      return b
-    })
-    const c0 = Math.max(0, Math.floor(x0 / cw) - 1), c1 = Math.min(Math.ceil(W / cw), Math.ceil(x1 / cw) + 1)
-    const r0 = Math.max(0, Math.floor(y0 / lh) - 1), r1 = Math.min(Math.ceil(areaH / lh), Math.ceil(y1 / lh) + 1)
-    const cols = c1 - c0, rows = r1 - r0
-    // per cell: the NEAREST surface (depth buffer), its normal and how bright its depth is
-    const part = new Int16Array(cols * rows).fill(-1)
-    const dep = new Float32Array(cols * rows)
-    const dimA = new Float32Array(cols * rows)
-    const nxA = new Float32Array(cols * rows), nyA = new Float32Array(cols * rows), nzA = new Float32Array(cols * rows)
-    const pi = new Int16Array(cols * rows)
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const px = (c0 + c + 0.5) * cw, py = (r0 + r + 0.5) * lh
-        let best = -1, bd = -1e9, bnx = 0, bny = 0, bnz = 0
-        for (let k = 0; k < P.length; k++) {
-          const b = box[k]
-          if (px < b[0] || px > b[2] || py < b[1] || py > b[3]) continue
-          const p = P[k]
-          let z = 0, nx = 0, ny = 0, d = 0
-          if (p.k === 0) {
-            const dx = px - p.ax, dy = py - p.ay
-            const cs = Math.cos(p.rot), sn = Math.sin(p.rot)
-            const u = (dx * cs + dy * sn) / p.r0, w = (-dx * sn + dy * cs) / p.r1
-            const d2 = u * u + w * w
-            if (d2 >= 1) continue
-            z = Math.sqrt(1 - d2)
-            nx = u * cs - w * sn
-            ny = u * sn + w * cs
-            d = p.da + z * p.dr
-          } else {
-            const vx = p.bx - p.ax, vy = p.by - p.ay
-            const l2 = vx * vx + vy * vy || 1
-            const tt = Math.max(0, Math.min(1, ((px - p.ax) * vx + (py - p.ay) * vy) / l2))
-            const qx = p.ax + vx * tt, qy = p.ay + vy * tt
-            const rr = p.r0 + (p.r1 - p.r0) * tt
-            const dd = Math.hypot(px - qx, py - qy)
-            if (dd >= rr) continue
-            z = Math.sqrt(1 - (dd / rr) ** 2)
-            nx = (px - qx) / rr
-            ny = (py - qy) / rr
-            d = p.da + (p.db - p.da) * tt + (z * rr) / L
-          }
-          if (d > bd) { best = k; bd = d; bnx = nx; bny = ny; bnz = z }
-        }
-        const i = r * cols + c
-        if (best >= 0) {
-          part[i] = P[best].part
-          dep[i] = bd
-          dimA[i] = bd >= -0.02 ? 1 : Math.max(S.farDim, 1 - ((-bd - 0.02) / 0.2) * (1 - S.farDim))
-          pi[i] = best
-          nxA[i] = bnx; nyA[i] = bny; nzA[i] = bnz
-        }
-      }
-    }
-
-    // letters: outline where the part ends (or a nearer part starts), shaded letters inside
-    const la = (S.lightFrom * Math.PI) / 180
-    let lx = Math.cos(la), ly = -Math.sin(la)
-    const lz = 0.8, ln = Math.hypot(lx, ly, lz)
-    lx /= ln; ly /= ln
-    const lzn = lz / ln
-    const bodyC = hex(S.body), cryC = hex(S.crystal)
-    const put = (c: number, r: number, ch: string, rgb: [number, number, number], k: number) => {
-      const kk = Math.max(0, Math.min(1, k))
-      ctx.fillStyle = `rgb(${(rgb[0] * kk) | 0},${(rgb[1] * kk) | 0},${(rgb[2] * kk) | 0})`
-      ctx.fillText(ch, (c0 + c) * cw, (r0 + r) * lh)
-    }
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const i = r * cols + c
-        if (part[i] < 0) continue
-        const p = P[pi[i]]
-        const nx = nxA[i], ny = nyA[i], nz = nzA[i]
-        const lam = Math.max(0, nx * lx + ny * ly + nz * lzn)
-        const br = (0.18 + 0.82 * lam) * dimA[i]
-        // outline: a 4-neighbour is empty or belongs to a part BEHIND this one
-        let gx = 0, gy = 0, edge = false
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const cc = c + dx, rr = r + dy
-          const j = cc >= 0 && rr >= 0 && cc < cols && rr < rows ? rr * cols + cc : -1
-          if (j < 0 || part[j] < 0 || (part[j] !== part[i] && dep[j] < dep[i] - 0.01)) { edge = true; gx += dx; gy += dy }
-        }
-        if (p.col === 'eye') { put(c, r, nz > 0.8 && nx * lx + ny * ly > 0.2 ? '.' : 'o', [70, 70, 70], 1); continue }
-        if (p.col === 'crystal') { put(c, r, edge ? '*' : '+', cryC, 0.7 + 0.3 * lam); continue }
-        if (edge && (gx || gy)) { put(c, r, edgeChar(-gx, -gy), bodyC, (0.55 + 0.45 * lam) * dimA[i]); continue }
-        // a few white shine letters where the light hits straight on
-        const spec = Math.pow(Math.max(0, nx * lx * 0.5 + ny * ly * 0.5 + nz * 0.85), 24)
-        if (spec * S.shine > 0.5 && dimA[i] > 0.9) { put(c, r, '@', [255, 255, 255], 1); continue }
-        put(c, r, RAMP[Math.min(RAMP.length - 1, Math.floor(br * RAMP.length))], bodyC, Math.max(0.25, br))
-      }
     }
 
     // ground (or ceiling) line + faint soil dots
@@ -353,14 +387,15 @@ export function startAnt(canvas: HTMLCanvasElement) {
       for (let c = 0; c < Math.ceil(W / cw); c++) if (hash(c, r) < 0.05) ctx.fillText('.', c * cw, r * lh)
     if (S.mode === 'carry') {
       // the carried crystal glows
-      const cr = P.find((p) => p.col === 'crystal')
+      const cr = res.crystal
+      const cryC = hex(S.crystal)
       if (cr) {
-        const gl = ctx.createRadialGradient(cr.ax, cr.ay, 0, cr.ax, cr.ay, L * 0.25)
+        const gl = ctx.createRadialGradient(cr[0], cr[1], 0, cr[0], cr[1], L * 0.25)
         gl.addColorStop(0, `rgba(${cryC.join(',')},0.18)`)
         gl.addColorStop(1, `rgba(${cryC.join(',')},0)`)
         ctx.globalCompositeOperation = 'lighter'
         ctx.fillStyle = gl
-        ctx.fillRect(cr.ax - L * 0.25, cr.ay - L * 0.25, L * 0.5, L * 0.5)
+        ctx.fillRect(cr[0] - L * 0.25, cr[1] - L * 0.25, L * 0.5, L * 0.5)
         ctx.globalCompositeOperation = 'source-over'
       }
     }

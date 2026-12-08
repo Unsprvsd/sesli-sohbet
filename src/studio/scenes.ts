@@ -738,6 +738,7 @@ export const SCENES: Scene[] = [
         n('workers', 'worker ants (no crystal)', 0, 60, 1),
         n('carryLight', 'carried light radius (px)', 0, 80, 1),
         n('antSpeed', 'ant speed (px / s)', 1, 80, 1),
+        n('antSize', 'ant size', 0.5, 8, 0.1, '3D ant once it is 22 px or bigger (zoom in)'),
         color('ant', 'ant colour')),
       ...grp('water pools',
         n('pools', 'how many', 0, 8, 1), n('poolSize', 'size', 0.3, 3, 0.05), n('poolFill', 'how full', 0.1, 1, 0.01),

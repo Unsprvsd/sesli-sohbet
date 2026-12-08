@@ -8,6 +8,8 @@
 // (start / middle / full). Settings: ANTNEST (final values: src/ascii/final.json "antnest").
 
 import { applyFinal } from '../tune'
+import { hash, edgeChar } from './antShared'
+import { ANT, antGait, drawAnt3D } from './ant'
 
 export const ANTNEST = {
   seed: 1,
@@ -67,6 +69,7 @@ export const ANTNEST = {
   workers: 10, // ants walking without a crystal
   carryLight: 26, // px
   antSpeed: 15, // px / s
+  antSize: 2.2, // ant length (1 = 1 % of the nest); the 3D ant shows once it is 22 px or bigger
   ant: '#ffffff',
   stoneEdge: '#a3a3a3',
   stoneFill: '#4a4a4a',
@@ -108,10 +111,6 @@ function rng(seed: number) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-}
-export const hash = (x: number, y: number) => {
-  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453
-  return n - Math.floor(n)
 }
 /** smooth value noise 0..1 */
 function vnoise(x: number, y: number) {
@@ -377,40 +376,18 @@ const STONE_RAMP = ' .:-=+*'
 const BEVEL_RAMP = '.,:;-=+*'
 const QUEEN = 'oO8@'
 
-/** letter for an edge cell; (gx, gy) points to the open side */
-export function edgeChar(gx: number, gy: number) {
-  const tx = -gy, ty = gx
-  const ax = Math.abs(tx), ay = Math.abs(ty)
-  if (ax > ay * 2.2) return gy > 0 ? '_' : '‾'
-  if (ay > ax * 2.2) return gx > 0 ? '(' : ')'
-  return tx * ty > 0 ? '\\' : '/'
-}
 const lineChar = (dx: number, dy: number) =>
   Math.abs(dx) > 2 * Math.abs(dy) ? '-' : Math.abs(dy) > 2 * Math.abs(dx) ? '|' : dx * dy > 0 ? '\\' : '/'
 
 /** an ant carrying a crystal: walks a path (corridor, then across a room floor, then the next corridor) */
-type Carrier = { path: [number, number][]; cum: number[]; d: number; edge: Tunnel | null; to: number; next: Tunnel | null; rest: number; x: number; y: number; face: number; carry: boolean } // x, y = nest (world) coordinates
-// side-view ants for the zoom view, facing right; two leg frames each (legs swap while walking).
-// head = column of the head, headRow = its row (the carried crystal goes in front of it)
-type AntSprite = { head: number; headRow: number; frames: string[][] }
-const ANT_M: AntSprite = {
-  head: 6, headRow: 1,
-  frames: [
-    ['     _,', ' (O)=o@', '  /\\/\\ '],
-    ['     _,', ' (O)=o@', '  \\/\\/ '],
-  ],
+type Carrier = {
+  path: [number, number][]; pr: number[] // path + corridor radius at each point
+  cum: number[]; d: number; edge: Tunnel | null; to: number; next: Tunnel | null; rest: number
+  x: number; y: number // on the path (nest coordinates)
+  gx: number; gy: number // feet: on the corridor floor below the path
+  yaw: number; pitch: number; phase: number // 3D ant: facing (turns smoothly), slope tilt, step cycle
+  carry: boolean
 }
-const ANT_BIG: AntSprite = {
-  head: 12, headRow: 2,
-  frames: [
-    ['           _,  ', '  .-~-.   /    ', ' (%%%%%)=(%)@> ', "  `-~-'  /|\\   ", '        / | \\  '],
-    ['           _,  ', '  .-~-.   /    ', ' (%%%%%)=(%)@> ', "  `-~-'  \\|/   ", '        \\ | /  '],
-  ],
-}
-const FLIP: Record<string, string> = { '/': '\\', '\\': '/', '(': ')', ')': '(', '<': '>', '>': '<', '`': "'", "'": '`' }
-const flipRow = (r: string) => [...r].reverse().map((ch) => FLIP[ch] ?? ch).join('')
-const flipAnt = (a: AntSprite): AntSprite => ({ head: a.frames[0][0].length - 1 - a.head, headRow: a.headRow, frames: a.frames.map((f) => f.map(flipRow)) })
-const ANTS = { m: [ANT_M, flipAnt(ANT_M)], big: [ANT_BIG, flipAnt(ANT_BIG)] }
 const LATENT: [number, number, number] = [9, 9, 9] // near black: only shows where a light falls
 
 /** moving parts of one panel (drawn every frame over the still picture) */
@@ -423,6 +400,7 @@ type Anim = {
   kind: Uint8Array // 0 = soil, 1 = open (room / corridor), 2 = wall letter
   cellCh: string[] // the still letter of each cell ('' = none)
   z: number; vx: number; vy: number // camera: screen = (world - v) * z
+  u: number // 1 % of the nest (world px)
   carriers: Carrier[]
   adj: Map<number, Tunnel[]>
   rooms: Room[]
@@ -481,8 +459,13 @@ function cumOf(path: [number, number][]) {
 }
 function newCarrier(e: Tunnel, fwd: boolean): Carrier {
   const path = pathOf(e.pts.map((p) => [p.x, p.y] as [number, number]))
-  if (!fwd) path.reverse()
-  return { path, cum: cumOf(path), d: 0, edge: e, to: fwd ? e.b : e.a, next: null, rest: 0, x: path[0][0], y: path[0][1], face: 1, carry: true }
+  const pr = e.pts.map((p) => p.r)
+  if (!fwd) { path.reverse(); pr.reverse() }
+  const dx = path[Math.min(1, path.length - 1)][0] - path[0][0]
+  return {
+    path, pr, cum: cumOf(path), d: 0, edge: e, to: fwd ? e.b : e.a, next: null, rest: 0,
+    x: path[0][0], y: path[0][1], gx: path[0][0], gy: path[0][1], yaw: dx >= 0 ? 0 : Math.PI, pitch: 0, phase: Math.random(), carry: true,
+  }
 }
 
 /** Runs the nest study on a canvas (sized by CSS). */
@@ -535,7 +518,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   /** one panel (nest at growth g) at x0, width pw: still letters into `sctx`, returns the moving parts */
   const panel = (x0: number, pw: number, g: number, label: string, view?: View, gw = pw): Anim => {
     const ph = H
-    const anim: Anim = { x0, w: pw, water: [], crys: [], lights: [], lamps: [], carriers: [], adj: new Map(), rooms: [], cols: 0, rows: 0, cw: 1, lh: 1, kind: new Uint8Array(0), cellCh: [], z: 1, vx: 0, vy: 0 }
+    const anim: Anim = { x0, w: pw, water: [], crys: [], lights: [], lamps: [], carriers: [], adj: new Map(), rooms: [], cols: 0, rows: 0, cw: 1, lh: 1, kind: new Uint8Array(0), cellCh: [], z: 1, vx: 0, vy: 0, u: 1 }
     const shapeKey = JSON.stringify([gw, ph, S.seed, S.surface, S.wild, S.chambers, S.down, S.wander, S.loops, S.roomSize, S.roomFlat, S.floorFlat, S.depthShrink, S.corridor, S.corridorLen,
       S.stones, S.stoneSize, S.crystals, S.crystalSize, S.pools, S.poolSize, S.poolFill])
     if (!nest || shapeKey !== nestKey) {
@@ -906,7 +889,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       const i = y * cols + x
       kind[i] = dug[i] ? 1 : y >= sr && touches(x, y, (j) => !!dug[j]) ? 2 : 0
     }
-    Object.assign(anim, { cols, rows, cw, lh, kind, cellCh, z: zs, vx: view?.vx ?? 0, vy: view?.vy ?? 0 })
+    Object.assign(anim, { cols, rows, cw, lh, kind, cellCh, z: zs, vx: view?.vx ?? 0, vy: view?.vy ?? 0, u: Math.min(base.W, base.H) / 100 })
     for (const l of anim.lamps) l.cells = glowCells(anim, l.x + cw * 0.5, l.y - lh * 0.5, l.r)
     return anim
   }
@@ -1067,8 +1050,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         const next = opts.length ? opts[Math.floor(Math.random() * opts.length)] : c.edge
         const dep = next.a === c.to ? next.pts[0] : next.pts[next.pts.length - 1]
         const arr = c.path[c.path.length - 1]
-        const fy = room.cy + room.b * (1 - 0.3 * S.floorFlat) * 0.9 - (lh / a.z) * 0.5
+        const fy = room.cy + room.b * (1 - 0.3 * S.floorFlat) * 0.95 // the room floor
         c.path = [arr, [arr[0], fy], [dep.x, fy], [dep.x, dep.y]]
+        c.pr = [0, 0, 0, 0]
         c.cum = cumOf(c.path)
         c.next = next
         c.edge = null
@@ -1077,7 +1061,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         const e = c.next!
         const fwd = e.a === c.to
         const n = newCarrier(e, fwd)
-        Object.assign(c, { path: n.path, cum: n.cum, edge: e, to: n.to, next: null })
+        Object.assign(c, { path: n.path, pr: n.pr, cum: n.cum, edge: e, to: n.to, next: null })
       }
       c.d = 0
       return
@@ -1087,9 +1071,34 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     const t = (c.d - c.cum[i - 1]) / Math.max(1e-6, c.cum[i] - c.cum[i - 1])
     const nx = c.path[i - 1][0] + (c.path[i][0] - c.path[i - 1][0]) * t
     const ny = c.path[i - 1][1] + (c.path[i][1] - c.path[i - 1][1]) * t
-    if (Math.abs(nx - c.x) > 0.01) c.face = nx > c.x ? 1 : -1
+    // legs step with the distance walked
+    const moved = Math.hypot(nx - c.x, ny - c.y)
+    const g = antGait(c.carry ? 'carry' : 'walk')
+    c.phase += ((moved / Math.max(1e-6, S.antSize * a.u)) * g.duty) / Math.max(0.01, g.stride)
+    // feet on the corridor floor: from the path, down by most of the corridor radius
+    let tx = c.path[i][0] - c.path[i - 1][0], ty = c.path[i][1] - c.path[i - 1][1]
+    const tl = Math.hypot(tx, ty) || 1
+    tx /= tl
+    ty /= tl
+    let fx = -ty, fy = tx
+    if (fy < 0) { fx = -fx; fy = -fy }
+    const rr = (c.pr[i - 1] + (c.pr[i] - c.pr[i - 1]) * t) * 0.8
     c.x = nx
     c.y = ny
+    c.gx = nx + fx * rr
+    c.gy = ny + fy * rr
+    // turn smoothly (3D) towards the way it walks; tilt with the slope
+    if (Math.abs(tx) > 0.15) {
+      const target = tx > 0 ? 0 : Math.PI
+      let diff = target - c.yaw
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff))
+      if (Math.abs(Math.abs(diff) - Math.PI) < 1e-3) diff = Math.PI
+      const stepA = (Math.PI / Math.max(0.2, ANT.turnTime)) * dt
+      c.yaw += Math.max(-stepA, Math.min(stepA, diff))
+    }
+    const fwd = Math.cos(c.yaw) >= 0
+    const pt = Math.max(-1.45, Math.min(1.45, fwd ? Math.atan2(ty, tx) : Math.atan2(-ty, -tx)))
+    c.pitch += Math.atan2(Math.sin(pt - c.pitch), Math.cos(pt - c.pitch)) * Math.min(1, dt * 6)
   }
 
   /** still picture + crystal light + water + crystals + lamps + ants */
@@ -1151,33 +1160,27 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         ctx.fillText('\\|/', a.x0 + l.x - cw, l.y)
         ctx.fillText('*', a.x0 + l.x, l.y - lh)
       }
-      // ant size by zoom: 2 letters (overview), small sprite, big sprite
-      const kindOf = a.z < 2 ? null : a.z < 4.5 ? ANTS.m : ANTS.big
-      for (const c of a.carriers) {
-        if (!c.carry) continue
-        const sx = a.x0 + (c.x - a.vx) * a.z, sy = (c.y - a.vy) * a.z
-        if (!kindOf) { ctx.fillText('*', sx + (c.face > 0 ? cw * 0.5 : -cw * 1.5), sy - lh * 1.4); continue }
-        const sp = kindOf[c.face > 0 ? 0 : 1]
-        const rows = sp.frames[0].length
-        ctx.fillText('*', sx + (c.face > 0 ? cw : -cw), sy - lh * (rows - 0.5 - sp.headRow)) // in the jaws
-      }
+      // ants: 'o>' while small, the 3D ant (studio "ant (walk study)") once it is big enough
       ctx.shadowBlur = 0
+      const antL = S.antSize * a.u * a.z
       for (const c of a.carriers) {
-        const sx = a.x0 + (c.x - a.vx) * a.z, sy = (c.y - a.vy) * a.z
-        if (sx < a.x0 - 60 || sx > a.x0 + a.w + 60 || sy < -60 || sy > H + 60) continue
-        ctx.fillStyle = S.ant
-        if (!kindOf) { ctx.fillText(c.face > 0 ? 'o>' : '<o', sx - cw, sy - lh * 0.5); continue }
-        const sp = kindOf[c.face > 0 ? 0 : 1]
-        const fr = c.rest > 0 ? 0 : Math.floor(c.d / (cw * 0.6)) % 2
-        const spr = sp.frames[fr]
-        const x0 = sx - cw * sp.head
-        spr.forEach((row, k) => {
-          const y = sy - lh * (spr.length - 0.5 - k)
-          // black cell behind each ant letter: the ant stays readable in a busy, lit room
-          ctx.fillStyle = '#000'
-          for (let q = 0; q < row.length; q++) if (row[q] !== ' ') ctx.fillRect(x0 + q * cw - 0.5, y, cw + 1, lh)
+        const sx = a.x0 + (c.gx - a.vx) * a.z, sy = (c.gy - a.vy) * a.z
+        if (sx < a.x0 - antL || sx > a.x0 + a.w + antL || sy < -antL || sy > H + antL) continue
+        const right = Math.cos(c.yaw) >= 0
+        if (antL < 22) {
+          if (c.carry) {
+            ctx.shadowBlur = S.crystalGlow
+            ctx.fillStyle = `rgb(${cc})`
+            ctx.fillText('*', sx + (right ? cw * 0.5 : -cw * 1.5), sy - lh * 1.9)
+            ctx.shadowBlur = 0
+          }
           ctx.fillStyle = S.ant
-          ctx.fillText(row, x0, y)
+          ctx.fillText(right ? 'o>' : '<o', sx - cw, sy - lh)
+          continue
+        }
+        drawAnt3D(ctx, {
+          x: sx, y: sy, L: antL, yaw: c.yaw, pitch: c.pitch, phase: c.phase, t, moving: c.rest <= 0,
+          mode: c.carry ? 'carry' : 'walk', cw, lh, gx: a.x0, gy: 0, back: true, clip: [a.x0, 0, a.x0 + a.w, H],
         })
       }
       ctx.restore()
