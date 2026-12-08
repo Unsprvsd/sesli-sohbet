@@ -649,7 +649,7 @@ export const SCENES: Scene[] = [
         n('growth', 'growth (one big)', 0, 1, 0.01),
         n('playSeconds', 'play time (s)', 3, 120, 1)),
       ...grp('zoom camera',
-        n('zoom', 'zoom', 1.5, 12, 0.1),
+        n('zoom', 'zoom', 1, 12, 0.1, '1 = whole nest'),
         n('camX', 'camera x', 0, 1, 0.005),
         n('camY', 'camera y', 0, 1, 0.005),
         { key: 'follow', label: 'follow an ant', kind: 'bool' }),

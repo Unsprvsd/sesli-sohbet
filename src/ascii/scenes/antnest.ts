@@ -12,7 +12,7 @@ import { applyFinal } from '../tune'
 export const ANTNEST = {
   seed: 1,
   view: 'three', // 'three' = start | middle | full side by side, 'one' = overview (whole nest), 'zoom' = close camera
-  zoom: 4, // zoom view: how close
+  zoom: 4, // zoom view: how close (1 = whole nest)
   camX: 0.5, // zoom view: camera centre (part of the nest width / height)
   camY: 0.4,
   follow: false, // zoom view: camera follows an ant
@@ -931,16 +931,26 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       S.follow = false
     }
   }
+  /** one smooth zoom: overview (1) <-> close (12); the nest point under the mouse stays put */
   const onWheel = (e: WheelEvent) => {
-    if (S.view !== 'zoom') return
+    if (S.view !== 'zoom' && S.view !== 'one') return
     e.preventDefault()
     const r = canvas.getBoundingClientRect()
     const mx = e.clientX - r.left, my = e.clientY - r.top
-    const v = viewOf()
-    const wx = v.vx + mx / v.z, wy = v.vy + my / v.z // keep this nest point under the mouse
-    S.zoom = Math.min(12, Math.max(1.5, S.zoom * Math.exp(-e.deltaY * 0.0015)))
-    S.camX = (wx - mx / S.zoom + W / (2 * S.zoom)) / W
-    S.camY = (wy - my / S.zoom + H / (2 * S.zoom)) / H
+    const v: View = S.view === 'one' ? { z: 1, vx: 0, vy: 0 } : viewOf()
+    const wx = v.vx + mx / v.z, wy = v.vy + my / v.z
+    const z = Math.min(12, Math.max(1, v.z * Math.exp(-e.deltaY * 0.0015)))
+    if (z <= 1.001) {
+      S.view = 'one'
+      S.zoom = 1
+      S.follow = false
+      return
+    }
+    S.view = 'zoom'
+    S.growth = 1
+    S.zoom = z
+    S.camX = (wx - mx / z + W / (2 * z)) / W
+    S.camY = (wy - my / z + H / (2 * z)) / H
   }
   let drag: { x: number; y: number } | null = null
   const onDown = (e: PointerEvent) => { if (S.view === 'zoom') { drag = { x: e.clientX, y: e.clientY }; S.follow = false } }
@@ -974,7 +984,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     sctx.clearRect(0, 0, W, H) // transparent: crystal light colours only the letters
     anims = []
     if (S.view === 'one') {
-      anims.push(panel(0, W, S.growth, `overview  ·  growth ${Math.round(S.growth * 100)} %  ·  seed ${S.seed}  ·  double-click = zoom in there`))
+      anims.push(panel(0, W, S.growth, `overview  ·  growth ${Math.round(S.growth * 100)} %  ·  seed ${S.seed}  ·  wheel / double-click = zoom in`))
       return
     }
     if (S.view === 'zoom') {
