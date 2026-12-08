@@ -109,7 +109,7 @@ function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
-const hash = (x: number, y: number) => {
+export const hash = (x: number, y: number) => {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453
   return n - Math.floor(n)
 }
@@ -378,7 +378,7 @@ const BEVEL_RAMP = '.,:;-=+*'
 const QUEEN = 'oO8@'
 
 /** letter for an edge cell; (gx, gy) points to the open side */
-function edgeChar(gx: number, gy: number) {
+export function edgeChar(gx: number, gy: number) {
   const tx = -gy, ty = gx
   const ax = Math.abs(tx), ay = Math.abs(ty)
   if (ax > ay * 2.2) return gy > 0 ? '_' : '‾'

@@ -1,0 +1,430 @@
+// ANT — one ant, side view, close up: how it is drawn and how it walks (studio study for the
+// ant farm, vault/Decisions/055). Body = ellipsoids (gaster, petiole node, mesosoma, head) and
+// capsules (legs, antennae, jaws), lit by one light in the nest's "lines" look: outline letters
+// + shaded letters inside. Near legs bright, far legs dimmer (depth).
+// Legs move by a GAIT: every leg has a phase in the step cycle; stance = foot planted on the
+// ground while the body moves over it, swing = foot lifted and brought forward.
+//   tripod   = 3 legs at a time (L1 R2 L3 | R1 L2 R3), the normal ant walk
+//   tetrapod = 4 feet down at a time (3 groups of 2)
+//   wave     = one leg after another, back to front (slow, very steady)
+// Below the ant: the step chart (which feet are down, over time) + a top view with the support
+// shape of the planted feet. Settings: ANT (final values: src/ascii/final.json "ant").
+
+import { applyFinal } from '../tune'
+import { edgeChar, hash } from './antnest'
+
+export const ANT = {
+  mode: 'walk', // walk | run | idle | carry | ceiling
+  gait: 'tripod', // tripod | tetrapod | wave
+  speed: 0.3, // body lengths / s
+  slow: 1, // time scale (0.2 = slow motion)
+  stride: 0.3, // body lengths
+  lift: 0.06, // step height (body lengths)
+  bob: 0.01, // body up / down per step (body lengths)
+  antennaSweep: 0.3, // rad
+  antennaSpeed: 1.6, // sweeps / s
+  size: 0.42, // body length (part of the stage width)
+  fontSize: 5,
+  lightFrom: 135, // degrees: 135 = top left
+  body: '#e8dccb',
+  farDim: 0.45, // far-side legs + antenna
+  shine: 0.6, // white highlight letters
+  crystal: '#bff3ff',
+  diagram: true,
+}
+applyFinal(ANT, 'ant')
+
+// legs: index 0..2 = L1 L2 L3 (near side), 3..5 = R1 R2 R3 (far side)
+const LEG_NAMES = ['L1', 'L2', 'L3', 'R1', 'R2', 'R3']
+const GAITS: Record<string, { off: number[]; duty: number }> = {
+  tripod: { off: [0, 0.5, 0, 0.5, 0, 0.5], duty: 0.5 },
+  tetrapod: { off: [2 / 3, 1 / 3, 0, 1 / 3, 0, 2 / 3], duty: 2 / 3 },
+  wave: { off: [2 / 6, 1 / 6, 0, 5 / 6, 4 / 6, 3 / 6], duty: 5 / 6 },
+}
+// leg build (body lengths, ant facing right, mesosoma centre = 0,0, y down): hip, foot at rest, femur, tibia, tarsus
+const HIP = [[0.085, 0.035], [0.02, 0.045], [-0.045, 0.04]]
+const REST_X = [0.3, 0.06, -0.27]
+const FEMUR = [0.15, 0.15, 0.19]
+const TIBIA = [0.17, 0.16, 0.22]
+const TARSUS = [0.07, 0.06, 0.08]
+const OUT = [1, 0.3, -1] // which way the foot (tarsus) points
+const GROUND = 0.2 // feet line below the mesosoma centre
+
+type Prim = {
+  k: 0 | 1 // 0 = ellipse (ax, ay, rx = r0, ry = r1, rot), 1 = capsule (ax, ay) -> (bx, by), radius r0 -> r1
+  ax: number; ay: number; bx: number; by: number; r0: number; r1: number; rot: number
+  layer: number; dim: number; part: number; col?: 'eye' | 'crystal'
+}
+
+/** knee for a two-part leg from hip (hx, hy) to ankle (ax, ay): the bend that puts the knee higher */
+function knee(hx: number, hy: number, ax: number, ay: number, a: number, b: number): [number, number] {
+  const dx = ax - hx, dy = ay - hy
+  const d = Math.min(a + b - 1e-4, Math.max(Math.abs(a - b) + 1e-4, Math.hypot(dx, dy)))
+  const th = Math.atan2(dy, dx)
+  const al = Math.acos(Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d))))
+  const k1: [number, number] = [hx + a * Math.cos(th + al), hy + a * Math.sin(th + al)]
+  const k2: [number, number] = [hx + a * Math.cos(th - al), hy + a * Math.sin(th - al)]
+  return k1[1] < k2[1] ? k1 : k2
+}
+
+const ease = (q: number) => q * q * (3 - 2 * q)
+
+/** foot offset along the body (stance: from +s/2 back to -s/2; swing: lifted forward) + lift */
+function footOf(phase: number, duty: number, stride: number, lift: number): { rel: number; up: number; down: boolean } {
+  const p = ((phase % 1) + 1) % 1
+  if (p < duty) return { rel: stride / 2 - (stride * p) / duty, up: 0, down: true }
+  const q = (p - duty) / (1 - duty)
+  return { rel: -stride / 2 + stride * ease(q), up: lift * Math.sin(Math.PI * q), down: false }
+}
+
+/** the ant's parts (body lengths, facing right) for one moment */
+function pose(S: typeof ANT, phase: number, duty: number, off: number[], stride: number, t: number, moving: boolean): { prims: Prim[]; down: boolean[] } {
+  const prims: Prim[] = []
+  const E = (ax: number, ay: number, rx: number, ry: number, rot: number, layer: number, part: number, dim = 1, col?: Prim['col']) =>
+    prims.push({ k: 0, ax, ay, bx: 0, by: 0, r0: rx, r1: ry, rot, layer, dim, part, col })
+  const C = (ax: number, ay: number, bx: number, by: number, r0: number, r1: number, layer: number, part: number, dim = 1, col?: Prim['col']) =>
+    prims.push({ k: 1, ax, ay, bx, by, r0, r1, rot: 0, layer, dim, part, col })
+  const run = S.mode === 'run'
+  const carry = S.mode === 'carry'
+  const bob = moving ? S.bob * Math.cos(phase * Math.PI * 4) : 0.003 * Math.sin(t * 2)
+  const sway = moving ? 0.04 * Math.sin(phase * Math.PI * 2) : 0.03 * Math.sin(t * 1.1)
+  const by = bob + (run ? -0.01 : 0)
+
+  // legs (far side first = behind the body)
+  const down: boolean[] = []
+  for (let side = 1; side >= 0; side--) {
+    for (let j = 0; j < 3; j++) {
+      const li = side * 3 + j
+      const f = footOf(phase + off[li], duty, moving ? stride : 0, moving ? S.lift : 0)
+      down[li] = f.down
+      const far = side === 1
+      const hx = HIP[j][0] + (far ? 0.012 : 0), hy = HIP[j][1] + by + (far ? -0.012 : 0)
+      const fx = REST_X[j] + f.rel + (far ? 0.02 : 0), fy = GROUND - f.up - (far ? 0.012 : 0)
+      const ax = fx - OUT[j] * TARSUS[j] * 0.8, ay = fy - TARSUS[j] * 0.55
+      const [kx, ky] = knee(hx, hy, ax, ay, FEMUR[j], TIBIA[j])
+      const layer = far ? 0 : 2, dim = far ? S.farDim : 1, part = 10 + li
+      C(hx, hy, kx, ky, 0.02, 0.015, layer, part, dim)
+      C(kx, ky, ax, ay, 0.013, 0.008, layer, part, dim)
+      C(ax, ay, fx, fy, 0.007, 0.005, layer, part, dim)
+    }
+  }
+  // body: gaster, petiole (waist knob), mesosoma (thorax), neck, head
+  E(-0.3, 0.012 + by, 0.19, 0.125, -0.18 + sway, 1, 1)
+  C(-0.15, 0.012 + by, -0.075, 0.004 + by, 0.016, 0.016, 1, 2)
+  E(-0.115, -0.008 + by, 0.03, 0.046, 0.1, 1, 2)
+  E(-0.065, 0.002 + by, 0.042, 0.044, 0, 1, 3)
+  E(0.0, -0.01 + by, 0.11, 0.055, -0.08, 1, 3)
+  E(0.075, -0.02 + by, 0.06, 0.055, 0, 1, 3)
+  C(0.11, -0.02 + by, 0.16, -0.032 + by, 0.022, 0.022, 1, 4)
+  const hb = carry ? -0.02 : moving ? 0.004 * Math.sin(phase * Math.PI * 4) : 0
+  const hx = 0.215, hy = -0.035 + by + hb
+  E(hx, hy, 0.08, 0.07, 0.15 + (carry ? -0.15 : 0), 1, 4)
+  E(hx + 0.008, hy - 0.026, 0.02, 0.016, 0, 1.5, 5, 1, 'eye')
+  // jaws
+  C(hx + 0.06, hy + 0.035, hx + 0.105, hy + 0.055, 0.012, 0.006, 1.6, 6)
+  C(hx + 0.055, hy + 0.045, hx + 0.095, hy + 0.068, 0.01, 0.005, 1.4, 6, 0.7)
+  if (carry) E(hx + 0.125, hy + 0.05, 0.035, 0.03, 0.5, 3, 7, 1, 'crystal')
+  // elbowed antennae: long scape up-forward, then the bent tip part (funiculus) down-forward
+  for (let side = 1; side >= 0; side--) {
+    const far = side === 1
+    const sw = S.antennaSweep * Math.sin(t * S.antennaSpeed * Math.PI * 2 + (far ? Math.PI : 0))
+    const bx = hx + 0.045 + (far ? 0.01 : 0), byy = hy - 0.045 + (far ? -0.01 : 0)
+    const a1 = -1.15 + sw * 0.5 + (carry ? 0.2 : 0)
+    const ex = bx + 0.16 * Math.cos(a1), ey = byy + 0.16 * Math.sin(a1)
+    const a2 = a1 + 1.75 + sw
+    const tx = ex + 0.2 * Math.cos(a2), ty = ey + 0.2 * Math.sin(a2)
+    const layer = far ? 0.5 : 2.5, dim = far ? S.farDim : 1, part = 20 + side
+    C(bx, byy, ex, ey, 0.009, 0.009, layer, part, dim)
+    C(ex, ey, tx, ty, 0.008, 0.012, layer, part, dim)
+  }
+  return { prims, down }
+}
+
+const hex = (h: string): [number, number, number] => {
+  const v = parseInt(h.replace('#', ''), 16)
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
+}
+const RAMP = '.:-=+*#%'
+
+/** Runs the ant study on a canvas (sized by CSS). */
+export function startAnt(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d')!
+  const S = ANT
+  const font = getComputedStyle(canvas).fontFamily || 'monospace'
+  let W = 0, H = 0, raf = 0, last = 0
+  let phase = 0, x = 0.3, face = 1, turn = -1, tSim = 0
+  const hist: boolean[][] = [] // step chart: one sample = which feet are down
+  let histAcc = 0
+
+  const resize = () => {
+    W = canvas.clientWidth
+    H = canvas.clientHeight
+    const dpr = window.devicePixelRatio || 1
+    canvas.width = W * dpr
+    canvas.height = H * dpr
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  }
+
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame)
+    if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize()
+    const dtReal = last ? Math.min(0.1, (now - last) / 1000) : 0
+    last = now
+    const dt = dtReal * S.slow
+    tSim += dt
+
+    const g = GAITS[S.gait] ?? GAITS.tripod
+    const run = S.mode === 'run'
+    const duty = run ? 0.4 : g.duty
+    const off = run ? GAITS.tripod.off : g.off
+    const stride = S.stride * (run ? 1.3 : 1)
+    const v = S.mode === 'idle' ? 0 : S.speed * (run ? 2.4 : S.mode === 'carry' ? 0.7 : 1)
+    const L = S.size * W
+
+    // walk across, turn around near the edges
+    let scaleX = 1
+    if (turn >= 0) {
+      turn += dt / 0.7
+      if (turn >= 0.5 && turn - dt / 0.7 < 0.5) face = -face
+      scaleX = Math.abs(Math.cos(Math.PI * Math.min(1, turn)))
+      if (turn >= 1) turn = -1
+      phase += dt / 0.6 // stepping on the spot while turning
+    } else if (v > 0) {
+      x += (face * v * L * dt) / W
+      phase += dt / (stride / (v * duty))
+      const nose = x * W + face * 0.45 * L
+      if (nose > W * 0.97 || nose < W * 0.03) turn = 0
+    }
+    const moving = turn >= 0 || v > 0
+    const { prims, down } = pose(S, phase, duty, off, stride, tSim, moving)
+
+    // step chart samples (30 / s of ant time)
+    histAcc += dt
+    while (histAcc > 1 / 30) {
+      histAcc -= 1 / 30
+      hist.push(down.slice())
+      if (hist.length > 400) hist.shift()
+    }
+
+    // screen placement: ground line, ceiling = upside down
+    const ceil = S.mode === 'ceiling'
+    const areaH = S.diagram ? H * 0.68 : H
+    const groundY = ceil ? areaH * 0.22 : areaH * 0.78
+    const flip = ceil ? -1 : 1
+    const sx = (lx: number) => x * W + face * scaleX * lx * L
+    const sy = (ly: number) => groundY + flip * (ly - GROUND) * L
+    const rotS = Math.sign(face * (scaleX || 1)) * flip
+    const P = prims.map((p) => ({
+      ...p,
+      ax: sx(p.ax), ay: sy(p.ay), bx: sx(p.bx), by: sy(p.by),
+      r0: p.k === 0 ? Math.max(0.5, p.r0 * L * scaleX) : p.r0 * L, r1: p.r1 * L, rot: p.rot * rotS,
+    }))
+
+    // per cell: top part (layer, then height), its normal
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, W, H)
+    ctx.font = `${S.fontSize}px ${font}`
+    ctx.textBaseline = 'top'
+    const cw = ctx.measureText('M').width || S.fontSize * 0.6
+    const lh = S.fontSize
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
+    const box = P.map((p) => {
+      const r = Math.max(p.r0, p.r1)
+      const b = p.k === 0
+        ? [p.ax - Math.max(p.r0, p.r1), p.ay - Math.max(p.r0, p.r1), p.ax + Math.max(p.r0, p.r1), p.ay + Math.max(p.r0, p.r1)]
+        : [Math.min(p.ax, p.bx) - r, Math.min(p.ay, p.by) - r, Math.max(p.ax, p.bx) + r, Math.max(p.ay, p.by) + r]
+      x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3])
+      return b
+    })
+    const c0 = Math.max(0, Math.floor(x0 / cw) - 1), c1 = Math.min(Math.ceil(W / cw), Math.ceil(x1 / cw) + 1)
+    const r0 = Math.max(0, Math.floor(y0 / lh) - 1), r1 = Math.min(Math.ceil(areaH / lh), Math.ceil(y1 / lh) + 1)
+    const cols = c1 - c0, rows = r1 - r0
+    const part = new Int16Array(cols * rows).fill(-1)
+    const lay = new Float32Array(cols * rows)
+    const nxA = new Float32Array(cols * rows), nyA = new Float32Array(cols * rows), nzA = new Float32Array(cols * rows)
+    const pi = new Int16Array(cols * rows)
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const px = (c0 + c + 0.5) * cw, py = (r0 + r + 0.5) * lh
+        let best = -1, bl = -1, bz = 0, bnx = 0, bny = 0, bnz = 0
+        for (let k = 0; k < P.length; k++) {
+          const b = box[k]
+          if (px < b[0] || px > b[2] || py < b[1] || py > b[3]) continue
+          const p = P[k]
+          let z = 0, nx = 0, ny = 0
+          if (p.k === 0) {
+            const dx = px - p.ax, dy = py - p.ay
+            const cs = Math.cos(p.rot), sn = Math.sin(p.rot)
+            const u = (dx * cs + dy * sn) / p.r0, w = (-dx * sn + dy * cs) / p.r1
+            const d2 = u * u + w * w
+            if (d2 >= 1) continue
+            z = Math.sqrt(1 - d2)
+            nx = u * cs - w * sn
+            ny = u * sn + w * cs
+          } else {
+            const vx = p.bx - p.ax, vy = p.by - p.ay
+            const l2 = vx * vx + vy * vy || 1
+            const tt = Math.max(0, Math.min(1, ((px - p.ax) * vx + (py - p.ay) * vy) / l2))
+            const qx = p.ax + vx * tt, qy = p.ay + vy * tt
+            const rr = p.r0 + (p.r1 - p.r0) * tt
+            const d = Math.hypot(px - qx, py - qy)
+            if (d >= rr) continue
+            z = Math.sqrt(1 - (d / rr) ** 2)
+            nx = (px - qx) / rr
+            ny = (py - qy) / rr
+          }
+          if (p.layer > bl || (p.layer === bl && z > bz)) { best = k; bl = p.layer; bz = z; bnx = nx; bny = ny; bnz = z }
+        }
+        const i = r * cols + c
+        if (best >= 0) {
+          part[i] = P[best].part
+          lay[i] = bl
+          pi[i] = best
+          nxA[i] = bnx; nyA[i] = bny; nzA[i] = bnz
+        }
+      }
+    }
+
+    // letters: outline where the part ends (or a nearer part starts), shaded letters inside
+    const la = (S.lightFrom * Math.PI) / 180
+    let lx = Math.cos(la), ly = -Math.sin(la)
+    const lz = 0.8, ln = Math.hypot(lx, ly, lz)
+    lx /= ln; ly /= ln
+    const lzn = lz / ln
+    const bodyC = hex(S.body), cryC = hex(S.crystal)
+    const put = (c: number, r: number, ch: string, rgb: [number, number, number], k: number) => {
+      const kk = Math.max(0, Math.min(1, k))
+      ctx.fillStyle = `rgb(${(rgb[0] * kk) | 0},${(rgb[1] * kk) | 0},${(rgb[2] * kk) | 0})`
+      ctx.fillText(ch, (c0 + c) * cw, (r0 + r) * lh)
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c
+        if (part[i] < 0) continue
+        const p = P[pi[i]]
+        const nx = nxA[i], ny = nyA[i], nz = nzA[i]
+        const lam = Math.max(0, nx * lx + ny * ly + nz * lzn)
+        const br = (0.18 + 0.82 * lam) * p.dim
+        // outline: a 4-neighbour is empty or belongs to a part BEHIND this one
+        let gx = 0, gy = 0, edge = false
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const cc = c + dx, rr = r + dy
+          const j = cc >= 0 && rr >= 0 && cc < cols && rr < rows ? rr * cols + cc : -1
+          if (j < 0 || part[j] < 0 || (part[j] !== part[i] && lay[j] < lay[i])) { edge = true; gx += dx; gy += dy }
+        }
+        if (p.col === 'eye') { put(c, r, nz > 0.8 && nx * lx + ny * ly > 0.2 ? '.' : 'o', [70, 70, 70], 1); continue }
+        if (p.col === 'crystal') { put(c, r, edge ? '*' : '+', cryC, 0.7 + 0.3 * lam); continue }
+        if (edge && (gx || gy)) { put(c, r, edgeChar(-gx, -gy), bodyC, (0.55 + 0.45 * lam) * p.dim); continue }
+        // a few white shine letters where the light hits straight on
+        const spec = Math.pow(Math.max(0, nx * lx * 0.5 + ny * ly * 0.5 + nz * 0.85), 24)
+        if (spec * S.shine > 0.5 && p.dim > 0.9) { put(c, r, '@', [255, 255, 255], 1); continue }
+        put(c, r, RAMP[Math.min(RAMP.length - 1, Math.floor(br * RAMP.length))], bodyC, Math.max(0.25, br))
+      }
+    }
+
+    // ground (or ceiling) line + faint soil dots
+    const gr = Math.round(groundY / lh)
+    ctx.fillStyle = '#cfcfcf'
+    for (let c = 0; c < Math.ceil(W / cw); c++) ctx.fillText(ceil ? '_' : '‾', c * cw, (ceil ? gr - 1 : gr) * lh)
+    ctx.fillStyle = '#3a3a3a'
+    for (let r = ceil ? 0 : gr + 1; ceil ? r < gr - 1 : r < areaH / lh; r++)
+      for (let c = 0; c < Math.ceil(W / cw); c++) if (hash(c, r) < 0.05) ctx.fillText('.', c * cw, r * lh)
+    if (S.mode === 'carry') {
+      // the carried crystal glows
+      const cr = P.find((p) => p.col === 'crystal')
+      if (cr) {
+        const gl = ctx.createRadialGradient(cr.ax, cr.ay, 0, cr.ax, cr.ay, L * 0.25)
+        gl.addColorStop(0, `rgba(${cryC.join(',')},0.18)`)
+        gl.addColorStop(1, `rgba(${cryC.join(',')},0)`)
+        ctx.globalCompositeOperation = 'lighter'
+        ctx.fillStyle = gl
+        ctx.fillRect(cr.ax - L * 0.25, cr.ay - L * 0.25, L * 0.5, L * 0.5)
+        ctx.globalCompositeOperation = 'source-over'
+      }
+    }
+
+    if (S.diagram) drawDiagram(areaH, down, phase, duty, off, stride)
+  }
+
+  /** step chart (left) + top view with the support shape (right) */
+  const drawDiagram = (top: number, down: boolean[], phase: number, duty: number, off: number[], stride: number) => {
+    const fs = 11
+    ctx.font = `${fs}px ${font}`
+    ctx.textBaseline = 'top'
+    const cw = ctx.measureText('M').width
+    ctx.strokeStyle = '#333'
+    ctx.beginPath()
+    ctx.moveTo(0, top + 0.5)
+    ctx.lineTo(W, top + 0.5)
+    ctx.stroke()
+    ctx.fillStyle = '#9a9a9a'
+    const g = S.mode === 'run' ? 'tripod (run)' : S.gait
+    ctx.fillText(`${S.mode} · ${g} · feet down ${Math.round(duty * 100)} % of a step · = foot on the ground`, 10, top + 8)
+    // step chart: newest sample on the right
+    const chartW = W * 0.58
+    const n = Math.floor((chartW - 4 * cw) / cw)
+    const rowH = fs + 3
+    for (let li = 0; li < 6; li++) {
+      const y = top + 30 + li * rowH
+      ctx.fillStyle = li < 3 ? '#cfcfcf' : '#7a7a7a'
+      ctx.fillText(LEG_NAMES[li], 10, y)
+      for (let k = 0; k < n; k++) {
+        const h = hist[hist.length - n + k]
+        if (!h) continue
+        ctx.fillStyle = h[li] ? (li < 3 ? '#e8dccb' : '#8a8073') : '#2a2a2a'
+        ctx.fillText(h[li] ? '=' : '.', 10 + 4 * cw + k * cw, y)
+      }
+    }
+    // top view: body along x, left legs up, right legs down; @ = foot down, o = in the air
+    const sc = Math.min(W * 0.2, (H - top - 40) * 1.6)
+    const cx = W * 0.8, cy = top + 30 + Math.max(2.5 * rowH, 0.3 * sc)
+    const body = '(O)=o@'
+    ctx.fillStyle = '#cfcfcf'
+    ctx.fillText(body, cx - cw * 3, cy - fs / 2)
+    const feet: [number, number, boolean][] = []
+    for (let li = 0; li < 6; li++) {
+      const j = li % 3, side = li < 3 ? -1 : 1
+      const f = footOf(phase + off[li], duty, S.mode === 'idle' ? 0 : stride, 0)
+      const hx = cx + HIP[j][0] * sc, hy = cy + side * 0.03 * sc
+      const fx = cx + (REST_X[j] + f.rel) * sc, fy = cy + side * 0.26 * sc
+      ctx.strokeStyle = '#555'
+      ctx.beginPath()
+      ctx.moveTo(hx, hy)
+      ctx.lineTo(fx, fy)
+      ctx.stroke()
+      feet.push([fx, fy, down[li]])
+      ctx.fillStyle = down[li] ? '#ffffff' : '#666'
+      ctx.fillText(down[li] ? '@' : 'o', fx - cw / 2, fy - fs / 2)
+    }
+    // support shape: outline around the planted feet (the body is safe while its centre is inside)
+    const pts = feet.filter((f) => f[2]).map((f) => [f[0], f[1]] as [number, number])
+    if (pts.length >= 3) {
+      const hull = convexHull(pts)
+      ctx.strokeStyle = 'rgba(191,243,255,0.6)'
+      ctx.beginPath()
+      hull.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)))
+      ctx.closePath()
+      ctx.stroke()
+    }
+    ctx.fillStyle = '#7a7a7a'
+    ctx.fillText('top view · @ = foot down · blue = support shape', W * 0.62, top + 8)
+  }
+
+  resize()
+  raf = requestAnimationFrame(frame)
+  return {
+    stop: () => cancelAnimationFrame(raf),
+    turnNow: () => { if (turn < 0) turn = 0 },
+    setMode: (m: string) => { S.mode = m },
+  }
+}
+
+/** convex hull (monotone chain) */
+function convexHull(p: [number, number][]): [number, number][] {
+  const a = [...p].sort((u, v) => u[0] - v[0] || u[1] - v[1])
+  const cross = (o: number[], u: number[], v: number[]) => (u[0] - o[0]) * (v[1] - o[1]) - (u[1] - o[1]) * (v[0] - o[0])
+  const lo: [number, number][] = [], up: [number, number][] = []
+  for (const q of a) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q) }
+  for (const q of a.reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q) }
+  return lo.slice(0, -1).concat(up.slice(0, -1))
+}

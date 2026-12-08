@@ -59,6 +59,7 @@ function studioWaves(fishCv: HTMLCanvasElement, layer: () => WaveLayer | null) {
 import { CARDS, startCards } from '../ascii/scenes/cards'
 import { DECK, startDeck } from '../ascii/scenes/deck'
 import { ANTNEST, startAntNest } from '../ascii/scenes/antnest'
+import { ANT, startAnt } from '../ascii/scenes/ant'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -632,6 +633,41 @@ export const SCENES: Scene[] = [
     mount(canvas) {
       const run = startFish(canvas)
       return { stop: run.stop, actions: { 'new fish': run.newFish, 'turn now': run.turnNow } }
+    },
+  },
+  {
+    id: 'ant',
+    name: 'ant (walk study)',
+    where: 'not in the app yet: the ants of the ant farm',
+    note: 'One ant close up. Body: gaster, waist knob, thorax, head, elbowed antennae, 6 legs (near bright, far dim). Gait = how the legs take turns: tripod (3 at a time, normal walk), tetrapod (4 down), wave (one after another). A foot stays planted while the body moves over it, then lifts and swings forward. Below: step chart (= foot on the ground) + top view with the support shape of the planted feet.',
+    settings: ANT,
+    knobs: [
+      ...grp('movement',
+        { key: 'mode', label: 'mode', kind: 'choice', options: { walk: 'walk', run: 'run', 'idle (standing)': 'idle', 'carry a crystal': 'carry', 'on the ceiling': 'ceiling' } },
+        { key: 'gait', label: 'gait', kind: 'choice', options: { 'tripod (3 legs at a time)': 'tripod', 'tetrapod (4 down)': 'tetrapod', 'wave (one by one)': 'wave' } },
+        n('speed', 'speed (body lengths / s)', 0.05, 1.5, 0.01),
+        n('slow', 'time (1 = normal, 0.2 = slow motion)', 0.05, 2, 0.05)),
+      ...grp('steps',
+        n('stride', 'stride (body lengths)', 0.05, 0.6, 0.01),
+        n('lift', 'step height', 0, 0.15, 0.005),
+        n('bob', 'body up / down', 0, 0.05, 0.001)),
+      ...grp('antennae',
+        n('antennaSweep', 'sweep (rad)', 0, 1, 0.01),
+        n('antennaSpeed', 'sweeps / s', 0, 5, 0.05)),
+      ...grp('look',
+        n('size', 'ant size', 0.1, 0.8, 0.01, 'part of the stage width'),
+        n('fontSize', 'letter size', 3, 12, 1),
+        n('lightFrom', 'light from (deg)', 0, 360, 1),
+        color('body', 'body colour'), n('farDim', 'far legs brightness', 0, 1, 0.01),
+        n('shine', 'white shine letters', 0, 2, 0.05), color('crystal', 'crystal colour'),
+        { key: 'diagram', label: 'step chart + top view', kind: 'bool' }),
+    ],
+    mount(canvas) {
+      const run = startAnt(canvas)
+      return {
+        stop: run.stop,
+        actions: { walk: () => run.setMode('walk'), run: () => run.setMode('run'), idle: () => run.setMode('idle'), carry: () => run.setMode('carry'), ceiling: () => run.setMode('ceiling'), 'turn now': run.turnNow },
+      }
     },
   },
   {
