@@ -29,11 +29,30 @@ export const ANTNEST = {
   depthShrink: 0.3, // deeper rooms this much smaller
   corridor: 0.75, // corridor half width (1 = 1 % of the panel)
   corridorLen: 6, // gap between neighbour rooms (corridor length)
+  // soil things (not part of the nest, always there)
+  stones: 16,
+  stoneSize: 1,
+  crystals: 7,
+  crystalSize: 1,
+  pools: 2,
+  poolSize: 1,
+  poolFill: 0.65, // how full the water pools are
+  // look
+  look: 'lines', // 'lines' = white walls on black (terminal style), 'soil' = brown soil letters
   fontSize: 5,
+  wall: '#e6e6e6',
+  grain: 0.05, // faint soil dots (lines look)
+  grainColor: '#3c3c3c',
+  layers: 0.35, // soil layer bands
+  rim: 7, // px: packed soil dots / lighter soil around the dug parts
+  stoneEdge: '#a3a3a3',
+  stoneFill: '#4a4a4a',
+  crystal: '#bff3ff',
+  crystalGlow: 6, // px
+  sparkle: 0.25, // tip flashes per second (about)
+  water: '#7fbfff',
   soilDark: '#3a2516',
   soilLight: '#c99a5c',
-  layers: 0.35, // sand layer bands
-  rim: 7, // px: lighter, packed soil around the dug parts
   rimLight: '#f0c98a',
   grass: '#7fae55',
   brood: '#f3e6cc',
@@ -49,7 +68,13 @@ type Room = {
   cx: number; cy: number; a: number; b: number; tilt: number; harm: number[]
   ex: number; ey: number; t0: number; t1: number; role: Role
 }
-type Nest = { W: number; H: number; top: number; entX: number; tunnels: Tunnel[]; rooms: Room[] }
+type Blob = { cx: number; cy: number; a: number; b: number; tilt: number; harm: number[] }
+type Pool = Blob & { fill: number }
+type Cluster = { shards: { x0: number; y0: number; x1: number; y1: number }[]; ph: number }
+type Nest = {
+  W: number; H: number; top: number; entX: number; tunnels: Tunnel[]; rooms: Room[]
+  stones: Blob[]; pools: Pool[]; crystals: Cluster[]
+}
 
 /** small seeded random (mulberry32) */
 function rng(seed: number) {
@@ -201,7 +226,64 @@ export function genNest(W: number, H: number, seed: number): Nest {
     }
   }
 
-  return { W, H, top, entX, tunnels, rooms }
+  // stones, crystals and water pools in the soil (not part of the nest, there from the start).
+  // Own random stream: changing these never moves the rooms.
+  const R2 = rng(seed * 31 + 5)
+  const stones: Blob[] = [], pools: Pool[] = [], crystals: Cluster[] = []
+  const blob = (cx: number, cy: number, a: number, b: number): Blob =>
+    ({ cx, cy, a, b, tilt: (R2() - 0.5) * 0.6, harm: [R2() * 6.283, R2() * 6.283, R2() * 6.283, R2() * 6.283] })
+  const clear = (cx: number, cy: number, a: number, b: number, m: number) => {
+    if (cx - a < 2 * u || cx + a > W - 2 * u || cy - b < top + 3 * u || cy + b > H - u) return false
+    for (const q of rooms) if (Math.abs(cx - q.cx) < a + q.a + m && Math.abs(cy - q.cy) < b + q.b + m) return false
+    for (const t of tunnels) for (const p of t.pts) if (Math.abs(p.x - cx) < a + p.r + m && Math.abs(p.y - cy) < b + p.r + m) return false
+    for (const q of [...stones, ...pools]) if (Math.abs(cx - q.cx) < a + q.a + m && Math.abs(cy - q.cy) < b + q.b + m) return false
+    return true
+  }
+  for (let k = 0; k < Math.round(S.pools); k++) {
+    for (let tr = 0; tr < 80; tr++) {
+      const a = B * (0.05 + 0.04 * R2()) * S.poolSize, b = a / (1.5 + 0.5 * R2())
+      const cx = a + R2() * (W - 2 * a), cy = top + H * 0.3 + R2() * (H * 0.7 - top - b - 2 * u)
+      if (clear(cx, cy, a, b, 3 * u)) { pools.push({ ...blob(cx, cy, a, b), tilt: 0, fill: S.poolFill * (0.8 + 0.4 * R2()) }); break }
+    }
+  }
+  for (let k = 0; k < Math.round(S.stones); k++) {
+    for (let tr = 0; tr < 40; tr++) {
+      let a = u * (1.2 + R2() * 3.2) * S.stoneSize
+      if (R2() < 0.15) a *= 2
+      const b = a * (0.55 + 0.3 * R2())
+      const cx = R2() * W, cy = top + 4 * u + R2() * (H - top - 5 * u)
+      if (clear(cx, cy, a, b, 2 * u)) { stones.push(blob(cx, cy, a, b)); break }
+    }
+  }
+  for (let k = 0; k < Math.round(S.crystals); k++) {
+    let bx = 0, by = 0, ang = -Math.PI / 2, ok = false
+    if (stones.length && R2() < 0.6) {
+      const st = stones[Math.floor(R2() * stones.length)]
+      bx = st.cx + (R2() - 0.5) * st.a * 0.8
+      by = st.cy - st.b * 0.85
+      ang = -Math.PI / 2 + (R2() - 0.5) * 0.9
+      ok = true
+    } else {
+      for (let tr = 0; tr < 40 && !ok; tr++) {
+        bx = R2() * W
+        by = top + 6 * u + R2() * (H - top - 8 * u)
+        ang = -Math.PI / 2 + (R2() - 0.5) * 1.6
+        ok = clear(bx, by, 3 * u, 3 * u, 2 * u)
+      }
+    }
+    if (!ok) continue
+    const shards: Cluster['shards'] = []
+    const nS = 3 + Math.floor(R2() * 4)
+    for (let i = 0; i < nS; i++) {
+      const an = ang + (R2() - 0.5) * 1.4
+      const len = u * (2 + R2() * 4.5) * S.crystalSize
+      const ox = (R2() - 0.5) * 2 * u
+      shards.push({ x0: bx + ox, y0: by, x1: bx + ox + Math.cos(an) * len, y1: by + Math.sin(an) * len })
+    }
+    crystals.push({ shards, ph: R2() })
+  }
+
+  return { W, H, top, entX, tunnels, rooms, stones, pools, crystals }
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
@@ -231,6 +313,20 @@ function roomPoly(r: Room, p: number, lumpy: number): [number, number][] {
   return out
 }
 
+/** outline of a stone / pool: round lumpy blob */
+function blobPoly(b: Blob, lumpy: number): [number, number][] {
+  const out: [number, number][] = []
+  const cs = Math.cos(b.tilt), sn = Math.sin(b.tilt)
+  for (let i = 0; i < 40; i++) {
+    const t = (i / 40) * Math.PI * 2
+    let m = 1
+    for (let k = 0; k < 4; k++) m += (lumpy * 0.2 / (k + 2)) * Math.sin((k + 2) * t + b.harm[k])
+    const lx = b.a * Math.cos(t) * m, ly = b.b * Math.sin(t) * m
+    out.push([b.cx + lx * cs - ly * sn, b.cy + lx * sn + ly * cs])
+  }
+  return out
+}
+
 const hex = (h: string): [number, number, number] => {
   const v = parseInt(h.replace('#', ''), 16)
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
@@ -239,7 +335,26 @@ const mix = (a: [number, number, number], b: [number, number, number], t: number
   [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] as [number, number, number]
 
 const SOIL_RAMP = '.,:;=+*#%@'
+const STONE_RAMP = ' .:-=+*'
 const QUEEN = 'oO8@'
+
+/** letter for an edge cell; (gx, gy) points to the open side */
+function edgeChar(gx: number, gy: number) {
+  const tx = -gy, ty = gx
+  const ax = Math.abs(tx), ay = Math.abs(ty)
+  if (ax > ay * 2.2) return gy > 0 ? '_' : '‾'
+  if (ay > ax * 2.2) return gx > 0 ? '(' : ')'
+  return tx * ty > 0 ? '\\' : '/'
+}
+const lineChar = (dx: number, dy: number) =>
+  Math.abs(dx) > 2 * Math.abs(dy) ? '-' : Math.abs(dy) > 2 * Math.abs(dx) ? '|' : dx * dy > 0 ? '\\' : '/'
+
+/** moving parts of one panel (drawn every frame over the still picture) */
+type Anim = {
+  x0: number; w: number
+  water: { x: number; y: number; k: number; c: number; d: number }[] // k = rows under the water line, d = pool depth (rows)
+  crys: { x: number; y: number; ch: string; ph: number; tip: boolean }[]
+}
 
 /** Runs the nest study on a canvas (sized by CSS). */
 export function startAntNest(canvas: HTMLCanvasElement) {
@@ -248,76 +363,97 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   const font = getComputedStyle(canvas).fontFamily || 'monospace'
   const mcv = document.createElement('canvas')
   const mctx = mcv.getContext('2d', { willReadFrequently: true })!
-  let W = 0, H = 0, lastKey = '', raf = 0, playing = false, lastT = 0
+  const stat = document.createElement('canvas') // still picture (rebuilt only when something changes)
+  const sctx = stat.getContext('2d')!
+  let W = 0, H = 0, dpr = 1, lastKey = '', raf = 0, playing = false, lastT = 0, lastDraw = 0
   let nest: Nest | null = null, nestKey = ''
+  let anims: Anim[] = []
+  let cw = 3, lh = 5
 
   const resize = () => {
     W = canvas.clientWidth
     H = canvas.clientHeight
-    const dpr = window.devicePixelRatio || 1
-    canvas.width = W * dpr
-    canvas.height = H * dpr
+    dpr = window.devicePixelRatio || 1
+    canvas.width = stat.width = W * dpr
+    canvas.height = stat.height = H * dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    lastKey = ''
   }
 
-  /** draw one panel (nest at growth g) at x0, width pw */
-  const panel = (x0: number, pw: number, g: number, label: string) => {
-    const ph = H
-    const shapeKey = JSON.stringify([pw, ph, S.seed, S.surface, S.wild, S.chambers, S.down, S.wander, S.loops, S.roomSize, S.roomFlat, S.floorFlat, S.depthShrink, S.corridor, S.corridorLen])
-    if (!nest || shapeKey !== nestKey) {
-      nest = genNest(pw, ph, S.seed)
-      nestKey = shapeKey
-    }
-    const ns = nest
-    ctx.font = `${S.fontSize}px ${font}`
-    const cw = ctx.measureText('M').width || S.fontSize * 0.6
-    const lh = S.fontSize
-    const cols = Math.floor(pw / cw), rows = Math.floor(ph / lh)
-    if (cols < 2 || rows < 2) return
-
-    // 1. dug mask at cell size (canvas fill, then read back)
+  /** draw shapes into a cell-sized mask and read it back (1 = inside) */
+  const maskOf = (cols: number, rows: number, pw: number, ph: number, draw: (m: CanvasRenderingContext2D) => void) => {
     mcv.width = cols
     mcv.height = rows
     mctx.setTransform(1 / cw, 0, 0, 1 / lh, 0, 0)
     mctx.clearRect(0, 0, pw, ph)
     mctx.fillStyle = mctx.strokeStyle = '#fff'
     mctx.lineCap = mctx.lineJoin = 'round'
-    let dugAmount = 0
-    for (const t of ns.tunnels) {
-      const p = prog(g, t.t0, t.t1)
-      if (p <= 0) continue
-      const k = p * (t.pts.length - 1)
-      for (let i = 0; i < Math.ceil(k); i++) {
-        const a = t.pts[i], b = t.pts[i + 1]
-        const f = Math.min(1, k - i)
-        mctx.lineWidth = (a.r + b.r)
-        mctx.beginPath()
-        mctx.moveTo(a.x, a.y)
-        mctx.lineTo(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
-        mctx.stroke()
-        dugAmount += a.r * 1.6
-      }
-    }
-    const done: { r: Room; p: number }[] = []
-    for (const r of ns.rooms) {
-      const p = prog(g, r.t0, r.t1)
-      if (p <= 0) continue
-      const poly = roomPoly(r, p, S.lumpy)
-      mctx.beginPath()
-      poly.forEach(([x, y], i) => (i ? mctx.lineTo(x, y) : mctx.moveTo(x, y)))
-      mctx.closePath()
-      mctx.fill()
-      dugAmount += r.a * r.b * p * 0.5
-      done.push({ r, p })
-    }
+    draw(mctx)
     const img = mctx.getImageData(0, 0, cols, rows).data
-    const dug = new Uint8Array(cols * rows)
-    for (let i = 0; i < cols * rows; i++) dug[i] = img[i * 4 + 3] > 110 ? 1 : 0
+    const out = new Uint8Array(cols * rows)
+    for (let i = 0; i < cols * rows; i++) out[i] = img[i * 4 + 3] > 110 ? 1 : 0
+    return out
+  }
+  const fillPoly = (m: CanvasRenderingContext2D, poly: [number, number][]) => {
+    m.beginPath()
+    poly.forEach(([x, y], i) => (i ? m.lineTo(x, y) : m.moveTo(x, y)))
+    m.closePath()
+    m.fill()
+  }
+
+  /** one panel (nest at growth g) at x0, width pw: still letters into `sctx`, returns the moving parts */
+  const panel = (x0: number, pw: number, g: number, label: string): Anim => {
+    const ph = H
+    const anim: Anim = { x0, w: pw, water: [], crys: [] }
+    const shapeKey = JSON.stringify([pw, ph, S.seed, S.surface, S.wild, S.chambers, S.down, S.wander, S.loops, S.roomSize, S.roomFlat, S.floorFlat, S.depthShrink, S.corridor, S.corridorLen,
+      S.stones, S.stoneSize, S.crystals, S.crystalSize, S.pools, S.poolSize, S.poolFill])
+    if (!nest || shapeKey !== nestKey) {
+      nest = genNest(pw, ph, S.seed)
+      nestKey = shapeKey
+    }
+    const ns = nest
+    sctx.font = `${S.fontSize}px ${font}`
+    cw = sctx.measureText('M').width || S.fontSize * 0.6
+    lh = S.fontSize
+    const cols = Math.floor(pw / cw), rows = Math.floor(ph / lh)
+    if (cols < 2 || rows < 2) return anim
+    const lines = S.look !== 'soil'
+
+    // 1. masks: dug (nest so far + water caves), water caves, stones
+    let dugAmount = 0
+    const done: { r: Room; p: number }[] = []
+    const dug = maskOf(cols, rows, pw, ph, (m) => {
+      for (const t of ns.tunnels) {
+        const p = prog(g, t.t0, t.t1)
+        if (p <= 0) continue
+        const k = p * (t.pts.length - 1)
+        for (let i = 0; i < Math.ceil(k); i++) {
+          const a = t.pts[i], b = t.pts[i + 1]
+          const f = Math.min(1, k - i)
+          m.lineWidth = a.r + b.r
+          m.beginPath()
+          m.moveTo(a.x, a.y)
+          m.lineTo(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
+          m.stroke()
+          dugAmount += a.r * 1.6
+        }
+      }
+      for (const r of ns.rooms) {
+        const p = prog(g, r.t0, r.t1)
+        if (p <= 0) continue
+        fillPoly(m, roomPoly(r, p, S.lumpy))
+        dugAmount += r.a * r.b * p * 0.5
+        done.push({ r, p })
+      }
+      for (const pl of ns.pools) fillPoly(m, blobPoly(pl, 0.4))
+    })
+    const stone = maskOf(cols, rows, pw, ph, (m) => { for (const st of ns.stones) fillPoly(m, blobPoly(st, 0.9)) })
+    for (let i = 0; i < dug.length; i++) if (dug[i]) stone[i] = 0
 
     // 2. distance (px) from soil to the nearest dug cell (two-pass chamfer)
-    const BIG = 1e6
     const dist = new Float32Array(cols * rows)
-    for (let i = 0; i < dist.length; i++) dist[i] = dug[i] ? 0 : BIG
+    for (let i = 0; i < dist.length; i++) dist[i] = dug[i] ? 0 : 1e6
     const dg = Math.hypot(cw, lh)
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
       const i = y * cols + x
@@ -342,9 +478,8 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       dist[i] = d
     }
 
-    // 3. room contents (letters on the room floors)
+    // 3. room contents: jobs by depth among the finished rooms (deepest = queen, next 2 = brood, middle = food)
     const extra = new Map<number, [string, [number, number, number]]>()
-    // jobs by depth among the finished rooms: deepest = queen, next 2 = brood, middle = food
     const roleOf = new Map<Room, Role>()
     {
       const fin = done.filter((d) => d.p >= 0.9).map((d) => d.r).sort((p, q) => q.cy - p.cy)
@@ -352,9 +487,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     }
     const C = { brood: hex(S.brood), food: hex(S.food), queen: hex(S.queen) }
     const floorRow = (col: number, fromRow: number) => {
-      for (let y = Math.max(0, fromRow); y < rows - 1; y++) {
-        if (dug[y * cols + col] && !dug[(y + 1) * cols + col]) return y
-      }
+      for (let y = Math.max(0, fromRow); y < rows - 1; y++) if (dug[y * cols + col] && !dug[(y + 1) * cols + col]) return y
       return -1
     }
     for (const { r, p } of done) {
@@ -382,11 +515,48 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       }
     }
 
-    // 4. letters, grouped by colour
-    const dark = hex(S.soilDark), light = hex(S.soilLight), rimC = hex(S.rimLight), grassC = hex(S.grass)
+    // 4. crystals (drawn every frame with glow; their cells stay empty in the still picture)
+    const crysCell = new Set<number>()
+    for (const cl of ns.crystals) {
+      for (const sh of cl.shards) {
+        const dx = sh.x1 - sh.x0, dy = sh.y1 - sh.y0
+        const steps = Math.max(1, Math.ceil(Math.hypot(dx / cw, dy / lh)))
+        const ch = lineChar(dx / cw, dy / lh)
+        for (let s = 0; s <= steps; s++) {
+          const col = Math.floor((sh.x0 + (dx * s) / steps) / cw), row = Math.floor((sh.y0 + (dy * s) / steps) / lh)
+          if (col < 0 || row < 0 || col >= cols || row >= rows) continue
+          const i = row * cols + col
+          if (dug[i] || crysCell.has(i)) continue
+          crysCell.add(i)
+          anim.crys.push({ x: col * cw, y: row * lh, ch: s === steps ? '*' : ch, ph: (cl.ph + s * 0.13 + hash(col, row) * 0.3) % 1, tip: s === steps })
+        }
+      }
+    }
+
+    // 5. water: pool cells under each pool's water line (moving letters)
+    const poolOf = (px: number, py: number) => ns.pools.find((pl) => Math.abs(px - pl.cx) < pl.a * 1.3 && Math.abs(py - pl.cy) < pl.b * 1.3)
+    const water = new Set<number>()
+    for (const pl of ns.pools) {
+      const lineY = pl.cy + pl.b - 2 * pl.b * pl.fill
+      const r0 = Math.ceil(lineY / lh), r1 = Math.ceil((pl.cy + pl.b * 1.3) / lh)
+      const c0 = Math.max(0, Math.floor((pl.cx - pl.a * 1.3) / cw)), c1 = Math.min(cols - 1, Math.ceil((pl.cx + pl.a * 1.3) / cw))
+      for (let y = Math.max(0, r0); y < Math.min(rows, r1); y++) {
+        for (let x = c0; x <= c1; x++) {
+          const i = y * cols + x
+          if (!dug[i] || poolOf(x * cw, y * lh) !== pl) continue
+          water.add(i)
+          anim.water.push({ x: x * cw, y: y * lh, k: y - r0, c: x, d: Math.max(1, r1 - r0) })
+        }
+      }
+    }
+
+    // 6. still letters, grouped by colour
+    const dark = hex(S.soilDark), light = hex(S.soilLight), rimC = hex(S.rimLight)
+    const wallC = hex(S.wall), grainC = hex(S.grainColor), sEdge = hex(S.stoneEdge), sFill = hex(S.stoneFill)
+    const grassC = lines ? mix(wallC, [0, 0, 0], 0.45) : hex(S.grass)
     const sr = Math.floor(ns.top / lh)
     const entC = Math.round(ns.entX / cw)
-    const moundH = Math.min(sr - 1, Math.sqrt(dugAmount) / lh * 0.35)
+    const moundH = Math.min(sr - 1, (Math.sqrt(dugAmount) / lh) * 0.35)
     const moundW = moundH * 3.2
     const groups = new Map<string, number[]>()
     const chars: string[] = []
@@ -397,76 +567,168 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       gr.push(x, y, chars.length)
       chars.push(ch)
     }
+    /** (gx, gy) towards the open side, from the 8 neighbours where `open(i)` is true */
+    const towards = (x: number, y: number, open: (i: number) => boolean): [number, number, number] => {
+      let gx = 0, gy = 0, n = 0
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue
+        const xx = x + dx, yy = y + dy
+        if (xx < 0 || yy < 0 || xx >= cols || yy >= rows) continue
+        if (open(yy * cols + xx)) { gx += dx; gy += dy; n++ }
+      }
+      return [gx, gy, n]
+    }
+    /** true if a direct neighbour (left / right / up / down) is open: edges stay one letter thin */
+    const touches = (x: number, y: number, open: (i: number) => boolean) =>
+      (x > 0 && open(y * cols + x - 1)) || (x < cols - 1 && open(y * cols + x + 1)) ||
+      (y > 0 && open((y - 1) * cols + x)) || (y < rows - 1 && open((y + 1) * cols + x))
+    const stoneAt = (px: number, py: number) => ns.stones.find((st) => Math.abs(px - st.cx) < st.a * 1.4 && Math.abs(py - st.cy) < st.b * 1.4)
+
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const i = y * cols + x
         const px = x * cw, py = y * lh
         if (y < sr) {
-          // sky: dirt pile around the entrance + grass on the ground line
+          // sky: dirt pile around the entrance + ground line + grass
           const dx = Math.abs(x - entC)
           const mh = moundW > 0 && dx > 1 ? moundH * (1 - (dx / moundW) ** 2) : 0
-          if (mh > 0 && sr - y <= mh) put(px, py, hash(x, y) < 0.5 ? ':' : '.', mix(light, rimC, hash(y, x) * 0.5))
-          else if (y === sr - 1 && dx > 2 && hash(x, 3) < 0.55) put(px, py, ",'\";|"[Math.floor(hash(x, 7) * 5)], mix(grassC, [0, 0, 0], hash(x, 1) * 0.4))
+          if (mh > 0 && sr - y <= mh) put(px, py, hash(x, y) < 0.5 ? ':' : '.', lines ? mix(wallC, [0, 0, 0], 0.35 + hash(y, x) * 0.3) : mix(light, rimC, hash(y, x) * 0.5))
+          else if (lines && y === sr - 1 && dx > 1) put(px, py, '_', mix(wallC, [0, 0, 0], 0.15))
+          else if (y === sr - (lines ? 2 : 1) && dx > 2 && hash(x, 3) < (lines ? 0.25 : 0.55)) put(px, py, ",'\";|"[Math.floor(hash(x, 7) * 5)], mix(grassC, [0, 0, 0], hash(x, 1) * 0.4))
           continue
         }
+        if (crysCell.has(i) || water.has(i)) continue
         const ex = extra.get(i)
         if (ex) { put(px, py, ex[0], ex[1]); continue }
         if (dug[i]) {
-          if (y < rows - 1 && !dug[i + cols] && hash(x, y) < 0.35) put(px, py, '_', mix(dark, light, 0.25))
+          if (!lines && y < rows - 1 && !dug[i + cols] && hash(x, y) < 0.35) put(px, py, '_', mix(dark, light, 0.25))
           continue
         }
+        if (stone[i]) {
+          const [gx, gy, n] = towards(x, y, (j) => !stone[j])
+          if (n > 0 && touches(x, y, (j) => !stone[j])) { put(px, py, edgeChar(gx, gy), mix(sEdge, [255, 255, 255], hash(x, y) * 0.15)); continue }
+          const st = stoneAt(px, py)
+          if (!st) continue
+          const l = clamp01(0.55 - ((px - st.cx) / st.a + (py - st.cy) / st.b) * 0.35 + (hash(x, y) - 0.5) * 0.3)
+          const ch = STONE_RAMP[Math.min(STONE_RAMP.length - 1, Math.floor(l * STONE_RAMP.length))]
+          if (ch !== ' ') put(px, py, ch, mix(sFill, sEdge, l * 0.7))
+          continue
+        }
+        const d = dist[i]
+        if (lines) {
+          // wall = soil cell touching the dug part
+          if (d <= Math.max(cw, lh) + 0.01 && touches(x, y, (j) => !!dug[j])) {
+            const [gx, gy, n] = towards(x, y, (j) => !!dug[j])
+            if (n > 0) { put(px, py, edgeChar(gx, gy), mix(wallC, [0, 0, 0], hash(x, y) * 0.18)); continue }
+          }
+          if (d < S.rim && hash(x + 7, y) < 0.35 * (1 - d / S.rim)) { put(px, py, '.', mix(grainC, wallC, 0.25)); continue }
+          const hv = hash(x, y)
+          const band = 0.5 + 0.5 * Math.sin(py * 0.09 + vnoise(px * 0.01, py * 0.02) * 4)
+          if (hv < S.grain * (1 - S.layers + band * S.layers * 2)) put(px, py, hv < S.grain * 0.3 ? ',' : '.', grainC)
+          else if (hv > 0.997) put(px, py, 'o', mix(grainC, wallC, 0.15))
+          continue
+        }
+        // old brown soil look
         const depthT = (py - ns.top) / (ph - ns.top)
         const humus = py - ns.top < ph * 0.03 ? 0.18 : 0
         const band = S.layers * (0.5 + 0.5 * Math.sin(py * 0.11 + vnoise(px * 0.012, py * 0.02) * 4)) * 0.45
         let br = 0.42 - 0.18 * depthT - humus + hash(x, y) * 0.32 + band
-        const d = dist[i]
         let rimT = 0
         if (d < S.rim) {
           rimT = 1 - d / S.rim
           br += rimT * 0.45
         }
         br = clamp01(br)
-        const ch = SOIL_RAMP[Math.min(SOIL_RAMP.length - 1, Math.floor(br * SOIL_RAMP.length))]
-        put(px, py, ch, mix(mix(dark, light, br), rimC, rimT * 0.6))
+        put(px, py, SOIL_RAMP[Math.min(SOIL_RAMP.length - 1, Math.floor(br * SOIL_RAMP.length))], mix(mix(dark, light, br), rimC, rimT * 0.6))
       }
     }
-    ctx.textBaseline = 'top'
+    sctx.textBaseline = 'top'
     for (const [style, gr] of groups) {
-      ctx.fillStyle = style
-      for (let k = 0; k < gr.length; k += 3) ctx.fillText(chars[gr[k + 2]], x0 + gr[k], gr[k + 1])
+      sctx.fillStyle = style
+      for (let k = 0; k < gr.length; k += 3) sctx.fillText(chars[gr[k + 2]], x0 + gr[k], gr[k + 1])
     }
-    // label (plain UI text, not part of the picture)
-    ctx.font = `12px ${font}`
-    ctx.fillStyle = '#9a9a9a'
-    ctx.fillText(label, x0 + 10, 8)
+    sctx.font = `12px ${font}`
+    sctx.fillStyle = '#9a9a9a'
+    sctx.fillText(label, x0 + 10, 8)
+    return anim
   }
 
-  const render = () => {
-    ctx.fillStyle = '#000'
-    ctx.fillRect(0, 0, W, H)
+  /** rebuild the still picture */
+  const build = () => {
+    sctx.fillStyle = '#000'
+    sctx.fillRect(0, 0, W, H)
+    anims = []
     if (S.view === 'one') {
-      panel(0, W, S.growth, `growth ${Math.round(S.growth * 100)} %  ·  seed ${S.seed}`)
+      anims.push(panel(0, W, S.growth, `growth ${Math.round(S.growth * 100)} %  ·  seed ${S.seed}`))
       return
     }
     const gap = 12
     const pw = (W - gap * 2) / 3
     const stages: [number, string][] = [[S.stageStart, 'start'], [S.stageMid, 'middle'], [1, 'full']]
     stages.forEach(([g, name], k) => {
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(k * (pw + gap), 0, pw, H)
-      ctx.clip()
-      panel(k * (pw + gap), pw, g, `${name} · ${Math.round(g * 100)} %${k === 0 ? `  ·  seed ${S.seed}` : ''}`)
-      ctx.restore()
+      sctx.save()
+      sctx.beginPath()
+      sctx.rect(k * (pw + gap), 0, pw, H)
+      sctx.clip()
+      anims.push(panel(k * (pw + gap), pw, g, `${name} · ${Math.round(g * 100)} %${k === 0 ? `  ·  seed ${S.seed}` : ''}`))
+      sctx.restore()
     })
-    ctx.strokeStyle = '#333'
-    ctx.lineWidth = 1
+    sctx.strokeStyle = '#333'
+    sctx.lineWidth = 1
     for (let k = 1; k < 3; k++) {
       const x = k * (pw + gap) - gap / 2
+      sctx.beginPath()
+      sctx.moveTo(x, 0)
+      sctx.lineTo(x, H)
+      sctx.stroke()
+    }
+  }
+
+  /** still picture + water + crystals */
+  const draw = (t: number) => {
+    ctx.drawImage(stat, 0, 0, W, H)
+    ctx.font = `${S.fontSize}px ${font}`
+    ctx.textBaseline = 'top'
+    const wc = hex(S.water).join(',')
+    const cc = hex(S.crystal).join(',')
+    for (const a of anims) {
+      ctx.save()
       ctx.beginPath()
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x, H)
-      ctx.stroke()
+      ctx.rect(a.x0, 0, a.w, H)
+      ctx.clip()
+      for (const c of a.water) {
+        let ch = '', al = 0
+        if (c.k === 0) {
+          const v = Math.sin(c.c * 0.6 + t * 2.2) + 0.6 * Math.sin(c.c * 0.23 - t * 1.3)
+          ch = v > 0.4 ? '~' : v < -0.9 ? '_' : '-'
+          al = 1
+        } else {
+          const fade = 1 - (0.6 * c.k) / c.d
+          const v = vnoise(c.c * 0.35 + t * 0.5, c.k * 0.6 - t * 0.3)
+          if (v > 0.5) { ch = '~'; al = (0.35 + (v - 0.5) * 2) * fade }
+          else if (hash(c.c, c.k) < 0.35) { ch = '.'; al = 0.25 * fade }
+          else continue
+        }
+        ctx.fillStyle = `rgba(${wc},${al.toFixed(2)})`
+        ctx.fillText(ch, a.x0 + c.x, c.y)
+      }
+      ctx.shadowColor = S.crystal
+      ctx.shadowBlur = S.crystalGlow
+      for (const c of a.crys) {
+        const tw = 0.7 + 0.3 * Math.sin(t * 1.7 + c.ph * 6.283)
+        ctx.fillStyle = `rgba(${cc},${tw.toFixed(2)})`
+        ctx.fillText(c.ch, a.x0 + c.x, c.y)
+        if (c.tip) {
+          const f = (t * S.sparkle + c.ph * 7) % 1
+          if (f < 0.08) {
+            ctx.shadowBlur = S.crystalGlow * 3
+            ctx.fillStyle = `rgba(255,255,255,${(1 - Math.abs(f - 0.04) / 0.04).toFixed(2)})`
+            ctx.fillText('+', a.x0 + c.x, c.y)
+            ctx.shadowBlur = S.crystalGlow
+          }
+        }
+      }
+      ctx.restore()
     }
   }
 
@@ -482,7 +744,11 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     const key = JSON.stringify(S) + W + 'x' + H
     if (key !== lastKey) {
       lastKey = key
-      render()
+      build()
+    }
+    if (t - lastDraw > 1000 / 40) {
+      lastDraw = t
+      draw(t / 1000)
     }
   }
   resize()
