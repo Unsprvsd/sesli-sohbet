@@ -52,6 +52,17 @@ export const ANTNEST = {
   backDots: 0.05, // faint dots on the back wall of the rooms
   wallShade: 0.55, // walls facing away from the light this much darker
   stoneVolume: 1,
+  // crystal light + ants carrying crystals
+  crystalLight: 45, // px: light radius around each crystal cluster
+  crystalLightStrength: 1.1,
+  lamps: 0.4, // part of the finished rooms with a crystal lamp (the queen's room always)
+  lampLight: 1.4, // lamp light radius (x room width)
+  lampStrength: 1.5,
+  airGlow: 0.1, // soft coloured glow in the air around lamps + carried crystals
+  carriers: 6, // ants carrying a crystal (per panel)
+  carryLight: 26, // px
+  antSpeed: 15, // px / s
+  ant: '#d9cdbb',
   stoneEdge: '#a3a3a3',
   stoneFill: '#4a4a4a',
   crystal: '#bff3ff',
@@ -70,7 +81,7 @@ applyFinal(ANTNEST, 'antnest')
 
 type Role = 'queen' | 'brood' | 'food' | 'empty' | 'start'
 type P = { x: number; y: number; r: number }
-type Tunnel = { pts: P[]; t0: number; t1: number }
+type Tunnel = { pts: P[]; t0: number; t1: number; a: number; b: number } // a / b = room index at each end (-1 = ground)
 type Room = {
   cx: number; cy: number; a: number; b: number; tilt: number; harm: number[]
   ex: number; ey: number; t0: number; t1: number; role: Role
@@ -179,7 +190,7 @@ export function genNest(W: number, H: number, seed: number): Nest {
     const cx = Math.min(W - a - 3 * u, Math.max(a + 3 * u, entX + (R() - 0.5) * a * 1.5))
     const cy = top + H * 0.06 + b + R() * H * 0.04
     const sh = corridor(entX, top - u, cx + (R() - 0.5) * a * 0.6, cy - b * 0.6)
-    tunnels.push({ pts: sh, t0: 0, t1: 0.02 })
+    tunnels.push({ pts: sh, t0: 0, t1: 0.02, a: -1, b: 0 })
     const e = sh[sh.length - 1]
     const r0 = makeRoom(cx, cy, a, b, e.x, e.y, 0.02)
     r0.role = 'start'
@@ -208,7 +219,7 @@ export function genNest(W: number, H: number, seed: number): Nest {
       const [x1, y1] = edge(tmp, par.cx, par.cy)
       const pts = corridor(x0, y0, x1, y1)
       if (pts.some((p) => inRoom(p.x, p.y, [par])) || crosses(pts)) continue
-      tunnels.push({ pts, t0: t0 - 0.015, t1: t0 })
+      tunnels.push({ pts, t0: t0 - 0.015, t1: t0, a: pi, b: rooms.length })
       makeRoom(cx, cy, a, b, x1, y1, t0)
       link(pi, rooms.length - 1)
       made = true
@@ -228,7 +239,7 @@ export function genNest(W: number, H: number, seed: number): Nest {
       const pts = corridor(x0, y0, x1, y1)
       if (pts.some((pt) => inRoom(pt.x, pt.y, [p, q])) || crosses(pts)) continue
       const t0 = Math.max(p.t1, q.t1) + 0.02 + R() * 0.05
-      tunnels.push({ pts, t0, t1: t0 + 0.02 })
+      tunnels.push({ pts, t0, t1: t0 + 0.02, a: i, b: j })
       link(i, j)
     }
   }
@@ -357,11 +368,32 @@ function edgeChar(gx: number, gy: number) {
 const lineChar = (dx: number, dy: number) =>
   Math.abs(dx) > 2 * Math.abs(dy) ? '-' : Math.abs(dy) > 2 * Math.abs(dx) ? '|' : dx * dy > 0 ? '\\' : '/'
 
+/** an ant carrying a crystal: walks a path (corridor, then across a room floor, then the next corridor) */
+type Carrier = { path: [number, number][]; cum: number[]; d: number; edge: Tunnel | null; to: number; next: Tunnel | null; rest: number; x: number; y: number; face: number }
+const LATENT: [number, number, number] = [9, 9, 9] // near black: only shows where a light falls
+
 /** moving parts of one panel (drawn every frame over the still picture) */
 type Anim = {
   x0: number; w: number
-  water: { x: number; y: number; k: number; c: number; d: number }[] // k = rows under the water line, d = pool depth (rows)
+  water: { x: number; y: number; k: number; c: number; d: number; b: number }[] // k = rows under the water line, d = pool depth (rows), b = inner slope light
+  lights: { x: number; y: number; ph: number }[] // crystal clusters (light on the walls)
+  lamps: { x: number; y: number; r: number; ph: number }[] // crystal lamps on room floors
+  carriers: Carrier[]
+  adj: Map<number, Tunnel[]>
+  rooms: Room[]
   crys: { x: number; y: number; ch: string; ph: number; tip: boolean }[]
+}
+
+function pathOf(pts: [number, number][]): [number, number][] { return pts }
+function cumOf(path: [number, number][]) {
+  const cum = [0]
+  for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]))
+  return cum
+}
+function newCarrier(e: Tunnel, fwd: boolean): Carrier {
+  const path = pathOf(e.pts.map((p) => [p.x, p.y] as [number, number]))
+  if (!fwd) path.reverse()
+  return { path, cum: cumOf(path), d: 0, edge: e, to: fwd ? e.b : e.a, next: null, rest: 0, x: path[0][0], y: path[0][1], face: 1 }
 }
 
 /** Runs the nest study on a canvas (sized by CSS). */
@@ -413,7 +445,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   /** one panel (nest at growth g) at x0, width pw: still letters into `sctx`, returns the moving parts */
   const panel = (x0: number, pw: number, g: number, label: string): Anim => {
     const ph = H
-    const anim: Anim = { x0, w: pw, water: [], crys: [] }
+    const anim: Anim = { x0, w: pw, water: [], crys: [], lights: [], lamps: [], carriers: [], adj: new Map(), rooms: [] }
     const shapeKey = JSON.stringify([pw, ph, S.seed, S.surface, S.wild, S.chambers, S.down, S.wander, S.loops, S.roomSize, S.roomFlat, S.floorFlat, S.depthShrink, S.corridor, S.corridorLen,
       S.stones, S.stoneSize, S.crystals, S.crystalSize, S.pools, S.poolSize, S.poolFill])
     if (!nest || shapeKey !== nestKey) {
@@ -516,6 +548,19 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     const la = (S.lightFrom * Math.PI) / 180
     const LX = Math.cos(la), LY = -Math.sin(la) // towards the light (screen y down)
     const L3 = (() => { const z = 0.8, n = Math.hypot(LX, LY, z); return [LX / n, LY / n, z / n] })()
+    /** inner slope light of a dug cell: bright where the slope faces the light */
+    const bevelB = (x: number, y: number, i: number) => {
+      const di = dIn[i]
+      if (di >= S.bevel) return 0
+      let nx = (x < cols - 1 ? dIn[i + 1] : di) - (x > 0 ? dIn[i - 1] : di)
+      let ny = (y < rows - 1 ? dIn[i + cols] : di) - (y > 0 ? dIn[i - cols] : di)
+      const nl = Math.hypot(nx, ny) || 1
+      nx /= nl
+      ny /= nl
+      const t = 1 - di / S.bevel
+      const lit = Math.max(0, nx * LX + ny * LY)
+      return Math.pow(t, 1.4) * (0.12 + 0.88 * lit) * S.bevelBright * (0.85 + hash(x, y) * 0.3)
+    }
 
     // 3. room contents: jobs by depth among the finished rooms (deepest = queen, next 2 = brood, middle = food)
     const extra = new Map<number, [string, [number, number, number]]>()
@@ -584,8 +629,40 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           const i = y * cols + x
           if (!dug[i] || poolOf(x * cw, y * lh) !== pl) continue
           water.add(i)
-          anim.water.push({ x: x * cw, y: y * lh, k: y - r0, c: x, d: Math.max(1, r1 - r0) })
+          anim.water.push({ x: x * cw, y: y * lh, k: y - r0, c: x, d: Math.max(1, r1 - r0), b: lines ? bevelB(x, y, i) : 0 })
         }
+      }
+    }
+
+    // 5b. crystal lamps (some finished rooms + the queen's), lights, ants carrying crystals
+    const fin = new Set(done.filter((d) => d.p >= 0.9).map((d) => d.r))
+    ns.rooms.forEach((r, k) => {
+      if (!fin.has(r) || (roleOf.get(r) !== 'queen' && hash(k * 7.7, S.seed) >= S.lamps)) return
+      const col = Math.round((r.cx - r.a * 0.45) / cw)
+      const fr = floorRow(col, Math.floor(r.cy / lh))
+      if (fr < 0) return
+      for (let c = col - 1; c <= col + 1; c++) extra.delete(fr * cols + c)
+      anim.lamps.push({ x: col * cw, y: fr * lh, r: r.a * S.lampLight, ph: hash(k, 3) })
+    })
+    anim.lights = ns.crystals.map((cl) => {
+      let sx = 0, sy = 0
+      for (const sh of cl.shards) { sx += (sh.x0 + sh.x1) / 2; sy += (sh.y0 + sh.y1) / 2 }
+      return { x: sx / cl.shards.length, y: sy / cl.shards.length, ph: cl.ph }
+    })
+    if (lines) {
+      anim.rooms = ns.rooms
+      const edges = ns.tunnels.filter((t) => t.a >= 0 && prog(g, t.t0, t.t1) >= 1 && fin.has(ns.rooms[t.a]) && fin.has(ns.rooms[t.b]))
+      for (const e of edges) for (const k of [e.a, e.b]) {
+        if (!anim.adj.has(k)) anim.adj.set(k, [])
+        anim.adj.get(k)!.push(e)
+      }
+      const nC = Math.min(Math.round(S.carriers), edges.length)
+      for (let k = 0; k < nC; k++) {
+        const e = edges[Math.floor(hash(k, 9 + S.seed) * edges.length)]
+        const fwd = hash(k, 4) < 0.5
+        const c = newCarrier(e, fwd)
+        c.d = hash(k, 5) * c.cum[c.cum.length - 1]
+        anim.carriers.push(c)
       }
     }
 
@@ -641,25 +718,13 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         if (ex) { put(px, py, ex[0], ex[1]); continue }
         if (dug[i]) {
           if (lines) {
-            const di = dIn[i]
-            if (di < S.bevel) {
-              // inner slope: lit where it faces the light, dark on the other side
-              let nx = (x < cols - 1 ? dIn[i + 1] : di) - (x > 0 ? dIn[i - 1] : di)
-              let ny = (y < rows - 1 ? dIn[i + cols] : di) - (y > 0 ? dIn[i - cols] : di)
-              const nl = Math.hypot(nx, ny) || 1
-              nx /= nl
-              ny /= nl
-              const t = 1 - di / S.bevel
-              const lit = Math.max(0, nx * LX + ny * LY)
-              const b = Math.pow(t, 1.4) * (0.12 + 0.88 * lit) * S.bevelBright * (0.85 + hash(x, y) * 0.3)
-              if (b > 0.06) {
-                put(px, py, BEVEL_RAMP[Math.min(BEVEL_RAMP.length - 1, Math.floor(b * BEVEL_RAMP.length))], mix([0, 0, 0], wallC, Math.min(1, b + 0.12)))
-                continue
-              }
-            } else if (hash(x + 3, y + 5) < S.backDots) {
-              put(px, py, '.', mix([0, 0, 0], wallC, 0.14))
-              continue
-            }
+            const hb = hash(x + 3, y + 5)
+            if (dIn[i] < S.bevel) {
+              const b = bevelB(x, y, i)
+              if (b > 0.06) put(px, py, BEVEL_RAMP[Math.min(BEVEL_RAMP.length - 1, Math.floor(b * BEVEL_RAMP.length))], mix([0, 0, 0], wallC, Math.min(1, b + 0.12)))
+              else if (hb < 0.6) put(px, py, hb < 0.3 ? ':' : '.', LATENT) // shadow side: shows only in crystal light
+            } else if (hb < S.backDots) put(px, py, '.', mix([0, 0, 0], wallC, 0.14))
+            else if (hb < 0.4) put(px, py, hash(x, y) < 0.5 ? '.' : ',', LATENT) // back wall: shows only in crystal light
             continue
           }
           if (!lines && y < rows - 1 && !dug[i + cols] && hash(x, y) < 0.35) put(px, py, '_', mix(dark, light, 0.25))
@@ -731,8 +796,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
 
   /** rebuild the still picture */
   const build = () => {
-    sctx.fillStyle = '#000'
-    sctx.fillRect(0, 0, W, H)
+    sctx.clearRect(0, 0, W, H) // transparent: crystal light colours only the letters
     anims = []
     if (S.view === 'one') {
       anims.push(panel(0, W, S.growth, `growth ${Math.round(S.growth * 100)} %  ·  seed ${S.seed}`))
@@ -760,8 +824,81 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     }
   }
 
-  /** still picture + water + crystals */
-  const draw = (t: number) => {
+  // light = the still letters inside a circle, coloured and added on top (black stays black)
+  const tmp = document.createElement('canvas')
+  const tctx = tmp.getContext('2d')!
+  const light = (x: number, y: number, r: number, rgb: string, k: number) => {
+    if (r < 2 || k <= 0) return
+    const s = Math.ceil(r * 2 * dpr)
+    if (tmp.width !== s) tmp.width = tmp.height = s
+    tctx.globalCompositeOperation = 'source-over'
+    tctx.clearRect(0, 0, s, s)
+    tctx.drawImage(stat, (x - r) * dpr, (y - r) * dpr, s, s, 0, 0, s, s)
+    tctx.globalCompositeOperation = 'source-in'
+    const gr = tctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2)
+    gr.addColorStop(0, `rgba(${rgb},${Math.min(1, k).toFixed(2)})`)
+    gr.addColorStop(0.5, `rgba(${rgb},${(Math.min(1, k) * 0.7).toFixed(2)})`)
+    gr.addColorStop(1, `rgba(${rgb},0)`)
+    tctx.fillStyle = gr
+    tctx.fillRect(0, 0, s, s)
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.drawImage(tmp, 0, 0, s, s, x - r, y - r, r * 2, r * 2)
+    ctx.globalCompositeOperation = 'source-over'
+  }
+  /** soft glow in the air (between the letters) */
+  const air = (x: number, y: number, r: number, rgb: string, k: number) => {
+    if (r < 2 || k <= 0) return
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, r)
+    gr.addColorStop(0, `rgba(${rgb},${k.toFixed(3)})`)
+    gr.addColorStop(1, `rgba(${rgb},0)`)
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.fillStyle = gr
+    ctx.fillRect(x - r, y - r, r * 2, r * 2)
+    ctx.globalCompositeOperation = 'source-over'
+  }
+
+  /** move an ant along its path; at a room: cross the floor to the next corridor */
+  const step = (a: Anim, c: Carrier, dt: number) => {
+    if (c.rest > 0) { c.rest -= dt; return }
+    c.d += S.antSpeed * dt
+    const end = c.cum[c.cum.length - 1]
+    if (c.d >= end) {
+      if (c.edge) {
+        // arrived in room c.to: pick the next corridor, walk over the floor to it
+        const room = a.rooms[c.to]
+        const opts = (a.adj.get(c.to) ?? []).filter((e) => e !== c.edge)
+        const next = opts.length ? opts[Math.floor(Math.random() * opts.length)] : c.edge
+        const dep = next.a === c.to ? next.pts[0] : next.pts[next.pts.length - 1]
+        const arr = c.path[c.path.length - 1]
+        const fy = room.cy + room.b * (1 - 0.3 * S.floorFlat) * 0.9 - lh * 0.5
+        c.path = [arr, [arr[0], fy], [dep.x, fy], [dep.x, dep.y]]
+        c.cum = cumOf(c.path)
+        c.next = next
+        c.edge = null
+        c.rest = Math.random() < 0.4 ? 0.5 + Math.random() * 2.5 : 0
+      } else {
+        const e = c.next!
+        const fwd = e.a === c.to
+        const n = newCarrier(e, fwd)
+        Object.assign(c, { path: n.path, cum: n.cum, edge: e, to: n.to, next: null })
+      }
+      c.d = 0
+      return
+    }
+    let i = 1
+    while (i < c.cum.length - 1 && c.cum[i] < c.d) i++
+    const t = (c.d - c.cum[i - 1]) / Math.max(1e-6, c.cum[i] - c.cum[i - 1])
+    const nx = c.path[i - 1][0] + (c.path[i][0] - c.path[i - 1][0]) * t
+    const ny = c.path[i - 1][1] + (c.path[i][1] - c.path[i - 1][1]) * t
+    if (Math.abs(nx - c.x) > 0.01) c.face = nx > c.x ? 1 : -1
+    c.x = nx
+    c.y = ny
+  }
+
+  /** still picture + crystal light + water + crystals + lamps + ants */
+  const draw = (t: number, dt: number) => {
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, W, H)
     ctx.drawImage(stat, 0, 0, W, H)
     ctx.font = `${S.fontSize}px ${font}`
     ctx.textBaseline = 'top'
@@ -772,6 +909,14 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       ctx.beginPath()
       ctx.rect(a.x0, 0, a.w, H)
       ctx.clip()
+      for (const c of a.carriers) step(a, c, dt)
+      // light on the walls
+      for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight, cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
+      for (const l of a.lamps) light(a.x0 + l.x, l.y - lh, l.r, cc, S.lampStrength * (0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283)))
+      for (const c of a.carriers) light(a.x0 + c.x, c.y, S.carryLight, cc, S.crystalLightStrength)
+      for (const l of a.lamps) air(a.x0 + l.x, l.y - lh, l.r * 0.8, cc, S.airGlow * (0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283)))
+      for (const c of a.carriers) air(a.x0 + c.x, c.y, S.carryLight * 0.7, cc, S.airGlow)
+      // water: slope light under the water (blue, darker deeper) + waves
       for (const c of a.water) {
         let ch = '', al = 0
         if (c.k === 0) {
@@ -782,12 +927,14 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           const fade = 1 - (0.6 * c.k) / c.d
           const v = vnoise(c.c * 0.35 + t * 0.5, c.k * 0.6 - t * 0.3)
           if (v > 0.5) { ch = '~'; al = (0.35 + (v - 0.5) * 2) * fade }
+          else if (c.b > 0.06) { ch = BEVEL_RAMP[Math.min(BEVEL_RAMP.length - 1, Math.floor(c.b * BEVEL_RAMP.length))]; al = Math.min(1, c.b * 0.85) * fade }
           else if (hash(c.c, c.k) < 0.35) { ch = '.'; al = 0.25 * fade }
           else continue
         }
         ctx.fillStyle = `rgba(${wc},${al.toFixed(2)})`
         ctx.fillText(ch, a.x0 + c.x, c.y)
       }
+      // crystals, lamps, carried crystals (glowing)
       ctx.shadowColor = S.crystal
       ctx.shadowBlur = S.crystalGlow
       for (const c of a.crys) {
@@ -804,6 +951,18 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           }
         }
       }
+      ctx.fillStyle = `rgb(${cc})`
+      for (const l of a.lamps) {
+        ctx.fillText('\\|/', a.x0 + l.x - cw, l.y)
+        ctx.fillText('*', a.x0 + l.x, l.y - lh)
+      }
+      for (const c of a.carriers) {
+        const hx = a.x0 + c.x + (c.face > 0 ? cw * 0.5 : -cw * 1.5)
+        ctx.fillText('*', hx, c.y - lh * 1.4)
+      }
+      ctx.shadowBlur = 0
+      ctx.fillStyle = S.ant
+      for (const c of a.carriers) ctx.fillText(c.face > 0 ? 'o>' : '<o', a.x0 + c.x - cw, c.y - lh * 0.5)
       ctx.restore()
     }
   }
@@ -823,8 +982,8 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       build()
     }
     if (t - lastDraw > 1000 / 40) {
+      draw(t / 1000, Math.min(0.1, lastDraw ? (t - lastDraw) / 1000 : 0))
       lastDraw = t
-      draw(t / 1000)
     }
   }
   resize()
