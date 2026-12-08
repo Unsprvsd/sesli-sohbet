@@ -45,6 +45,13 @@ export const ANTNEST = {
   grainColor: '#3c3c3c',
   layers: 0.35, // soil layer bands
   rim: 7, // px: packed soil dots / lighter soil around the dug parts
+  // volume (lines look): rooms are hollows lit from one side
+  lightFrom: 135, // degrees: 0 = from the right, 90 = from above, 135 = top left
+  bevel: 18, // px: lit inner slope along the walls
+  bevelBright: 1.3,
+  backDots: 0.05, // faint dots on the back wall of the rooms
+  wallShade: 0.55, // walls facing away from the light this much darker
+  stoneVolume: 1,
   stoneEdge: '#a3a3a3',
   stoneFill: '#4a4a4a',
   crystal: '#bff3ff',
@@ -336,6 +343,7 @@ const mix = (a: [number, number, number], b: [number, number, number], t: number
 
 const SOIL_RAMP = '.,:;=+*#%@'
 const STONE_RAMP = ' .:-=+*'
+const BEVEL_RAMP = '.,:;-=+*'
 const QUEEN = 'oO8@'
 
 /** letter for an edge cell; (gx, gy) points to the open side */
@@ -478,6 +486,37 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       dist[i] = d
     }
 
+    // inner distance (px) from a dug cell to the nearest soil: for the lit inner slope
+    const dIn = new Float32Array(cols * rows)
+    for (let i = 0; i < dIn.length; i++) dIn[i] = dug[i] ? 1e6 : 0
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const i = y * cols + x
+      if (!dug[i]) continue
+      let d = dIn[i]
+      if (x > 0) d = Math.min(d, dIn[i - 1] + cw)
+      if (y > 0) {
+        d = Math.min(d, dIn[i - cols] + lh)
+        if (x > 0) d = Math.min(d, dIn[i - cols - 1] + dg)
+        if (x < cols - 1) d = Math.min(d, dIn[i - cols + 1] + dg)
+      }
+      dIn[i] = d
+    }
+    for (let y = rows - 1; y >= 0; y--) for (let x = cols - 1; x >= 0; x--) {
+      const i = y * cols + x
+      if (!dug[i]) continue
+      let d = dIn[i]
+      if (x < cols - 1) d = Math.min(d, dIn[i + 1] + cw)
+      if (y < rows - 1) {
+        d = Math.min(d, dIn[i + cols] + lh)
+        if (x < cols - 1) d = Math.min(d, dIn[i + cols + 1] + dg)
+        if (x > 0) d = Math.min(d, dIn[i + cols - 1] + dg)
+      }
+      dIn[i] = d
+    }
+    const la = (S.lightFrom * Math.PI) / 180
+    const LX = Math.cos(la), LY = -Math.sin(la) // towards the light (screen y down)
+    const L3 = (() => { const z = 0.8, n = Math.hypot(LX, LY, z); return [LX / n, LY / n, z / n] })()
+
     // 3. room contents: jobs by depth among the finished rooms (deepest = queen, next 2 = brood, middle = food)
     const extra = new Map<number, [string, [number, number, number]]>()
     const roleOf = new Map<Room, Role>()
@@ -601,17 +640,48 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         const ex = extra.get(i)
         if (ex) { put(px, py, ex[0], ex[1]); continue }
         if (dug[i]) {
+          if (lines) {
+            const di = dIn[i]
+            if (di < S.bevel) {
+              // inner slope: lit where it faces the light, dark on the other side
+              let nx = (x < cols - 1 ? dIn[i + 1] : di) - (x > 0 ? dIn[i - 1] : di)
+              let ny = (y < rows - 1 ? dIn[i + cols] : di) - (y > 0 ? dIn[i - cols] : di)
+              const nl = Math.hypot(nx, ny) || 1
+              nx /= nl
+              ny /= nl
+              const t = 1 - di / S.bevel
+              const lit = Math.max(0, nx * LX + ny * LY)
+              const b = Math.pow(t, 1.4) * (0.12 + 0.88 * lit) * S.bevelBright * (0.85 + hash(x, y) * 0.3)
+              if (b > 0.06) {
+                put(px, py, BEVEL_RAMP[Math.min(BEVEL_RAMP.length - 1, Math.floor(b * BEVEL_RAMP.length))], mix([0, 0, 0], wallC, Math.min(1, b + 0.12)))
+                continue
+              }
+            } else if (hash(x + 3, y + 5) < S.backDots) {
+              put(px, py, '.', mix([0, 0, 0], wallC, 0.14))
+              continue
+            }
+            continue
+          }
           if (!lines && y < rows - 1 && !dug[i + cols] && hash(x, y) < 0.35) put(px, py, '_', mix(dark, light, 0.25))
           continue
         }
         if (stone[i]) {
           const [gx, gy, n] = towards(x, y, (j) => !stone[j])
-          if (n > 0 && touches(x, y, (j) => !stone[j])) { put(px, py, edgeChar(gx, gy), mix(sEdge, [255, 255, 255], hash(x, y) * 0.15)); continue }
+          if (n > 0 && touches(x, y, (j) => !stone[j])) {
+            const gl = Math.hypot(gx, gy) || 1
+            const f = -(gx * LX + gy * LY) / gl // outline facing the light = brighter
+            put(px, py, edgeChar(gx, gy), mix([0, 0, 0], mix(sEdge, [255, 255, 255], Math.max(0, f) * 0.35), 1 - S.wallShade * 0.5 * (1 - f)))
+            continue
+          }
           const st = stoneAt(px, py)
           if (!st) continue
-          const l = clamp01(0.55 - ((px - st.cx) / st.a + (py - st.cy) / st.b) * 0.35 + (hash(x, y) - 0.5) * 0.3)
+          // round body: normal of a squashed sphere, lit by the same light
+          const nx = (px - st.cx) / st.a, ny = (py - st.cy) / st.b
+          const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, nx * nx + ny * ny)))
+          const lam = clamp01(nx * L3[0] + ny * L3[1] + nz * L3[2])
+          const l = clamp01(0.1 + (lam - 0.1) * S.stoneVolume + (hash(x, y) - 0.5) * 0.15)
           const ch = STONE_RAMP[Math.min(STONE_RAMP.length - 1, Math.floor(l * STONE_RAMP.length))]
-          if (ch !== ' ') put(px, py, ch, mix(sFill, sEdge, l * 0.7))
+          if (ch !== ' ') put(px, py, ch, mix(sFill, mix(sEdge, [255, 255, 255], l * 0.4), l))
           continue
         }
         const d = dist[i]
@@ -619,7 +689,13 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           // wall = soil cell touching the dug part
           if (d <= Math.max(cw, lh) + 0.01 && touches(x, y, (j) => !!dug[j])) {
             const [gx, gy, n] = towards(x, y, (j) => !!dug[j])
-            if (n > 0) { put(px, py, edgeChar(gx, gy), mix(wallC, [0, 0, 0], hash(x, y) * 0.18)); continue }
+            if (n > 0) {
+              const gl = Math.hypot(gx, gy) || 1
+              const f = (gx * LX + gy * LY) / gl // open side towards the light = this wall is lit
+              const k = 1 - S.wallShade * (1 - (f + 1) / 2)
+              put(px, py, edgeChar(gx, gy), mix([0, 0, 0], wallC, k * (0.9 + hash(x, y) * 0.1)))
+              continue
+            }
           }
           if (d < S.rim && hash(x + 7, y) < 0.35 * (1 - d / S.rim)) { put(px, py, '.', mix(grainC, wallC, 0.25)); continue }
           const hv = hash(x, y)
