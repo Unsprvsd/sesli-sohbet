@@ -59,6 +59,7 @@ export const ANTNEST = {
   wallShade: 0.55, // walls facing away from the light this much darker
   stoneVolume: 1,
   // crystal light + ants
+  lightsOn: false, // room lamp light + crystal light on the walls (OFF for now: slow up close, ants hard to see in lit rooms; to be redone)
   crystalLight: 45, // px: light radius around each crystal cluster
   crystalLightStrength: 1.1,
   lamps: 0.4, // part of the finished rooms with a crystal lamp (the queen's room always)
@@ -1015,7 +1016,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       kind[i] = dug[i] ? 1 : y >= sr && touches(x, y, (j) => !!dug[j]) ? 2 : 0
     }
     Object.assign(anim, { cols, rows, cw, lh, kind, cellCh, z: zs, vx: view?.vx ?? 0, vy: view?.vy ?? 0, u: Math.min(base.W, base.H) / 100 })
-    for (const l of anim.lamps) l.cells = glowCells(anim, l.x + cw * 0.5, l.y - lh * 0.5, l.r)
+    if (S.lightsOn) for (const l of anim.lamps) l.cells = glowCells(anim, l.x + cw * 0.5, l.y - lh * 0.5, l.r)
     return anim
   }
 
@@ -1213,8 +1214,10 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       ctx.clip()
       for (const na of a.ants) stepAnt(a, na, dt)
       // light on the walls
-      for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
-      for (const l of a.lamps) glow(a, l.cells, S.lampStrength * (0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283)), cc)
+      if (S.lightsOn) {
+        for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
+        for (const l of a.lamps) glow(a, l.cells, S.lampStrength * (0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283)), cc)
+      }
       // water: slope light under the water (blue, darker deeper) + waves
       for (const c of a.water) {
         let ch = '', al = 0
