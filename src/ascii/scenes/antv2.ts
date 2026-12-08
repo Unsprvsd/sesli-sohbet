@@ -288,6 +288,37 @@ export class AntV2 {
     for (const l of this.legs) if (l.side === nearSide) drawLeg(l)
   }
 
+  /** nest: put it at a spot */
+  place(x: number, y: number, heading: number, H: number) {
+    this.x = x
+    this.y = y
+    this.heading = heading
+    this.makeLegs(H)
+    this.placed = true
+  }
+  /** nest: walk towards (tx, ty) the spider's way (turn gradually, slower while the target is
+   *  behind); true = arrived */
+  walkTo(dt: number, H: number, tx: number, ty: number, speedPx: number, arrive: number): boolean {
+    const S = ANTV2
+    this.t += dt
+    if (Math.hypot(tx - this.x, ty - this.y) < arrive) {
+      this.stepLegs(dt, H, 0)
+      return true
+    }
+    const want = Math.atan2(ty - this.y, tx - this.x)
+    const d = wrapAngle(want - this.heading)
+    this.heading += Math.max(-S.turn * dt, Math.min(S.turn * dt, d))
+    const v = speedPx * (0.35 + 0.65 * Math.max(0, Math.cos(d)))
+    this.x += Math.cos(this.heading) * v * dt
+    this.y += Math.sin(this.heading) * v * dt
+    this.stepLegs(dt, H, v)
+    return false
+  }
+  /** nest: standing still (feet settle, antennae keep moving) */
+  rest(dt: number, H: number) {
+    this.t += dt
+    this.stepLegs(dt, H, 0)
+  }
   /** nest: the ant is moved from outside (x = distance along its path); legs step like the spider */
   follow(dt: number, x: number, H: number, speedPx: number) {
     this.t += dt
