@@ -9,7 +9,8 @@
 
 import { applyFinal } from '../tune'
 import { hash, edgeChar } from './antShared'
-import { ANT, antGait, drawAnt3D } from './ant'
+import { ANT, antGait } from './ant'
+import { ANTV2, AntV2, antV2Length, drawAntV2At, type Proj } from './antv2'
 
 export const ANTNEST = {
   seed: 1,
@@ -387,6 +388,7 @@ type Carrier = {
   gx: number; gy: number // feet: on the corridor floor below the path
   yaw: number; pitch: number; phase: number // 3D ant: facing (turns smoothly), slope tilt, step cycle
   carry: boolean
+  ant?: AntV2 // the ant v2 that walks this path (spider-style legs)
 }
 const LATENT: [number, number, number] = [9, 9, 9] // near black: only shows where a light falls
 
@@ -1017,6 +1019,37 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     ctx.drawImage(tmp, 0, 0, s, s, x - r, y - r, r * 2, r * 2)
     ctx.globalCompositeOperation = 'source-over'
   }
+  /** side view for an ant v2 on its path: floor x = distance along the path, y = into the screen,
+   *  z = up from the corridor floor. Positions follow the path's bends (legs sit on slopes). */
+  const pathProj = (a: Anim, c: Carrier, yOff: number): Proj => {
+    const seg = (s: number) => {
+      let i = 1
+      while (i < c.cum.length - 1 && c.cum[i] < s) i++
+      // skip zero-length pieces (room path corners)
+      while (i < c.cum.length - 1 && c.cum[i] - c.cum[i - 1] < 0.5) i++
+      while (i > 1 && c.cum[i] - c.cum[i - 1] < 0.5) i--
+      const l = Math.max(1e-6, c.cum[i] - c.cum[i - 1])
+      const tx = (c.path[i][0] - c.path[i - 1][0]) / l, ty = (c.path[i][1] - c.path[i - 1][1]) / l
+      const t = (s - c.cum[i - 1]) / l
+      const px = c.path[i - 1][0] + (c.path[i][0] - c.path[i - 1][0]) * t, py = c.path[i - 1][1] + (c.path[i][1] - c.path[i - 1][1]) * t
+      const r = (c.pr[i - 1] + (c.pr[i] - c.pr[i - 1]) * clamp01(t)) * 0.8
+      let nx = ty, ny = -tx // "up": away from the floor
+      if (ny > 0 || (Math.abs(ny) < 1e-3 && nx < 0)) { nx = -nx; ny = -ny }
+      return { px: px - nx * r, py: py - ny * r, tx, ty, nx, ny }
+    }
+    return {
+      side: true,
+      k: a.z,
+      pt: (x, y, z) => {
+        const q = seg(x)
+        // the floor line is at the glass: the nearest feet touch it, the far side shows higher
+        const up = z + (y + yOff) * ANTV2.sideTilt
+        return [a.x0 + (q.px + q.nx * up - a.vx) * a.z, (q.py + q.ny * up - a.vy) * a.z]
+      },
+      ang: (x) => { const q = seg(x); return Math.atan2(q.ty, q.tx) },
+    }
+  }
+
   /** room light: the reached letters in the light colour + soft glow on the open cells */
   const glow = (a: Anim, cells: [number, number][], k: number, rgb: string) => {
     if (!cells.length || k <= 0) return
@@ -1039,7 +1072,13 @@ export function startAntNest(canvas: HTMLCanvasElement) {
 
   /** move an ant along its path; at a room: cross the floor to the next corridor */
   const step = (a: Anim, c: Carrier, dt: number) => {
-    if (c.rest > 0) { c.rest -= dt; return }
+    const Heff = (S.antSize * a.u) / antV2Length() // ant v2 size: its body = antSize
+    if (!c.ant) c.ant = new AntV2()
+    if (c.rest > 0) {
+      c.rest -= dt
+      c.ant.follow(dt, c.d, Heff, 0)
+      return
+    }
     c.d += S.antSpeed * dt
     const end = c.cum[c.cum.length - 1]
     if (c.d >= end) {
@@ -1063,6 +1102,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         const n = newCarrier(e, fwd)
         Object.assign(c, { path: n.path, pr: n.pr, cum: n.cum, edge: e, to: n.to, next: null })
       }
+      c.ant.shiftX(-end) // the new path starts where this one ended
       c.d = 0
       return
     }
@@ -1099,6 +1139,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     const fwd = Math.cos(c.yaw) >= 0
     const pt = Math.max(-1.45, Math.min(1.45, fwd ? Math.atan2(ty, tx) : Math.atan2(-ty, -tx)))
     c.pitch += Math.atan2(Math.sin(pt - c.pitch), Math.cos(pt - c.pitch)) * Math.min(1, dt * 6)
+    c.ant.follow(dt, c.d, Heff, S.antSpeed)
   }
 
   /** still picture + crystal light + water + crystals + lamps + ants */
@@ -1178,10 +1219,19 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           ctx.fillText(right ? 'o>' : '<o', sx - cw, sy - lh)
           continue
         }
-        drawAnt3D(ctx, {
-          x: sx, y: sy, L: antL, yaw: c.yaw, pitch: c.pitch, phase: c.phase, t, moving: c.rest <= 0,
-          mode: c.carry ? 'carry' : 'walk', font, fontSize: ANT.nestFontSize, gx: a.x0, gy: 0, back: true, clip: [a.x0, 0, a.x0 + a.w, H],
-        })
+        if (!c.ant) continue
+        const Heff = (S.antSize * a.u) / antV2Length()
+        const pj = pathProj(a, c, ANTV2.reach * ANTV2.legLength * Heff + ANTV2.bodySize * Heff * 0.3)
+        drawAntV2At(ctx, c.ant, Heff, pj, sx, sy, antL * 1.4, font, a.x0, 0, [a.x0, 0, a.x0 + a.w, H])
+        if (c.carry) {
+          const [jx, jy] = c.ant.jaws(Heff, pj)
+          ctx.shadowColor = S.crystal
+          ctx.shadowBlur = S.crystalGlow
+          ctx.fillStyle = `rgb(${cc})`
+          ctx.font = `${ANTV2.nestFontSize}px ${font}`
+          ctx.fillText('*', jx - cw / 2, jy - lh)
+          ctx.shadowBlur = 0
+        }
         ctx.font = `${S.fontSize}px ${font}`
       }
       ctx.restore()

@@ -679,6 +679,10 @@ export const SCENES: Scene[] = [
         n('pauseChance', 'pause chance', 0, 1, 0.01),
         { key: 'followMouse', label: 'follow the mouse', kind: 'bool' },
         n('count', 'ants', 1, 12, 1)),
+      ...grp('in the nest',
+        n('nestFontSize', 'nest letter size', 4, 16, 1),
+        color('nestColor', 'nest colour'),
+        n('sideTilt', 'side view: far side higher', 0, 1, 0.01)),
     ],
     mount(canvas) {
       const run = startAntV2(canvas)

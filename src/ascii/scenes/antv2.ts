@@ -51,8 +51,16 @@ export const ANTV2 = {
   margin: 0.1,
   followMouse: false,
   count: 3, // ants in the studio
+  // ---- in the nest (side view) ----
+  nestFontSize: 8,
+  nestColor: '#e6ded2',
+  sideTilt: 0.3, // side view: the far side shows this much higher (part of its distance)
 }
 applyFinal(ANTV2, 'antv2')
+
+/** how floor points (x, y) + height z become screen points. Top view (studio): the floor is the
+ *  screen. Side view (nest): x runs along the ant's path, y goes into the screen. */
+export type Proj = { pt: (x: number, y: number, z: number) => P2; ang: (x: number) => number; side: boolean; k?: number } // k = screen px per floor unit (sizes)
 
 type Leg = { side: -1 | 1; i: number; angle: number; group: 0 | 1; foot: P2; from: P2; to: P2; t: number }
 
@@ -177,7 +185,7 @@ export class AntV2 {
   }
 
   /** draw on the hidden canvas (screen px), like the spider: legs = strokes, body = white */
-  draw(h: CanvasRenderingContext2D, H: number) {
+  draw(h: CanvasRenderingContext2D, H: number, proj?: Proj) {
     const S = ANTV2
     const len = this.L(H), br = this.br(H)
     const a = len * S.thigh, b = len * (1 - S.thigh)
@@ -185,7 +193,10 @@ export class AntV2 {
     const bob = stepping ? S.bob * Math.sin(Math.PI * Math.max(0, ...this.legs.map((l) => l.t))) : 0
     const bz = len * (S.bodyHeight + bob)
     const tilt = S.tilt
-    const scr = (x: number, y: number, z: number): P2 => [x, y - z * tilt]
+    const pr: Proj = proj ?? { pt: (x, y, z) => [x, y - z * tilt], ang: () => this.heading, side: false }
+    const K = pr.k ?? 1
+    const wk = Math.max(0.5, Math.min(3, (len * K) / 80)) // line widths grow with the ant's size on screen
+    const scr = (x: number, y: number, z: number): P2 => pr.pt(x, y, z)
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading)
     const at = (f: number, s: number, z: number): P2 => scr(this.x + fx * f - fy * s, this.y + fy * f + fx * s, z)
     const ink = Math.round(Math.max(0, Math.min(1, S.legInk)) * 255)
@@ -211,7 +222,7 @@ export class AntV2 {
       const kneeW: [number, number, number] = [hipW[0] + ux * along + px * up, hipW[1] + uy * along + py * up, hipW[2] + uz * along + (pz0 / pl) * up]
       const P0 = scr(...hipW), K = scr(...kneeW), F = scr(...footW)
       h.strokeStyle = legStroke
-      h.lineWidth = S.legWidth
+      h.lineWidth = S.legWidth * wk
       h.beginPath()
       h.moveTo(P0[0], P0[1])
       h.lineTo(K[0], K[1])
@@ -219,7 +230,7 @@ export class AntV2 {
       h.stroke()
     }
     // legs on the far (upper screen) side first, then body, then the near legs
-    const nearSide = fx >= 0 ? 1 : -1 // the side lower on screen is nearer to the viewer
+    const nearSide = pr.side ? -1 : fx >= 0 ? 1 : -1 // the side lower on screen is nearer to the viewer
     for (const l of this.legs) if (l.side !== nearSide) drawLeg(l)
 
     // body parts: gaster, waist knob, thorax, head (white fills, dark seams between)
@@ -227,12 +238,12 @@ export class AntV2 {
     const part = (f: number, rx: number, ry: number, z: number) => {
       const [cx, cy] = at(f, 0, z)
       h.beginPath()
-      h.ellipse(cx, cy, rx, ry, this.heading, 0, Math.PI * 2)
+      h.ellipse(cx, cy, rx * K, ry * K, pr.side ? pr.ang(this.x + fx * f) : this.heading, 0, Math.PI * 2)
       h.fillStyle = `rgb(${bi},${bi},${bi})`
       h.fill()
       if (S.seams > 0) {
         h.strokeStyle = '#000'
-        h.lineWidth = S.seams
+        h.lineWidth = S.seams * wk
         h.stroke()
       }
     }
@@ -245,13 +256,14 @@ export class AntV2 {
       [0.38 * br * th, () => part(0.38 * br * th, 0.72 * br * th, 0.36 * br, bz * 1.12)],
       [(0.38 + 0.72 + 0.4) * br * th, () => part((0.38 + 0.72) * br * th + 0.42 * br * S.headSize / 0.5, S.headSize * br, S.headSize * 0.88 * br, bz * 1.15)],
     ]
-    parts.sort((p, q) => (fy >= 0 ? p[0] - q[0] : q[0] - p[0])).forEach((p) => p[1]())
+    if (!pr.side) parts.sort((p, q) => (fy >= 0 ? p[0] - q[0] : q[0] - p[0]))
+    parts.forEach((p) => p[1]())
 
     // jaws + elbowed antennae (from the head, sweeping)
     const headF = (0.38 + 0.72) * br * th + 0.42 * br * S.headSize / 0.5
     const hr = S.headSize * br
     h.strokeStyle = legStroke
-    h.lineWidth = Math.max(1, S.legWidth * 0.8)
+    h.lineWidth = Math.max(1, S.legWidth * 0.8 * wk)
     for (const s of [-1, 1]) {
       const j0 = at(headF + hr * 0.85, s * hr * 0.3, bz * 1.1), j1 = at(headF + hr * 1.35, s * hr * 0.12, bz)
       h.beginPath()
@@ -274,6 +286,34 @@ export class AntV2 {
       h.stroke()
     }
     for (const l of this.legs) if (l.side === nearSide) drawLeg(l)
+  }
+
+  /** nest: the ant is moved from outside (x = distance along its path); legs step like the spider */
+  follow(dt: number, x: number, H: number, speedPx: number) {
+    this.t += dt
+    this.x = x
+    this.y = 0
+    this.heading = 0
+    if (!this.placed) {
+      this.makeLegs(H)
+      this.placed = true
+    }
+    this.stepLegs(dt, H, speedPx)
+  }
+  /** nest: a new path starts where the old one ended -> move everything by dx along it */
+  shiftX(dx: number) {
+    this.x += dx
+    for (const l of this.legs) {
+      l.foot = [l.foot[0] + dx, l.foot[1]]
+      l.from = [l.from[0] + dx, l.from[1]]
+      l.to = [l.to[0] + dx, l.to[1]]
+    }
+  }
+  /** where the jaws are (for a carried crystal) */
+  jaws(H: number, proj: Proj): P2 {
+    const S = ANTV2, br = this.br(H), th = S.thorax / 0.75
+    const headF = (0.38 + 0.72) * br * th + 0.42 * br * S.headSize / 0.5
+    return proj.pt(this.x + headF + S.headSize * br * 1.5, 0, this.L(H) * S.bodyHeight)
   }
 
   box(H: number) {
@@ -395,4 +435,59 @@ export function startAntV2(canvas: HTMLCanvasElement) {
     },
     newAnts: () => { layer.ants = [] },
   }
+}
+
+// ---- the nest's ants: one ant v2 drawn in letters at a screen spot (side view) ----
+const hidden = document.createElement('canvas')
+const hctx = hidden.getContext('2d', { willReadFrequently: true })!
+const matchers = new Map<string, ShapeAscii>()
+function matcherFor(font: string, fontSize: number, cw: number, lh: number) {
+  const S = ANTV2
+  const key = [font, fontSize, cw.toFixed(3), lh, S.letters, S.minInk, document.fonts?.status].join('|')
+  let m = matchers.get(key)
+  if (!m) {
+    if (matchers.size > 6) matchers.clear()
+    m = new ShapeAscii(font, fontSize, cw, lh, { chars: S.letters, sub: [6, 9], contrast: S.contrast, minInk: S.minInk })
+    matchers.set(key, m)
+  }
+  m.setContrast(S.contrast)
+  return m
+}
+
+/** body length of an ant v2 in units of its H (to size it in the nest) */
+export const antV2Length = () => 5 * ANTV2.bodySize
+
+/** draw one ant (already moved with follow) around screen point (cx, cy), radius pad (px).
+ *  Letters on a grid starting at (gx, gy); black cell behind every letter. */
+export function drawAntV2At(ctx: CanvasRenderingContext2D, ant: AntV2, H: number, proj: Proj, cx: number, cy: number, pad: number,
+  font: string, gx: number, gy: number, clip: [number, number, number, number]) {
+  const S = ANTV2
+  ctx.font = `${S.nestFontSize}px ${font}`
+  ctx.textBaseline = 'top'
+  const cw = ctx.measureText('M').width || S.nestFontSize * 0.6
+  const lh = Math.round(S.nestFontSize * S.lineHeight)
+  const x0 = Math.max(clip[0], cx - pad), y0 = Math.max(clip[1], cy - pad), x1 = Math.min(clip[2], cx + pad), y1 = Math.min(clip[3], cy + pad)
+  if (x1 <= x0 || y1 <= y0) return
+  const c0 = Math.floor((x0 - gx) / cw), r0 = Math.floor((y0 - gy) / lh)
+  const cols = Math.ceil((x1 - gx) / cw) - c0, rows = Math.ceil((y1 - gy) / lh) - r0
+  if (cols <= 0 || rows <= 0) return
+  const m = matcherFor(font, S.nestFontSize, cw, lh)
+  const sx = m.sx, sy = m.sy
+  if (hidden.width < cols * sx) hidden.width = cols * sx
+  if (hidden.height < rows * sy) hidden.height = rows * sy
+  hctx.setTransform(1, 0, 0, 1, 0, 0)
+  hctx.fillStyle = '#000'
+  hctx.fillRect(0, 0, cols * sx, rows * sy)
+  const kx = sx / cw, ky = sy / lh
+  hctx.setTransform(kx, 0, 0, ky, -(gx + c0 * cw) * kx, -(gy + r0 * lh) * ky)
+  ant.draw(hctx, H, proj)
+  const txt = m.convert(hctx.getImageData(0, 0, cols * sx, rows * sy).data, cols, rows)
+  txt.forEach((line, y) => {
+    if (!line.trim()) return
+    const Y = gy + (r0 + y) * lh
+    ctx.fillStyle = '#000'
+    for (let x = 0; x < line.length; x++) if (line[x] !== ' ') ctx.fillRect(gx + (c0 + x) * cw - 0.5, Y, cw + 1, lh)
+    ctx.fillStyle = S.nestColor
+    ctx.fillText(line, gx + c0 * cw, Y)
+  })
 }
