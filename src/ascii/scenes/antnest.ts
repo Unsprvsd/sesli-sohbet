@@ -67,7 +67,7 @@ export const ANTNEST = {
   airGlow: 0.1, // soft coloured glow in the air around lamps + carried crystals
   ants: 12, // ant v2 ants in the nest (per panel)
   antSpeed: 15, // px / s
-  antSize: 2.2, // ant length (1 = 1 % of the nest); the 3D ant shows once it is 22 px or bigger
+  antSize: 1.1, // ant length (1 = 1 % of the nest)
   ant: '#ffffff',
   stoneEdge: '#a3a3a3',
   stoneFill: '#4a4a4a',
@@ -377,9 +377,138 @@ const QUEEN = 'oO8@'
 const lineChar = (dx: number, dy: number) =>
   Math.abs(dx) > 2 * Math.abs(dy) ? '-' : Math.abs(dy) > 2 * Math.abs(dx) ? '|' : dx * dy > 0 ? '\\' : '/'
 
-/** an ant in the nest: an ant v2 that walks like in its study (seen through the glass), wandering
- *  in its room, then taking a corridor to the next room */
-type NestAnt = { ant: AntV2; room: number; next: number; route: [number, number][]; wait: number; wanders: number; came: Tunnel | null }
+/** distance map of the open (dug) space: for every spot, how far the nearest soil is (nest px) */
+type Field = { gr: number; cols: number; rows: number; d: Float32Array }
+
+function openField(ns: Nest, g: number, lumpy: number, gr: number): Field {
+  const cols = Math.ceil(ns.W / gr) + 1, rows = Math.ceil(ns.H / gr) + 1
+  const cv = document.createElement('canvas')
+  cv.width = cols
+  cv.height = rows
+  const c = cv.getContext('2d', { willReadFrequently: true })!
+  c.setTransform(1 / gr, 0, 0, 1 / gr, 0, 0)
+  c.fillStyle = c.strokeStyle = '#fff'
+  c.lineCap = c.lineJoin = 'round'
+  for (const tn of ns.tunnels) {
+    const p = prog(g, tn.t0, tn.t1)
+    if (p <= 0) continue
+    const k = p * (tn.pts.length - 1)
+    for (let i = 0; i < Math.ceil(k); i++) {
+      const a = tn.pts[i], b = tn.pts[i + 1], f = Math.min(1, k - i)
+      c.lineWidth = a.r + b.r
+      c.beginPath()
+      c.moveTo(a.x, a.y)
+      c.lineTo(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
+      c.stroke()
+    }
+  }
+  for (const r of ns.rooms) {
+    const p = prog(g, r.t0, r.t1)
+    if (p <= 0) continue
+    c.beginPath()
+    roomPoly(r, p, lumpy).forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)))
+    c.closePath()
+    c.fill()
+  }
+  const img = c.getImageData(0, 0, cols, rows).data
+  const d = new Float32Array(cols * rows)
+  for (let i = 0; i < d.length; i++) d[i] = img[i * 4 + 3] > 110 ? 1e6 : 0
+  const dg = gr * Math.SQRT2
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const i = y * cols + x
+    if (!d[i]) continue
+    let v = d[i]
+    if (x > 0) v = Math.min(v, d[i - 1] + gr)
+    if (y > 0) {
+      v = Math.min(v, d[i - cols] + gr)
+      if (x > 0) v = Math.min(v, d[i - cols - 1] + dg)
+      if (x < cols - 1) v = Math.min(v, d[i - cols + 1] + dg)
+    }
+    d[i] = v
+  }
+  for (let y = rows - 1; y >= 0; y--) for (let x = cols - 1; x >= 0; x--) {
+    const i = y * cols + x
+    if (!d[i]) continue
+    let v = d[i]
+    if (x < cols - 1) v = Math.min(v, d[i + 1] + gr)
+    if (y < rows - 1) {
+      v = Math.min(v, d[i + cols] + gr)
+      if (x < cols - 1) v = Math.min(v, d[i + cols + 1] + dg)
+      if (x > 0) v = Math.min(v, d[i + cols - 1] + dg)
+    }
+    d[i] = v
+  }
+  return { gr, cols, rows, d }
+}
+/** distance to the soil at (x, y) (smooth) */
+function fieldAt(F: Field, x: number, y: number) {
+  const fx = Math.max(0, Math.min(F.cols - 1.001, x / F.gr)), fy = Math.max(0, Math.min(F.rows - 1.001, y / F.gr))
+  const xi = Math.floor(fx), yi = Math.floor(fy), tx = fx - xi, ty = fy - yi
+  const i = yi * F.cols + xi
+  const a = F.d[i], b = F.d[i + 1], c = F.d[i + F.cols], e = F.d[i + F.cols + 1]
+  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + e * tx) * ty
+}
+/** direction away from the nearest wall (into the open space) */
+function fieldDir(F: Field, x: number, y: number): [number, number] {
+  const h = F.gr
+  const gx = fieldAt(F, x + h, y) - fieldAt(F, x - h, y), gy = fieldAt(F, x, y + h) - fieldAt(F, x, y - h)
+  const l = Math.hypot(gx, gy) || 1
+  return [gx / l, gy / l]
+}
+
+/** the wall surface an ant walks on: a line just inside the open space, traced as it goes
+ *  (floor -> wall -> ceiling -> into a corridor ...). s = distance along it. */
+class Surface {
+  pts: { x: number; y: number; s: number }[] = []
+  constructor(private F: Field, x: number, y: number, private s0: number, private ds: number) {
+    const [px, py] = this.snap(x, y)
+    this.pts.push({ x: px, y: py, s: 0 })
+  }
+  private snap(x: number, y: number): [number, number] {
+    for (let k = 0; k < 5; k++) {
+      const d = fieldAt(this.F, x, y)
+      const [gx, gy] = fieldDir(this.F, x, y)
+      x += gx * (this.s0 - d)
+      y += gy * (this.s0 - d)
+    }
+    return [x, y]
+  }
+  private next(p: { x: number; y: number; s: number }, dir: 1 | -1) {
+    const [gx, gy] = fieldDir(this.F, p.x, p.y)
+    const [qx, qy] = this.snap(p.x - gy * dir * this.ds, p.y + gx * dir * this.ds)
+    return { x: qx, y: qy, s: p.s + dir * Math.max(this.ds * 0.3, Math.hypot(qx - p.x, qy - p.y)) }
+  }
+  /** make sure the line is traced from s0 to s1; forget far parts */
+  extend(s0: number, s1: number) {
+    let n = 0
+    while (this.pts[this.pts.length - 1].s < s1 && n++ < 400) this.pts.push(this.next(this.pts[this.pts.length - 1], 1))
+    n = 0
+    while (this.pts[0].s > s0 && n++ < 400) this.pts.unshift(this.next(this.pts[0], -1))
+    const lo = s0 - (s1 - s0), hi = s1 + (s1 - s0)
+    while (this.pts.length > 2 && this.pts[1].s < lo) this.pts.shift()
+    while (this.pts.length > 2 && this.pts[this.pts.length - 2].s > hi) this.pts.pop()
+  }
+  /** point, direction along it and "up" (away from the wall) at s */
+  at(s: number) {
+    const P = this.pts
+    let lo = 0, hi = P.length - 1
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].s <= s) lo = m; else hi = m }
+    const a = P[lo], b = P[Math.max(hi, lo + 1)] ?? a
+    const l = Math.max(1e-6, b.s - a.s)
+    const t = (s - a.s) / l
+    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t
+    let tx = b.x - a.x, ty = b.y - a.y
+    const tl = Math.hypot(tx, ty) || 1
+    tx /= tl
+    ty /= tl
+    const [ux, uy] = fieldDir(this.F, x, y)
+    return { x, y, tx, ty, ux, uy }
+  }
+}
+
+/** an ant in the nest: an ant v2 that clings to the wall surface (floors, walls, ceilings) and
+ *  walks along it the ant v2 way: walk a bit, stop now and then, sometimes turn around */
+type NestAnt = { ant: AntV2; surf: Surface; target: number; dir: 1 | -1; wait: number }
 const LATENT: [number, number, number] = [9, 9, 9] // near black: only shows where a light falls
 
 /** moving parts of one panel (drawn every frame over the still picture) */
@@ -394,6 +523,7 @@ type Anim = {
   z: number; vx: number; vy: number // camera: screen = (world - v) * z
   u: number // 1 % of the nest (world px)
   ants: NestAnt[]
+  field: Field | null
   adj: Map<number, Tunnel[]>
   rooms: Room[]
   crys: { x: number; y: number; ch: string; ph: number; tip: boolean }[]
@@ -455,7 +585,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   let W = 0, H = 0, dpr = 1, lastKey = '', raf = 0, playing = false, lastT = 0, lastDraw = 0
   let nest: Nest | null = null, nestKey = ''
   let anims: Anim[] = []
-  const antCache = new Map<string, NestAnt[]>()
+  const antCache = new Map<string, { ants: NestAnt[]; field: Field }>()
   let cw = 3, lh = 5
 
   const resize = () => {
@@ -493,7 +623,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   /** one panel (nest at growth g) at x0, width pw: still letters into `sctx`, returns the moving parts */
   const panel = (x0: number, pw: number, g: number, label: string, view?: View, gw = pw): Anim => {
     const ph = H
-    const anim: Anim = { x0, w: pw, water: [], crys: [], lights: [], lamps: [], ants: [], adj: new Map(), rooms: [], cols: 0, rows: 0, cw: 1, lh: 1, kind: new Uint8Array(0), cellCh: [], z: 1, vx: 0, vy: 0, u: 1 }
+    const anim: Anim = { x0, w: pw, water: [], crys: [], lights: [], lamps: [], ants: [], field: null, adj: new Map(), rooms: [], cols: 0, rows: 0, cw: 1, lh: 1, kind: new Uint8Array(0), cellCh: [], z: 1, vx: 0, vy: 0, u: 1 }
     const shapeKey = JSON.stringify([gw, ph, S.seed, S.surface, S.wild, S.chambers, S.down, S.wander, S.loops, S.roomSize, S.roomFlat, S.floorFlat, S.depthShrink, S.corridor, S.corridorLen,
       S.stones, S.stoneSize, S.crystals, S.crystalSize, S.pools, S.poolSize, S.poolFill])
     if (!nest || shapeKey !== nestKey) {
@@ -713,22 +843,29 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         anim.adj.get(k)!.push(e)
       }
       // the ants live in nest coordinates: moving the camera keeps them walking
-      const ck = `${nestKey}|${g.toFixed(3)}|${x0}|${S.ants}`
+      const ck = `${nestKey}|${g.toFixed(3)}|${x0}|${S.ants}|${S.antSize}`
       const old = antCache.get(ck)
-      if (old) anim.ants = old
+      const uW = Math.min(base.W, base.H) / 100
+      if (old) { anim.ants = old.ants; anim.field = old.field }
       else {
+        const field = openField(base, g, S.lumpy, Math.max(1, uW * 0.4))
+        anim.field = field
         const homes = [...anim.adj.keys()]
-        const Heff = (S.antSize * (Math.min(base.W, base.H) / 100)) / antV2Length()
+        const Heff = (S.antSize * uW) / antV2Length()
         const n = homes.length ? Math.round(S.ants) : 0
         for (let k = 0; k < n; k++) {
-          const room = homes[Math.floor(hash(k, 9 + S.seed) * homes.length)]
-          const r = base.rooms[room]
+          // start on the floor of a room: straight down from a spot in it to the wall
+          const r = base.rooms[homes[Math.floor(hash(k, 9 + S.seed) * homes.length)]]
+          let x = r.cx + (hash(k, 4) - 0.5) * r.a, y = r.cy
+          for (let i = 0; i < 400 && fieldAt(field, x, y) > field.gr; i++) y += field.gr * 0.5
+          const surf = new Surface(field, x, y, field.gr * 0.4, uW * 0.4)
           const ant = new AntV2()
-          ant.place(r.cx + (hash(k, 4) - 0.5) * r.a, r.cy + (hash(k, 5) - 0.5) * r.b * 0.6, hash(k, 6) * Math.PI * 2, Heff)
-          anim.ants.push({ ant, room, next: -1, route: [], wait: hash(k, 7) * 2, wanders: 1 + Math.floor(hash(k, 8) * 3), came: null })
+          const dir: 1 | -1 = hash(k, 6) < 0.5 ? 1 : -1
+          ant.place(0, 0, dir > 0 ? 0 : Math.PI, Heff)
+          anim.ants.push({ ant, surf, target: 0, dir, wait: hash(k, 7) * 2 })
         }
         if (antCache.size > 12) antCache.clear()
-        antCache.set(ck, anim.ants)
+        antCache.set(ck, { ants: anim.ants, field })
       }
     }
 
@@ -930,8 +1067,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   const follow = () => {
     if (S.view !== 'zoom' || !S.follow || !anims[0]) return
     const a = anims[0]
-    const c = a.ants[0]?.ant
-    if (!c) return
+    const na0 = a.ants[0]
+    if (!na0) return
+    const c = na0.surf.at(na0.ant.x)
     const sx = (c.x - a.vx) * a.z, sy = (c.y - a.vy) * a.z
     if (sx < W * 0.3 || sx > W * 0.7 || sy < H * 0.3 || sy > H * 0.7) {
       S.camX = c.x / W
@@ -1014,46 +1152,24 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     ctx.globalCompositeOperation = 'source-over'
   }
 
-  /** an ant's day: wander to a few spots in its room (sometimes stopping), then take a corridor
-   *  to a neighbour room. Walking itself is ant v2's (turning, slowing, tripod steps). */
+  /** an ant on the wall surface, ant v2 style: walk a few body lengths, stop now and then,
+   *  sometimes turn around (a real 3D turn: it turns through the depth of the glass) */
   const stepAnt = (a: Anim, na: NestAnt, dt: number) => {
     const Heff = (S.antSize * a.u) / antV2Length()
+    const bodyL = S.antSize * a.u
+    const ant = na.ant
+    na.surf.extend(ant.x - bodyL * 3, ant.x + bodyL * 3)
     if (na.wait > 0) {
       na.wait -= dt
-      na.ant.rest(dt, Heff)
+      ant.rest(dt, Heff)
       return
     }
-    if (!na.route.length) {
-      const r = a.rooms[na.room]
-      if (na.wanders > 0 || !(a.adj.get(na.room)?.length)) {
-        // a spot in the room (inner part, it stays inside the dug space)
-        const an = Math.random() * Math.PI * 2, k = Math.sqrt(Math.random())
-        na.route = [[r.cx + Math.cos(an) * r.a * 0.55 * k, r.cy + Math.sin(an) * r.b * 0.45 * k]]
-        na.wanders--
-      } else {
-        // take a corridor (rather not the one it came by) to the next room
-        const all = a.adj.get(na.room)!
-        const opts = all.length > 1 ? all.filter((e) => e !== na.came) : all
-        const e = opts[Math.floor(Math.random() * opts.length)]
-        const pts = e.pts.map((p) => [p.x, p.y] as [number, number])
-        if (e.a !== na.room) pts.reverse()
-        na.next = e.a === na.room ? e.b : e.a
-        const nr = a.rooms[na.next]
-        na.route = [...pts, [nr.cx, nr.cy]]
-        na.came = e
-        na.wanders = 1 + Math.floor(Math.random() * 3)
-      }
+    if (Math.abs(ant.x - na.target) < bodyL * 0.3) {
+      if (Math.random() < ANTV2.pauseChance) na.wait = ANTV2.pause[0] + Math.random() * (ANTV2.pause[1] - ANTV2.pause[0])
+      if (Math.random() < 0.25) na.dir = (na.dir > 0 ? -1 : 1)
+      na.target = ant.x + na.dir * bodyL * (2 + Math.random() * 6)
     }
-    const [tx, ty] = na.route[0]
-    const inTunnel = na.route.length > 1
-    const arrive = inTunnel ? Math.max(1.5, S.corridor * a.u * 0.9) : ANTV2.legLength * Heff * 0.3
-    if (na.ant.walkTo(dt, Heff, tx, ty, S.antSpeed, arrive)) {
-      na.route.shift()
-      if (!na.route.length) {
-        if (na.next >= 0) { na.room = na.next; na.next = -1 }
-        if (Math.random() < ANTV2.pauseChance) na.wait = ANTV2.pause[0] + Math.random() * (ANTV2.pause[1] - ANTV2.pause[0])
-      }
-    }
+    ant.walkTo(dt, Heff, na.target, 0, S.antSpeed, bodyL * 0.25)
   }
 
   /** still picture + crystal light + water + crystals + lamps + ants */
@@ -1114,24 +1230,31 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         ctx.fillText('\\|/', a.x0 + l.x - cw, l.y)
         ctx.fillText('*', a.x0 + l.x, l.y - lh)
       }
-      // ants (ant v2): seen through the glass, from a little above, like in the ant v2 study
+      // ants (ant v2) clinging to the wall surfaces
       ctx.shadowBlur = 0
       const antL = S.antSize * a.u * a.z
       const Heff = (S.antSize * a.u) / antV2Length()
       for (const na of a.ants) {
         const ant = na.ant
-        const sx = a.x0 + (ant.x - a.vx) * a.z, sy = (ant.y - a.vy) * a.z
+        const q0 = na.surf.at(ant.x)
+        const sx = a.x0 + (q0.x - a.vx) * a.z, sy = (q0.y - a.vy) * a.z
         if (sx < a.x0 - antL * 2 || sx > a.x0 + a.w + antL * 2 || sy < -antL * 2 || sy > H + antL * 2) continue
         if (antL < 12) {
           ctx.fillStyle = ANTV2.nestColor
           ctx.fillText('o', sx - cw / 2, sy - lh / 2)
           continue
         }
+        // side view on its wall: x = along the surface, y = into the glass, z = away from the wall
+        const yOff = ANTV2.reach * ANTV2.legLength * Heff + ANTV2.bodySize * Heff * 0.3
         const pj: Proj = {
-          side: false,
+          side: true,
           k: a.z,
-          pt: (x, y, z) => [a.x0 + (x - a.vx) * a.z, (y - a.vy) * a.z - z * ANTV2.tilt * a.z],
-          ang: () => ant.heading,
+          pt: (x, y, z) => {
+            const q = na.surf.at(x)
+            const up = z + (y + yOff) * ANTV2.sideTilt
+            return [a.x0 + (q.x + q.ux * up - a.vx) * a.z, (q.y + q.uy * up - a.vy) * a.z]
+          },
+          ang: (x) => { const q = na.surf.at(x); return Math.atan2(q.ty, q.tx) },
         }
         drawAntV2At(ctx, ant, Heff, pj, sx, sy, antL * 1.8, font, a.x0, 0, [a.x0, 0, a.x0 + a.w, H])
         ctx.font = `${S.fontSize}px ${font}`

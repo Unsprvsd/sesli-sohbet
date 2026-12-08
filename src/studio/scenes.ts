@@ -680,8 +680,9 @@ export const SCENES: Scene[] = [
         { key: 'followMouse', label: 'follow the mouse', kind: 'bool' },
         n('count', 'ants', 1, 12, 1)),
       ...grp('in the nest',
-        n('nestFontSize', 'nest letter size', 4, 16, 1),
+        n('nestScale', 'nest letter scale', 0.3, 3, 0.05, '1 = same look as this study'),
         color('nestColor', 'nest colour'),
+        { key: 'nestBack', label: 'black behind letters', kind: 'bool' },
         n('sideTilt', 'side view: far side higher', 0, 1, 0.01)),
     ],
     mount(canvas) {

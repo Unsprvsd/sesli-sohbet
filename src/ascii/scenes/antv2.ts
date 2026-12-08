@@ -52,8 +52,9 @@ export const ANTV2 = {
   followMouse: false,
   count: 3, // ants in the studio
   // ---- in the nest (side view) ----
-  nestFontSize: 8,
-  nestColor: '#e6ded2',
+  nestScale: 1, // letter size in the nest compared to this study (1 = same look: letters grow with the zoom)
+  nestColor: '#9a9a9a',
+  nestBack: false, // black cell behind every ant letter in the nest
   sideTilt: 0.3, // side view: the far side shows this much higher (part of its distance)
 }
 applyFinal(ANTV2, 'antv2')
@@ -485,6 +486,9 @@ function matcherFor(font: string, fontSize: number, cw: number, lh: number) {
   return m
 }
 
+/** studio stage height the look was tuned on (letters per ant) */
+const REF_H = 912
+
 /** body length of an ant v2 in units of its H (to size it in the nest) */
 export const antV2Length = () => 5 * ANTV2.bodySize
 
@@ -493,16 +497,18 @@ export const antV2Length = () => 5 * ANTV2.bodySize
 export function drawAntV2At(ctx: CanvasRenderingContext2D, ant: AntV2, H: number, proj: Proj, cx: number, cy: number, pad: number,
   font: string, gx: number, gy: number, clip: [number, number, number, number]) {
   const S = ANTV2
-  ctx.font = `${S.nestFontSize}px ${font}`
+  // same letters-per-ant as the study (its stage is about REF_H tall): letters grow with the zoom
+  const fs = Math.max(4, Math.round(S.fontSize * S.nestScale * (H * (proj.k ?? 1)) / REF_H))
+  ctx.font = `${fs}px ${font}`
   ctx.textBaseline = 'top'
-  const cw = ctx.measureText('M').width || S.nestFontSize * 0.6
-  const lh = Math.round(S.nestFontSize * S.lineHeight)
+  const cw = ctx.measureText('M').width || fs * 0.6
+  const lh = Math.round(fs * S.lineHeight)
   const x0 = Math.max(clip[0], cx - pad), y0 = Math.max(clip[1], cy - pad), x1 = Math.min(clip[2], cx + pad), y1 = Math.min(clip[3], cy + pad)
   if (x1 <= x0 || y1 <= y0) return
   const c0 = Math.floor((x0 - gx) / cw), r0 = Math.floor((y0 - gy) / lh)
   const cols = Math.ceil((x1 - gx) / cw) - c0, rows = Math.ceil((y1 - gy) / lh) - r0
   if (cols <= 0 || rows <= 0) return
-  const m = matcherFor(font, S.nestFontSize, cw, lh)
+  const m = matcherFor(font, fs, cw, lh)
   const sx = m.sx, sy = m.sy
   if (hidden.width < cols * sx) hidden.width = cols * sx
   if (hidden.height < rows * sy) hidden.height = rows * sy
@@ -516,8 +522,10 @@ export function drawAntV2At(ctx: CanvasRenderingContext2D, ant: AntV2, H: number
   txt.forEach((line, y) => {
     if (!line.trim()) return
     const Y = gy + (r0 + y) * lh
-    ctx.fillStyle = '#000'
-    for (let x = 0; x < line.length; x++) if (line[x] !== ' ') ctx.fillRect(gx + (c0 + x) * cw - 0.5, Y, cw + 1, lh)
+    if (S.nestBack) {
+      ctx.fillStyle = '#000'
+      for (let x = 0; x < line.length; x++) if (line[x] !== ' ') ctx.fillRect(gx + (c0 + x) * cw - 0.5, Y, cw + 1, lh)
+    }
     ctx.fillStyle = S.nestColor
     ctx.fillText(line, gx + c0 * cw, Y)
   })
