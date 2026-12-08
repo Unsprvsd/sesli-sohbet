@@ -1244,17 +1244,35 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           ctx.fillText('o', sx - cw / 2, sy - lh / 2)
           continue
         }
-        // side view on its wall: x = along the surface, y = into the glass, z = away from the wall
+        // side view on its wall: x = along the surface, y = into the glass, z = away from the wall.
+        // The body is RIGID: one frame at the surface point under the ant, tilted like the line
+        // between the surface under its back and its front (it tilts over corners, never stretches).
+        // Only the feet sit exactly on the surface (blended by height: feet on it, body rigid).
         const yOff = ANTV2.reach * ANTV2.legLength * Heff + ANTV2.bodySize * Heff * 0.3
+        const half = (S.antSize * a.u) / 2
+        const qc = na.surf.at(ant.x), qa = na.surf.at(ant.x - half), qb = na.surf.at(ant.x + half)
+        let tx = qb.x - qa.x, ty = qb.y - qa.y
+        const tl = Math.hypot(tx, ty)
+        if (tl < 1e-3) { tx = qc.tx; ty = qc.ty } else { tx /= tl; ty /= tl }
+        let ux = -ty, uy = tx
+        if (ux * qc.ux + uy * qc.uy < 0) { ux = -ux; uy = -uy }
+        const bh = ANTV2.bodyHeight * ANTV2.legLength * Heff
         const pj: Proj = {
           side: true,
           k: a.z,
           pt: (x, y, z) => {
-            const q = na.surf.at(x)
             const up = z + (y + yOff) * ANTV2.sideTilt
-            return [a.x0 + (q.x + q.ux * up - a.vx) * a.z, (q.y + q.uy * up - a.vy) * a.z]
+            const rx = qc.x + tx * (x - ant.x) + ux * up, ry = qc.y + ty * (x - ant.x) + uy * up
+            const w = clamp01(z / Math.max(1e-6, bh * 0.7))
+            let px = rx, py = ry
+            if (w < 1) {
+              const q = na.surf.at(x)
+              px = q.x + q.ux * up + (rx - q.x - q.ux * up) * w
+              py = q.y + q.uy * up + (ry - q.y - q.uy * up) * w
+            }
+            return [a.x0 + (px - a.vx) * a.z, (py - a.vy) * a.z]
           },
-          ang: (x) => { const q = na.surf.at(x); return Math.atan2(q.ty, q.tx) },
+          ang: () => Math.atan2(ty, tx),
         }
         drawAntV2At(ctx, ant, Heff, pj, sx, sy, antL * 1.8, font, a.x0, 0, [a.x0, 0, a.x0 + a.w, H])
         ctx.font = `${S.fontSize}px ${font}`
