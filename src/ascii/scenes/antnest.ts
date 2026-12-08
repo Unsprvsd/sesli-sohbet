@@ -11,7 +11,11 @@ import { applyFinal } from '../tune'
 
 export const ANTNEST = {
   seed: 1,
-  view: 'three', // 'three' = start | middle | full side by side, 'one' = one big nest
+  view: 'three', // 'three' = start | middle | full side by side, 'one' = overview (whole nest), 'zoom' = close camera
+  zoom: 4, // zoom view: how close
+  camX: 0.5, // zoom view: camera centre (part of the nest width / height)
+  camY: 0.4,
+  follow: false, // zoom view: camera follows an ant
   growth: 1, // 'one' view: 0 = nothing dug .. 1 = full nest
   stageStart: 0.1,
   stageMid: 0.45,
@@ -60,9 +64,10 @@ export const ANTNEST = {
   lampStrength: 1.5,
   airGlow: 0.1, // soft coloured glow in the air around lamps + carried crystals
   carriers: 6, // ants carrying a crystal (per panel)
+  workers: 10, // ants walking without a crystal
   carryLight: 26, // px
   antSpeed: 15, // px / s
-  ant: '#d9cdbb',
+  ant: '#ffffff',
   stoneEdge: '#a3a3a3',
   stoneFill: '#4a4a4a',
   crystal: '#bff3ff',
@@ -304,6 +309,21 @@ export function genNest(W: number, H: number, seed: number): Nest {
   return { W, H, top, entX, tunnels, rooms, stones, pools, crystals }
 }
 
+type View = { z: number; vx: number; vy: number }
+/** the nest seen through a camera: every position and size scaled to screen pixels */
+function transformNest(n: Nest, v: View): Nest {
+  const X = (x: number) => (x - v.vx) * v.z, Y = (y: number) => (y - v.vy) * v.z
+  const blob = <T extends Blob>(b: T): T => ({ ...b, cx: X(b.cx), cy: Y(b.cy), a: b.a * v.z, b: b.b * v.z })
+  return {
+    W: n.W, H: n.H, top: Y(n.top), entX: X(n.entX),
+    tunnels: n.tunnels.map((t) => ({ ...t, pts: t.pts.map((p) => ({ x: X(p.x), y: Y(p.y), r: p.r * v.z })) })),
+    rooms: n.rooms.map((r) => ({ ...blob(r), ex: X(r.ex), ey: Y(r.ey) })),
+    stones: n.stones.map(blob),
+    pools: n.pools.map(blob),
+    crystals: n.crystals.map((c) => ({ ...c, shards: c.shards.map((s) => ({ x0: X(s.x0), y0: Y(s.y0), x1: X(s.x1), y1: Y(s.y1) })) })),
+  }
+}
+
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const prog = (g: number, t0: number, t1: number) => clamp01((g - t0) / Math.max(1e-6, t1 - t0))
 
@@ -369,7 +389,28 @@ const lineChar = (dx: number, dy: number) =>
   Math.abs(dx) > 2 * Math.abs(dy) ? '-' : Math.abs(dy) > 2 * Math.abs(dx) ? '|' : dx * dy > 0 ? '\\' : '/'
 
 /** an ant carrying a crystal: walks a path (corridor, then across a room floor, then the next corridor) */
-type Carrier = { path: [number, number][]; cum: number[]; d: number; edge: Tunnel | null; to: number; next: Tunnel | null; rest: number; x: number; y: number; face: number }
+type Carrier = { path: [number, number][]; cum: number[]; d: number; edge: Tunnel | null; to: number; next: Tunnel | null; rest: number; x: number; y: number; face: number; carry: boolean } // x, y = nest (world) coordinates
+// side-view ants for the zoom view, facing right; two leg frames each (legs swap while walking).
+// head = column of the head, headRow = its row (the carried crystal goes in front of it)
+type AntSprite = { head: number; headRow: number; frames: string[][] }
+const ANT_M: AntSprite = {
+  head: 6, headRow: 1,
+  frames: [
+    ['     _,', ' (O)=o@', '  /\\/\\ '],
+    ['     _,', ' (O)=o@', '  \\/\\/ '],
+  ],
+}
+const ANT_BIG: AntSprite = {
+  head: 12, headRow: 2,
+  frames: [
+    ['           _,  ', '  .-~-.   /    ', ' (%%%%%)=(%)@> ', "  `-~-'  /|\\   ", '        / | \\  '],
+    ['           _,  ', '  .-~-.   /    ', ' (%%%%%)=(%)@> ', "  `-~-'  \\|/   ", '        \\ | /  '],
+  ],
+}
+const FLIP: Record<string, string> = { '/': '\\', '\\': '/', '(': ')', ')': '(', '<': '>', '>': '<', '`': "'", "'": '`' }
+const flipRow = (r: string) => [...r].reverse().map((ch) => FLIP[ch] ?? ch).join('')
+const flipAnt = (a: AntSprite): AntSprite => ({ head: a.frames[0][0].length - 1 - a.head, headRow: a.headRow, frames: a.frames.map((f) => f.map(flipRow)) })
+const ANTS = { m: [ANT_M, flipAnt(ANT_M)], big: [ANT_BIG, flipAnt(ANT_BIG)] }
 const LATENT: [number, number, number] = [9, 9, 9] // near black: only shows where a light falls
 
 /** moving parts of one panel (drawn every frame over the still picture) */
@@ -381,6 +422,7 @@ type Anim = {
   cols: number; rows: number; cw: number; lh: number
   kind: Uint8Array // 0 = soil, 1 = open (room / corridor), 2 = wall letter
   cellCh: string[] // the still letter of each cell ('' = none)
+  z: number; vx: number; vy: number // camera: screen = (world - v) * z
   carriers: Carrier[]
   adj: Map<number, Tunnel[]>
   rooms: Room[]
@@ -440,7 +482,7 @@ function cumOf(path: [number, number][]) {
 function newCarrier(e: Tunnel, fwd: boolean): Carrier {
   const path = pathOf(e.pts.map((p) => [p.x, p.y] as [number, number]))
   if (!fwd) path.reverse()
-  return { path, cum: cumOf(path), d: 0, edge: e, to: fwd ? e.b : e.a, next: null, rest: 0, x: path[0][0], y: path[0][1], face: 1 }
+  return { path, cum: cumOf(path), d: 0, edge: e, to: fwd ? e.b : e.a, next: null, rest: 0, x: path[0][0], y: path[0][1], face: 1, carry: true }
 }
 
 /** Runs the nest study on a canvas (sized by CSS). */
@@ -455,6 +497,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   let W = 0, H = 0, dpr = 1, lastKey = '', raf = 0, playing = false, lastT = 0, lastDraw = 0
   let nest: Nest | null = null, nestKey = ''
   let anims: Anim[] = []
+  const carrierCache = new Map<string, Carrier[]>()
   let cw = 3, lh = 5
 
   const resize = () => {
@@ -490,22 +533,28 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   }
 
   /** one panel (nest at growth g) at x0, width pw: still letters into `sctx`, returns the moving parts */
-  const panel = (x0: number, pw: number, g: number, label: string): Anim => {
+  const panel = (x0: number, pw: number, g: number, label: string, view?: View, gw = pw): Anim => {
     const ph = H
-    const anim: Anim = { x0, w: pw, water: [], crys: [], lights: [], lamps: [], carriers: [], adj: new Map(), rooms: [], cols: 0, rows: 0, cw: 1, lh: 1, kind: new Uint8Array(0), cellCh: [] }
-    const shapeKey = JSON.stringify([pw, ph, S.seed, S.surface, S.wild, S.chambers, S.down, S.wander, S.loops, S.roomSize, S.roomFlat, S.floorFlat, S.depthShrink, S.corridor, S.corridorLen,
+    const anim: Anim = { x0, w: pw, water: [], crys: [], lights: [], lamps: [], carriers: [], adj: new Map(), rooms: [], cols: 0, rows: 0, cw: 1, lh: 1, kind: new Uint8Array(0), cellCh: [], z: 1, vx: 0, vy: 0 }
+    const shapeKey = JSON.stringify([gw, ph, S.seed, S.surface, S.wild, S.chambers, S.down, S.wander, S.loops, S.roomSize, S.roomFlat, S.floorFlat, S.depthShrink, S.corridor, S.corridorLen,
       S.stones, S.stoneSize, S.crystals, S.crystalSize, S.pools, S.poolSize, S.poolFill])
     if (!nest || shapeKey !== nestKey) {
-      nest = genNest(pw, ph, S.seed)
+      nest = genNest(gw, ph, S.seed)
       nestKey = shapeKey
     }
-    const ns = nest
+    const base = nest
+    const ns = view ? transformNest(base, view) : base
+    const zs = view ? view.z : 1
+    const bev = S.bevel * Math.sqrt(zs), rimP = S.rim * Math.sqrt(zs) // grow slower than the zoom: rooms stay calm up close
     sctx.font = `${S.fontSize}px ${font}`
     cw = sctx.measureText('M').width || S.fontSize * 0.6
     lh = S.fontSize
     const cols = Math.floor(pw / cw), rows = Math.floor(ph / lh)
     if (cols < 2 || rows < 2) return anim
     const lines = S.look !== 'soil'
+    // cell patterns follow the nest when the camera moves
+    const HX = view ? Math.round((view.vx * view.z) / cw) : 0, HY = view ? Math.round((view.vy * view.z) / lh) : 0
+    const hc = (a: number, b: number) => hash(a + HX, b + HY)
 
     // 1. masks: dug (nest so far + water caves), water caves, stones
     let dugAmount = 0
@@ -598,15 +647,15 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     /** inner slope light of a dug cell: bright where the slope faces the light */
     const bevelB = (x: number, y: number, i: number) => {
       const di = dIn[i]
-      if (di >= S.bevel) return 0
+      if (di >= bev) return 0
       let nx = (x < cols - 1 ? dIn[i + 1] : di) - (x > 0 ? dIn[i - 1] : di)
       let ny = (y < rows - 1 ? dIn[i + cols] : di) - (y > 0 ? dIn[i - cols] : di)
       const nl = Math.hypot(nx, ny) || 1
       nx /= nl
       ny /= nl
-      const t = 1 - di / S.bevel
+      const t = 1 - di / bev
       const lit = Math.max(0, nx * LX + ny * LY)
-      return Math.pow(t, 1.4) * (0.12 + 0.88 * lit) * S.bevelBright * (0.85 + hash(x, y) * 0.3)
+      return Math.pow(t, 1.4) * (0.12 + 0.88 * lit) * S.bevelBright * (0.85 + hc(x, y) * 0.3)
     }
 
     // 3. room contents: jobs by depth among the finished rooms (deepest = queen, next 2 = brood, middle = food)
@@ -631,7 +680,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       for (let c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) {
         const fr = floorRow(c, r0)
         if (fr < 0) continue
-        const hs = hash(c * 3.1 + S.seed, fr * 1.7)
+        const hs = hc(c * 3.1 + S.seed, fr * 1.7)
         if (role === 'queen') {
           const qi = c - (cc - 1)
           if (qi >= 0 && qi < QUEEN.length) extra.set(fr * cols + c, [QUEEN[qi], C.queen])
@@ -639,7 +688,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         } else if (role === 'brood') {
           if (hs < 0.75) extra.set(fr * cols + c, ['oO0c'[Math.floor(hs * 5.3) % 4], C.brood])
           const mid = 1 - Math.abs(c - cc) / Math.max(1, (c1 - c0) / 2)
-          if (fr > 0 && dug[(fr - 1) * cols + c] && hash(c, fr + 9) < mid * 0.8) extra.set((fr - 1) * cols + c, ['o', C.brood])
+          if (fr > 0 && dug[(fr - 1) * cols + c] && hc(c, fr + 9) < mid * 0.8) extra.set((fr - 1) * cols + c, ['o', C.brood])
         } else if (role === 'food') {
           if (hs < 0.6) extra.set(fr * cols + c, ['*:o'[Math.floor(hs * 5) % 3], C.food])
         }
@@ -697,19 +746,29 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       return { x: sx / cl.shards.length, y: sy / cl.shards.length, ph: cl.ph }
     })
     if (lines) {
-      anim.rooms = ns.rooms
-      const edges = ns.tunnels.filter((t) => t.a >= 0 && prog(g, t.t0, t.t1) >= 1 && fin.has(ns.rooms[t.a]) && fin.has(ns.rooms[t.b]))
+      anim.rooms = base.rooms
+      const finIdx = new Set<number>()
+      ns.rooms.forEach((r, k) => { if (fin.has(r)) finIdx.add(k) })
+      const edges = base.tunnels.filter((t) => t.a >= 0 && prog(g, t.t0, t.t1) >= 1 && finIdx.has(t.a) && finIdx.has(t.b))
       for (const e of edges) for (const k of [e.a, e.b]) {
         if (!anim.adj.has(k)) anim.adj.set(k, [])
         anim.adj.get(k)!.push(e)
       }
-      const nC = Math.min(Math.round(S.carriers), edges.length)
-      for (let k = 0; k < nC; k++) {
-        const e = edges[Math.floor(hash(k, 9 + S.seed) * edges.length)]
-        const fwd = hash(k, 4) < 0.5
-        const c = newCarrier(e, fwd)
-        c.d = hash(k, 5) * c.cum[c.cum.length - 1]
-        anim.carriers.push(c)
+      // the ants live in nest coordinates: moving the camera keeps them walking
+      const ck = `${nestKey}|${g.toFixed(3)}|${x0}|${S.carriers}|${S.workers}`
+      const old = carrierCache.get(ck)
+      if (old) anim.carriers = old
+      else {
+        const nC = edges.length ? Math.round(S.carriers) + Math.round(S.workers) : 0
+        for (let k = 0; k < nC; k++) {
+          const e = edges[Math.floor(hash(k, 9 + S.seed) * edges.length)]
+          const c = newCarrier(e, hash(k, 4) < 0.5)
+          c.d = hash(k, 5) * c.cum[c.cum.length - 1]
+          c.carry = k < Math.round(S.carriers)
+          anim.carriers.push(c)
+        }
+        if (carrierCache.size > 12) carrierCache.clear()
+        carrierCache.set(ck, anim.carriers)
       }
     }
 
@@ -757,9 +816,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           // sky: dirt pile around the entrance + ground line + grass
           const dx = Math.abs(x - entC)
           const mh = moundW > 0 && dx > 1 ? moundH * (1 - (dx / moundW) ** 2) : 0
-          if (mh > 0 && sr - y <= mh) put(px, py, hash(x, y) < 0.5 ? ':' : '.', lines ? mix(wallC, [0, 0, 0], 0.35 + hash(y, x) * 0.3) : mix(light, rimC, hash(y, x) * 0.5))
+          if (mh > 0 && sr - y <= mh) put(px, py, hc(x, y) < 0.5 ? ':' : '.', lines ? mix(wallC, [0, 0, 0], 0.35 + hc(y, x) * 0.3) : mix(light, rimC, hc(y, x) * 0.5))
           else if (lines && y === sr - 1 && dx > 1) put(px, py, '_', mix(wallC, [0, 0, 0], 0.15))
-          else if (y === sr - (lines ? 2 : 1) && dx > 2 && hash(x, 3) < (lines ? 0.25 : 0.55)) put(px, py, ",'\";|"[Math.floor(hash(x, 7) * 5)], mix(grassC, [0, 0, 0], hash(x, 1) * 0.4))
+          else if (y === sr - (lines ? 2 : 1) && dx > 2 && hc(x, 3) < (lines ? 0.25 : 0.55)) put(px, py, ",'\";|"[Math.floor(hc(x, 7) * 5)], mix(grassC, [0, 0, 0], hc(x, 1) * 0.4))
           continue
         }
         if (crysCell.has(i) || water.has(i)) continue
@@ -767,16 +826,16 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         if (ex) { put(px, py, ex[0], ex[1]); continue }
         if (dug[i]) {
           if (lines) {
-            const hb = hash(x + 3, y + 5)
-            if (dIn[i] < S.bevel) {
+            const hb = hc(x + 3, y + 5)
+            if (dIn[i] < bev) {
               const b = bevelB(x, y, i)
               if (b > 0.06) put(px, py, BEVEL_RAMP[Math.min(BEVEL_RAMP.length - 1, Math.floor(b * BEVEL_RAMP.length))], mix([0, 0, 0], wallC, Math.min(1, b + 0.12)))
               else if (hb < 0.6) put(px, py, hb < 0.3 ? ':' : '.', LATENT) // shadow side: shows only in crystal light
             } else if (hb < S.backDots) put(px, py, '.', mix([0, 0, 0], wallC, 0.14))
-            else if (hb < 0.4) put(px, py, hash(x, y) < 0.5 ? '.' : ',', LATENT) // back wall: shows only in crystal light
+            else if (hb < 0.4) put(px, py, hc(x, y) < 0.5 ? '.' : ',', LATENT) // back wall: shows only in crystal light
             continue
           }
-          if (!lines && y < rows - 1 && !dug[i + cols] && hash(x, y) < 0.35) put(px, py, '_', mix(dark, light, 0.25))
+          if (!lines && y < rows - 1 && !dug[i + cols] && hc(x, y) < 0.35) put(px, py, '_', mix(dark, light, 0.25))
           continue
         }
         if (stone[i]) {
@@ -793,7 +852,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           const nx = (px - st.cx) / st.a, ny = (py - st.cy) / st.b
           const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, nx * nx + ny * ny)))
           const lam = clamp01(nx * L3[0] + ny * L3[1] + nz * L3[2])
-          const l = clamp01(0.1 + (lam - 0.1) * S.stoneVolume + (hash(x, y) - 0.5) * 0.15)
+          const l = clamp01(0.1 + (lam - 0.1) * S.stoneVolume + (hc(x, y) - 0.5) * 0.15)
           const ch = STONE_RAMP[Math.min(STONE_RAMP.length - 1, Math.floor(l * STONE_RAMP.length))]
           if (ch !== ' ') put(px, py, ch, mix(sFill, mix(sEdge, [255, 255, 255], l * 0.4), l))
           continue
@@ -807,12 +866,12 @@ export function startAntNest(canvas: HTMLCanvasElement) {
               const gl = Math.hypot(gx, gy) || 1
               const f = (gx * LX + gy * LY) / gl // open side towards the light = this wall is lit
               const k = 1 - S.wallShade * (1 - (f + 1) / 2)
-              put(px, py, edgeChar(gx, gy), mix([0, 0, 0], wallC, k * (0.9 + hash(x, y) * 0.1)))
+              put(px, py, edgeChar(gx, gy), mix([0, 0, 0], wallC, k * (0.9 + hc(x, y) * 0.1)))
               continue
             }
           }
-          if (d < S.rim && hash(x + 7, y) < 0.35 * (1 - d / S.rim)) { put(px, py, '.', mix(grainC, wallC, 0.25)); continue }
-          const hv = hash(x, y)
+          if (d < rimP && hc(x + 7, y) < 0.35 * (1 - d / rimP)) { put(px, py, '.', mix(grainC, wallC, 0.25)); continue }
+          const hv = hc(x, y)
           const band = 0.5 + 0.5 * Math.sin(py * 0.09 + vnoise(px * 0.01, py * 0.02) * 4)
           if (hv < S.grain * (1 - S.layers + band * S.layers * 2)) put(px, py, hv < S.grain * 0.3 ? ',' : '.', grainC)
           else if (hv > 0.997) put(px, py, 'o', mix(grainC, wallC, 0.15))
@@ -822,10 +881,10 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         const depthT = (py - ns.top) / (ph - ns.top)
         const humus = py - ns.top < ph * 0.03 ? 0.18 : 0
         const band = S.layers * (0.5 + 0.5 * Math.sin(py * 0.11 + vnoise(px * 0.012, py * 0.02) * 4)) * 0.45
-        let br = 0.42 - 0.18 * depthT - humus + hash(x, y) * 0.32 + band
+        let br = 0.42 - 0.18 * depthT - humus + hc(x, y) * 0.32 + band
         let rimT = 0
-        if (d < S.rim) {
-          rimT = 1 - d / S.rim
+        if (d < rimP) {
+          rimT = 1 - d / rimP
           br += rimT * 0.45
         }
         br = clamp01(br)
@@ -847,9 +906,67 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       const i = y * cols + x
       kind[i] = dug[i] ? 1 : y >= sr && touches(x, y, (j) => !!dug[j]) ? 2 : 0
     }
-    Object.assign(anim, { cols, rows, cw, lh, kind, cellCh })
+    Object.assign(anim, { cols, rows, cw, lh, kind, cellCh, z: zs, vx: view?.vx ?? 0, vy: view?.vy ?? 0 })
     for (const l of anim.lamps) l.cells = glowCells(anim, l.x + cw * 0.5, l.y - lh * 0.5, l.r)
     return anim
+  }
+
+  /** zoom camera: top-left corner of the view in nest coordinates */
+  const viewOf = (): View => {
+    const z = Math.max(1, S.zoom)
+    S.camX = Math.min(1 - 0.5 / z, Math.max(0.5 / z, S.camX))
+    S.camY = Math.min(1 - 0.5 / z, Math.max(0.5 / z, S.camY))
+    return { z, vx: S.camX * W - W / (2 * z), vy: S.camY * H - H / (2 * z) }
+  }
+  const onDbl = (e: MouseEvent) => {
+    const r = canvas.getBoundingClientRect()
+    const mx = e.clientX - r.left, my = e.clientY - r.top
+    if (S.view === 'one') {
+      S.camX = mx / W
+      S.camY = my / H
+      if (S.zoom < 2) S.zoom = 4
+      S.view = 'zoom'
+    } else if (S.view === 'zoom') {
+      S.view = 'one'
+      S.follow = false
+    }
+  }
+  const onWheel = (e: WheelEvent) => {
+    if (S.view !== 'zoom') return
+    e.preventDefault()
+    const r = canvas.getBoundingClientRect()
+    const mx = e.clientX - r.left, my = e.clientY - r.top
+    const v = viewOf()
+    const wx = v.vx + mx / v.z, wy = v.vy + my / v.z // keep this nest point under the mouse
+    S.zoom = Math.min(12, Math.max(1.5, S.zoom * Math.exp(-e.deltaY * 0.0015)))
+    S.camX = (wx - mx / S.zoom + W / (2 * S.zoom)) / W
+    S.camY = (wy - my / S.zoom + H / (2 * S.zoom)) / H
+  }
+  let drag: { x: number; y: number } | null = null
+  const onDown = (e: PointerEvent) => { if (S.view === 'zoom') { drag = { x: e.clientX, y: e.clientY }; S.follow = false } }
+  const onMove = (e: PointerEvent) => {
+    if (!drag) return
+    S.camX -= (e.clientX - drag.x) / (S.zoom * W)
+    S.camY -= (e.clientY - drag.y) / (S.zoom * H)
+    drag = { x: e.clientX, y: e.clientY }
+  }
+  const onUp = () => { drag = null }
+  canvas.addEventListener('dblclick', onDbl)
+  canvas.addEventListener('wheel', onWheel, { passive: false })
+  canvas.addEventListener('pointerdown', onDown)
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+  /** follow: move the camera only when the ant gets near the edge (a move = rebuild) */
+  const follow = () => {
+    if (S.view !== 'zoom' || !S.follow || !anims[0]) return
+    const a = anims[0]
+    const c = a.carriers.find((k) => k.carry) ?? a.carriers[0]
+    if (!c) return
+    const sx = (c.x - a.vx) * a.z, sy = (c.y - a.vy) * a.z
+    if (sx < W * 0.3 || sx > W * 0.7 || sy < H * 0.3 || sy > H * 0.7) {
+      S.camX = c.x / W
+      S.camY = c.y / H
+    }
   }
 
   /** rebuild the still picture */
@@ -857,7 +974,11 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     sctx.clearRect(0, 0, W, H) // transparent: crystal light colours only the letters
     anims = []
     if (S.view === 'one') {
-      anims.push(panel(0, W, S.growth, `growth ${Math.round(S.growth * 100)} %  ·  seed ${S.seed}`))
+      anims.push(panel(0, W, S.growth, `overview  ·  growth ${Math.round(S.growth * 100)} %  ·  seed ${S.seed}  ·  double-click = zoom in there`))
+      return
+    }
+    if (S.view === 'zoom') {
+      anims.push(panel(0, W, S.growth, `zoom x${S.zoom.toFixed(1)}  ·  drag = move  ·  wheel = zoom  ·  double-click = overview${S.follow ? '  ·  following an ant' : ''}`, viewOf()))
       return
     }
     const gap = 12
@@ -936,7 +1057,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         const next = opts.length ? opts[Math.floor(Math.random() * opts.length)] : c.edge
         const dep = next.a === c.to ? next.pts[0] : next.pts[next.pts.length - 1]
         const arr = c.path[c.path.length - 1]
-        const fy = room.cy + room.b * (1 - 0.3 * S.floorFlat) * 0.9 - lh * 0.5
+        const fy = room.cy + room.b * (1 - 0.3 * S.floorFlat) * 0.9 - (lh / a.z) * 0.5
         c.path = [arr, [arr[0], fy], [dep.x, fy], [dep.x, dep.y]]
         c.cum = cumOf(c.path)
         c.next = next
@@ -977,9 +1098,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       ctx.clip()
       for (const c of a.carriers) step(a, c, dt)
       // light on the walls
-      for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight, cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
+      for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
       for (const l of a.lamps) glow(a, l.cells, S.lampStrength * (0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283)), cc)
-      for (const c of a.carriers) glow(a, glowCells(a, c.x, c.y, S.carryLight), S.crystalLightStrength, cc)
+      for (const c of a.carriers) if (c.carry) glow(a, glowCells(a, (c.x - a.vx) * a.z, (c.y - a.vy) * a.z, S.carryLight * a.z), S.crystalLightStrength, cc)
       // water: slope light under the water (blue, darker deeper) + waves
       for (const c of a.water) {
         let ch = '', al = 0
@@ -1020,13 +1141,35 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         ctx.fillText('\\|/', a.x0 + l.x - cw, l.y)
         ctx.fillText('*', a.x0 + l.x, l.y - lh)
       }
+      // ant size by zoom: 2 letters (overview), small sprite, big sprite
+      const kindOf = a.z < 2 ? null : a.z < 4.5 ? ANTS.m : ANTS.big
       for (const c of a.carriers) {
-        const hx = a.x0 + c.x + (c.face > 0 ? cw * 0.5 : -cw * 1.5)
-        ctx.fillText('*', hx, c.y - lh * 1.4)
+        if (!c.carry) continue
+        const sx = a.x0 + (c.x - a.vx) * a.z, sy = (c.y - a.vy) * a.z
+        if (!kindOf) { ctx.fillText('*', sx + (c.face > 0 ? cw * 0.5 : -cw * 1.5), sy - lh * 1.4); continue }
+        const sp = kindOf[c.face > 0 ? 0 : 1]
+        const rows = sp.frames[0].length
+        ctx.fillText('*', sx + (c.face > 0 ? cw : -cw), sy - lh * (rows - 0.5 - sp.headRow)) // in the jaws
       }
       ctx.shadowBlur = 0
-      ctx.fillStyle = S.ant
-      for (const c of a.carriers) ctx.fillText(c.face > 0 ? 'o>' : '<o', a.x0 + c.x - cw, c.y - lh * 0.5)
+      for (const c of a.carriers) {
+        const sx = a.x0 + (c.x - a.vx) * a.z, sy = (c.y - a.vy) * a.z
+        if (sx < a.x0 - 60 || sx > a.x0 + a.w + 60 || sy < -60 || sy > H + 60) continue
+        ctx.fillStyle = S.ant
+        if (!kindOf) { ctx.fillText(c.face > 0 ? 'o>' : '<o', sx - cw, sy - lh * 0.5); continue }
+        const sp = kindOf[c.face > 0 ? 0 : 1]
+        const fr = c.rest > 0 ? 0 : Math.floor(c.d / (cw * 0.6)) % 2
+        const spr = sp.frames[fr]
+        const x0 = sx - cw * sp.head
+        spr.forEach((row, k) => {
+          const y = sy - lh * (spr.length - 0.5 - k)
+          // black cell behind each ant letter: the ant stays readable in a busy, lit room
+          ctx.fillStyle = '#000'
+          for (let q = 0; q < row.length; q++) if (row[q] !== ' ') ctx.fillRect(x0 + q * cw - 0.5, y, cw + 1, lh)
+          ctx.fillStyle = S.ant
+          ctx.fillText(row, x0, y)
+        })
+      }
       ctx.restore()
     }
   }
@@ -1040,6 +1183,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       if (S.growth >= 1) playing = false
     }
     lastT = t
+    follow()
     const key = JSON.stringify(S) + W + 'x' + H
     if (key !== lastKey) {
       lastKey = key
@@ -1054,7 +1198,17 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   raf = requestAnimationFrame(loop)
 
   return {
-    stop: () => cancelAnimationFrame(raf),
+    stop: () => {
+      cancelAnimationFrame(raf)
+      canvas.removeEventListener('dblclick', onDbl)
+      canvas.removeEventListener('wheel', onWheel)
+      canvas.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    },
+    overview: () => { S.view = 'one'; S.growth = 1; S.follow = false },
+    zoomView: () => { S.view = 'zoom'; S.growth = 1; if (S.zoom < 2) S.zoom = 4 },
+    followAnt: () => { S.view = 'zoom'; S.growth = 1; S.follow = true; if (S.zoom < 2) S.zoom = 4 },
     newNest: () => { S.seed = 1 + Math.floor(Math.random() * 99998) },
     play: () => {
       S.view = 'one'

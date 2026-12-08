@@ -643,11 +643,16 @@ export const SCENES: Scene[] = [
     knobs: [
       ...grp('nest + stages',
         n('seed', 'seed', 1, 99999, 1),
-        { key: 'view', label: 'view', kind: 'choice', options: { 'three stages': 'three', 'one big': 'one' } },
+        { key: 'view', label: 'view', kind: 'choice', options: { 'three stages': 'three', 'overview (whole nest)': 'one', 'zoom (close camera)': 'zoom' } },
         n('stageStart', 'start stage', 0, 1, 0.01),
         n('stageMid', 'middle stage', 0, 1, 0.01),
         n('growth', 'growth (one big)', 0, 1, 0.01),
         n('playSeconds', 'play time (s)', 3, 120, 1)),
+      ...grp('zoom camera',
+        n('zoom', 'zoom', 1.5, 12, 0.1),
+        n('camX', 'camera x', 0, 1, 0.005),
+        n('camY', 'camera y', 0, 1, 0.005),
+        { key: 'follow', label: 'follow an ant', kind: 'bool' }),
       ...grp('shape: growth',
         n('wild', 'wildness', 0, 1, 0.01, 'corridor curves + swell, room tilt'),
         n('down', 'down', 0, 1, 0.01, '0 = grows sideways, 1 = mostly downward'),
@@ -692,6 +697,7 @@ export const SCENES: Scene[] = [
         n('lampStrength', 'lamp strength', 0, 2, 0.05),
         n('airGlow', 'air glow', 0, 0.5, 0.005, 'soft glow between the letters'),
         n('carriers', 'ants carrying crystals', 0, 30, 1),
+        n('workers', 'worker ants (no crystal)', 0, 60, 1),
         n('carryLight', 'carried light radius (px)', 0, 80, 1),
         n('antSpeed', 'ant speed (px / s)', 1, 80, 1),
         color('ant', 'ant colour')),
@@ -705,7 +711,7 @@ export const SCENES: Scene[] = [
     ],
     mount(canvas) {
       const run = startAntNest(canvas)
-      return { stop: run.stop, actions: { 'new nest': run.newNest, 'play growth': run.play, 'three stages': () => { ANTNEST.view = 'three' } } }
+      return { stop: run.stop, actions: { 'new nest': run.newNest, 'play growth': run.play, 'three stages': () => { ANTNEST.view = 'three' }, overview: run.overview, 'zoom view': run.zoomView, 'follow ant': run.followAnt } }
     },
   },
   {
