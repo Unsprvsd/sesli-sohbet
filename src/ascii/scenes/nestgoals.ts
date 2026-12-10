@@ -110,6 +110,7 @@ export function goalFrontier(goal: DigGoal, g: GoalGrid, qx: number, qy: number,
   const touchesAir = (i: number): boolean => {
     const x = i % cols
     const y = (i - x) / cols
+    if (y === g.skyRows) return true // the ground line touches the sky (the first shaft of a new farm starts here)
     if (x > 0 && open[i - 1] && !water[i - 1]) return true
     if (x < cols - 1 && open[i + 1] && !water[i + 1]) return true
     if (y > 0 && open[i - cols] && !water[i - cols]) return true

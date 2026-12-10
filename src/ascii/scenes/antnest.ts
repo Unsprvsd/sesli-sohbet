@@ -87,7 +87,6 @@ export const ANTNEST = {
   // digging: the nest grows only from the ants' work (view 'one' / 'zoom')
   digOn: false,
   surfaceStart: false, // dig mode: start with solid ground (nothing dug); the queen walks in from the surface, workers come out one by one
-  shaft: 1, // surfaceStart: how much of the entrance shaft is open at the start (0..1)
   workerEvery: 8, // surfaceStart: seconds between new workers coming out of the ground (until `ants` of them)
   showLabel: true, // the small caption on top of the picture (the app turns it off)
   diggers: 0.4, // part of the ants that dig (each ant has ONE role: digger, forager, nurse or idle)
@@ -335,13 +334,20 @@ export function genNest(W: number, H: number, seed: number): Nest {
       }
     }
     if (!ok) continue
+    // a tidy cluster: a fan of pointed prisms from one base, tall in the middle, shorter to the sides.
+    // Each prism = two edge lines + a centre line that meet at the tip (so it has some body, not one thin line).
     const shards: Cluster['shards'] = []
-    const nS = 3 + Math.floor(R2() * 4)
-    for (let i = 0; i < nS; i++) {
-      const an = ang + (R2() - 0.5) * 1.4
-      const len = u * (2 + R2() * 4.5) * S.crystalSize
-      const ox = (R2() - 0.5) * 2 * u
-      shards.push({ x0: bx + ox, y0: by, x1: bx + ox + Math.cos(an) * len, y1: by + Math.sin(an) * len })
+    const nP = 3 + Math.floor(R2() * 3)
+    const tall = u * (3.4 + R2() * 1.6) * S.crystalSize
+    for (let i = 0; i < nP; i++) {
+      const f = nP > 1 ? i / (nP - 1) - 0.5 : 0 // -0.5 .. 0.5 across the fan
+      const an = ang + f * 0.95 + (R2() - 0.5) * 0.12
+      const len = tall * (1 - 0.5 * Math.abs(f) * 2) * (0.92 + R2() * 0.16)
+      const w = Math.min(0.75 * u, len * 0.2)
+      const ox = f * 1.5 * u
+      const tx = bx + ox + Math.cos(an) * len, ty = by + Math.sin(an) * len
+      const px = -Math.sin(an), py = Math.cos(an)
+      for (const side of [-1, 0, 1]) shards.push({ x0: bx + ox + px * w * side, y0: by + py * w * side, x1: tx, y1: ty })
     }
     crystals.push({ shards, ph: R2() })
   }
@@ -350,8 +356,8 @@ export function genNest(W: number, H: number, seed: number): Nest {
 }
 
 /** growth where the founding tunnel + room are dug: the ants start digging from here */
-// surfaceStart: only the first part of the entrance shaft is open (a place for the workers to start digging from)
-const digStartOf = (n: Nest) => (ANTNEST.surfaceStart ? n.tunnels[0].t0 + (n.tunnels[0].t1 - n.tunnels[0].t0) * ANTNEST.shaft : Math.max(n.tunnels[0].t1, n.rooms[0].t1) + 0.005)
+// surfaceStart: nothing is dug at all (the first goal starts at the ground line, see firstGoal)
+const digStartOf = (n: Nest) => (ANTNEST.surfaceStart ? 0 : Math.max(n.tunnels[0].t1, n.rooms[0].t1) + 0.005)
 
 type View = { z: number; vx: number; vy: number }
 /** the nest seen through a camera: every position and size scaled to screen pixels */
@@ -779,6 +785,19 @@ function dropFoodAt(tw: TW, x: number, n: number): FoodPile {
   tw.food.push(p)
   return p
 }
+/** surfaceStart: the very first dig goal, made by hand because there is no open space to start from yet:
+ *  a short shaft straight down from the entrance, then a small round room */
+const firstGoal = (tw: TW, id: number): DigGoal => {
+  const T = tw.tiles, o = goalOpts(tw)
+  const x = Math.round(tw.entX / T.cw), y0 = T.skyRows
+  const rx = Math.max(3, o.corridor * 1.3), ry = Math.max(2.5, (rx * T.cw) / T.lh)
+  const depth = Math.max(5, Math.round((o.corridorLen * 0.9 * Math.sqrt(T.cw * T.lh)) / T.lh))
+  const stamps: DigGoal['stamps'] = []
+  for (let y = y0; y < y0 + depth; y += ry * 0.9) stamps.push({ x, y, rx, ry })
+  const rrx = o.roomSize
+  stamps.push({ x, y: y0 + depth + (rrx / o.roomFlat) * 0.7, rx: rrx, ry: rrx / o.roomFlat })
+  return { id, kind: 'room', stamps, by: 'first' }
+}
 const goalOpts = (tw: TW): GoalOpts => {
   const T = tw.tiles, S = ANTNEST
   const Wp = T.cols * T.cw, Hp = T.rows * T.lh, u = Math.min(Wp, Hp) / 100, B = Math.min(Wp, Hp * 1.6)
@@ -831,7 +850,7 @@ function worldOf(h: FieldHold, u: number, tw: TW, ants: () => BrainAnt[], digOn:
         if (fc < 0) break
         let bd = Infinity
         for (const j of T.neighbours4(fc)) {
-          if (!T.open[j] || T.water[j] || !r.set.has(j)) continue
+          if ((!T.open[j] && j >= T.skyRows * T.cols) || T.water[j] || !r.set.has(j)) continue // (the sky above the ground line counts as open)
           const jx = j % T.cols, d = (jx - ex) ** 2 + ((j - jx) / T.cols - ey) ** 2
           if (d < bd) { bd = d; pt = T.centre(j) }
         }
@@ -1128,13 +1147,6 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     const cols = Math.floor(gw / cw), rows = Math.floor(ph / lh)
     let amount = 0
     const open = maskOf(cols, rows, gw, ph, (m) => { amount = drawDug(m, base, g) })
-    if (S.surfaceStart) {
-      // a small oval starting room under the shaft: the workers need a few cells of room to start digging from
-      const cc = Math.round(base.entX / cw), cr = Math.floor(base.top / lh) + 8, rx = 7, ry = 3.5
-      for (let y = Math.max(0, Math.floor(cr - ry)); y <= Math.min(rows - 1, Math.ceil(cr + ry)); y++)
-        for (let x = Math.max(0, cc - rx); x <= Math.min(cols - 1, cc + rx); x++)
-          if (((x - cc) / rx) ** 2 + ((y - cr) / ry) ** 2 <= 1) open[y * cols + x] = 1
-    }
     const stone = maskOf(cols, rows, gw, ph, (m) => { for (const st of base.stones) fillPoly(m, blobPoly(st, 0.9)) })
     const crys = new Uint8Array(cols * rows)
     for (const cl of base.crystals) for (const sh of cl.shards) {
@@ -1236,7 +1248,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         const q = a.ants[a.ants.length - 1]
         q.ant.queen = true
         q.trip = 1e9
-        q.home = null
+        q.home = [-a.u * 4, a.u * 4] // (a queen: she wanders only along this stretch of floor, and walks to a deeper room when one is ready)
         q.wait = 1
         tw.spawnAt = tw.clock + 4
       } else if (queenWanted && workers.length < want && tw.clock >= tw.spawnAt) {
@@ -1328,6 +1340,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     if (!tw.goal && tw.clock >= tw.planAt) {
       if (growthWanted(grid, a.ants.length, S.cellsPerAnt)) {
         tw.goal = planRoomGoal(grid, tw.rand, goalOpts(tw), tw.nextId++)
+        if (!tw.goal && S.surfaceStart && tw.goalsDone === 0) tw.goal = firstGoal(tw, tw.nextId++)
         if (!tw.goal) tw.planAt = tw.clock + 2 // nothing fits now: try again soon
       } else tw.planAt = tw.clock + 1
     }
@@ -2361,6 +2374,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   let simT = 1000
   dbg.sim = (sec: number) => {
     anims.length || (lastKey = '') // nothing built yet: build now
+    if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize() // (tests change the canvas size without animation frames)
     for (let i = 0; i < Math.round(sec / 0.05); i++) {
       // like the loop: the picture is rebuilt when something changed (a setting, or digs in dig mode)
       follow()
@@ -2495,6 +2509,8 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       const a = anims[0], tw = a?.tw
       const q = a?.ants.find((n) => n.ant.queen)
       if (!a || !tw || !q || tw.queen.eggs > 0 || tw.queen.mode) return false
+      // surfaceStart: she walks into the first room first (an egg beside her would keep her where she is)
+      if (S.surfaceStart) { const qc = queenCell(tw, a.ants); if (!qc || qc.row < tw.tiles.skyRows + 3) return false }
       const bl = S.antSize * a.u * q.ant.m.size
       const p = q.surf.at(q.ant.x - q.dir * bl * 0.9)
       tw.queen.eggs++
