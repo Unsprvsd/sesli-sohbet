@@ -67,7 +67,8 @@ export const ANTNEST = {
   wallShade: 0.55, // walls facing away from the light this much darker
   stoneVolume: 1,
   // crystal light + ants
-  lightsOn: false, // room lamp light + crystal light on the walls (OFF for now: slow up close, ants hard to see in lit rooms; to be redone)
+  lightsOn: true, // room lamp light + crystal light on the walls (ant farm v2: lamp light is a cached picture now; v1 had it off)
+  lampColor: '#ff9a3c', // warm orange lamp light (crystal light stays ice blue)
   crystalLight: 45, // px: light radius around each crystal cluster
   crystalLightStrength: 1.1,
   lamps: 0.4, // part of the finished rooms with a crystal lamp (the queen's room always)
@@ -1014,7 +1015,7 @@ type Anim = {
   x0: number; w: number
   water: { x: number; y: number; k: number; c: number; d: number; b: number }[] // k = rows under the water line, d = pool depth (rows), b = inner slope light
   lights: { x: number; y: number; ph: number }[] // crystal clusters (light on the walls)
-  lamps: { x: number; y: number; r: number; ph: number; cells: [number, number][] }[] // crystal lamps on room floors (+ the cells their light reaches)
+  lamps: { x: number; y: number; r: number; ph: number; cells: [number, number][]; img?: HTMLCanvasElement; imgFor?: [number, number][]; imgX?: number; imgY?: number }[] // crystal lamps on room floors (+ the cells their light reaches + the cached picture of that light)
   cols: number; rows: number; cw: number; lh: number
   kind: Uint8Array // 0 = soil, 1 = open (room / corridor), 2 = wall letter
   cellCh: string[] // the still letter of each cell ('' = none)
@@ -2059,23 +2060,53 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     ctx.drawImage(tmp, 0, 0, s, s, x - r, y - r, r * 2, r * 2)
     ctx.globalCompositeOperation = 'source-over'
   }
-  /** room light: the reached letters in the light colour + soft glow on the open cells */
-  const glow = (a: Anim, cells: [number, number][], k: number, rgb: string) => {
-    if (!cells.length || k <= 0) return
-    ctx.globalCompositeOperation = 'lighter'
-    for (const [i, b0] of cells) {
-      const b = b0 * b0 * (3 - 2 * b0)
-      const x = a.x0 + (i % a.cols) * a.cw, y = ((i / a.cols) | 0) * a.lh
-      if (S.airGlow > 0 && a.kind[i] === 1) {
-        ctx.fillStyle = `rgba(${rgb},${(S.airGlow * b).toFixed(3)})`
-        ctx.fillRect(x, y, a.cw, a.lh)
+  /** room light: the reached letters in the light colour + soft glow on the open cells.
+   *  The picture of the light is drawn ONCE per lamp (cached while its cells stay the same);
+   *  every frame only that picture is drawn again, a little brighter or darker (the pulse). */
+  const glow = (a: Anim, l: Anim['lamps'][number], pulse: number, rgb: string) => {
+    const cells = l.cells
+    if (!cells.length || pulse <= 0) return
+    if (l.imgFor !== cells) {
+      l.imgFor = cells
+      let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9
+      for (const [i] of cells) {
+        const x = (i % a.cols) * a.cw, y = ((i / a.cols) | 0) * a.lh
+        if (x < minX) minX = x
+        if (y < minY) minY = y
+        if (x + a.cw > maxX) maxX = x + a.cw
+        if (y + a.lh > maxY) maxY = y + a.lh
       }
-      const ch = a.cellCh[i]
-      if (ch) {
-        ctx.fillStyle = `rgba(${rgb},${Math.min(1, k * b).toFixed(2)})`
-        ctx.fillText(ch, x, y)
+      const bw = Math.ceil(maxX - minX), bh = Math.ceil(maxY - minY)
+      const cv = document.createElement('canvas')
+      cv.width = Math.max(1, Math.ceil(bw * dpr))
+      cv.height = Math.max(1, Math.ceil(bh * dpr))
+      const c2 = cv.getContext('2d')!
+      c2.scale(dpr, dpr)
+      c2.font = `${S.fontSize}px ${font}`
+      c2.textBaseline = 'top'
+      const k = S.lampStrength
+      for (const [i, b0] of cells) {
+        const b = b0 * b0 * (3 - 2 * b0)
+        const x = (i % a.cols) * a.cw - minX, y = ((i / a.cols) | 0) * a.lh - minY
+        if (S.airGlow > 0 && a.kind[i] === 1) {
+          c2.fillStyle = `rgba(${rgb},${(S.airGlow * b).toFixed(3)})`
+          c2.fillRect(x, y, a.cw, a.lh)
+        }
+        const ch = a.cellCh[i]
+        if (ch) {
+          c2.fillStyle = `rgba(${rgb},${Math.min(1, k * b).toFixed(2)})`
+          c2.fillText(ch, x, y)
+        }
       }
+      l.img = cv
+      l.imgX = minX
+      l.imgY = minY
     }
+    if (!l.img) return
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha = Math.min(1, pulse)
+    ctx.drawImage(l.img, a.x0 + (l.imgX ?? 0), l.imgY ?? 0, l.img.width / dpr, l.img.height / dpr)
+    ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'
   }
 
@@ -2194,6 +2225,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     ctx.textBaseline = 'top'
     const wc = hex(S.water).join(',')
     const cc = hex(S.crystal).join(',')
+    const lc = hex(S.lampColor).join(',')
     for (const a of anims) {
       ctx.save()
       ctx.beginPath()
@@ -2217,7 +2249,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       // light on the walls
       if (S.lightsOn) {
         for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
-        for (const l of a.lamps) glow(a, l.cells, S.lampStrength * (0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283)), cc)
+        for (const l of a.lamps) glow(a, l, 0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283), lc)
       }
       // dig mode: the water is the tile water (a black cell hides the still letter, then the water letter)
       if (a.tw?.digging) tileWater(a, t, wc)
