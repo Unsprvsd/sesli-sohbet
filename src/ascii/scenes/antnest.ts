@@ -13,6 +13,7 @@ import { ANTV2, AntV2, Sparks, antV2Length, drawAntV2At, type Proj } from './ant
 import { Surface, newStats, stepBrain, type BrainAnt, type FieldLike, type NestWorld } from './antbrain'
 import { NestTiles, fieldFromTiles, tileDistances } from './nesttiles'
 import { WaterSim } from './nestwater'
+import { drawNestPlants } from './nestplants'
 import { babyTint, drawCarriedEgg, drawCarriedFood, drawClutch, drawEgg, drawPile, drawStack, type FoodLook } from './antfoodlook'
 import { findPath, nearestSurface, reachable, type PathGrid } from './nestpath'
 import { goalDone, goalFrontier, goalRemaining, growthWanted, planRoomGoal, type DigGoal, type GoalGrid, type GoalOpts } from './nestgoals'
@@ -2257,6 +2258,8 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         ctx.fillText('\\|/', a.x0 + l.x - cw, l.y)
         ctx.fillText('*', a.x0 + l.x, l.y - lh)
       }
+      // small plants covering the ground line (behind the food and the ants)
+      if (a.tw) drawNestPlants(ctx, { x0: a.x0, w: a.w, vx: a.vx, vy: a.vy, z: a.z, groundY: a.tw.tiles.skyRows * a.tw.tiles.lh, seed: S.seed, cols: a.tw.tiles.cols, cw: a.tw.tiles.cw, lh: a.tw.tiles.lh, entX: a.tw.entX, font, fontSize: S.fontSize }, t)
       drawFood(a, t)
       drawBrood(a, t)
       // ants (ant v2) clinging to the wall surfaces
