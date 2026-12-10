@@ -9,7 +9,7 @@
 
 import { applyFinal } from '../tune'
 import { hash, edgeChar } from './antShared'
-import { ANTV2, AntV2, Sparks, antV2Length, drawAntV2At, type Proj } from './antv2'
+import { ANTV2, AntV2, Sparks, antV2Font, antV2Length, drawAntV2At, type Proj } from './antv2'
 import { Surface, newStats, stepBrain, type BrainAnt, type FieldLike, type NestWorld } from './antbrain'
 import { NestTiles, fieldFromTiles, tileDistances } from './nesttiles'
 import { WaterSim } from './nestwater'
@@ -2141,7 +2141,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
 
   /** the look of the food and the eggs for this frame (settings -> plain numbers); letters grow with the zoom like the ants */
   const foodLook = (a: Anim, t: number): FoodLook => ({
-    font, px: Math.max(3, S.fontSize * S.foodLetters * Math.max(1, a.z)), t, glow: S.foodGlow, rate: S.foodSparks,
+    font, px: Math.max(3, antV2Font((S.antSize * a.u) / antV2Length(), a.z) * S.foodLetters), t, glow: S.foodGlow, rate: S.foodSparks, // (letters as small as the ants' letters)
     amber: S.food, egg: S.egg, detail: S.foodDetail,
   })
   /** food of the dig world: the piles on the ground and the stack in the nest (glowing letter heaps, see antfoodlook.ts).

@@ -643,6 +643,9 @@ function matcherFor(font: string, fontSize: number, cw: number, lh: number) {
 /** studio stage height the look was tuned on (letters per ant) */
 const REF_H = 912
 
+/** letter size (px) of an ant v2 in the nest: the same for everything that wants to look like the ants (food, eggs) */
+export const antV2Font = (H: number, k: number, size = 1) => Math.max(4, Math.round(ANTV2.fontSize * ANTV2.nestScale * (H * k * size) / REF_H))
+
 /** body length of an ant v2 in units of its H (to size it in the nest) */
 export const antV2Length = () => 5 * ANTV2.bodySize
 
@@ -652,7 +655,7 @@ export function drawAntV2At(ctx: CanvasRenderingContext2D, ant: AntV2, H: number
   font: string, gx: number, gy: number, clip: [number, number, number, number]) {
   const S = ANTV2
   // same letters-per-ant as the study (its stage is about REF_H tall): letters grow with the zoom
-  const fs = Math.max(4, Math.round(S.fontSize * S.nestScale * (H * (proj.k ?? 1) * ant.m.size) / REF_H))
+  const fs = antV2Font(H, proj.k ?? 1, ant.m.size)
   ctx.font = `${fs}px ${font}`
   ctx.textBaseline = 'top'
   const cw = ctx.measureText('M').width || fs * 0.6
