@@ -34,12 +34,12 @@ export const ANTNEST = {
   down: 0.45, // 0 = grows sideways, 1 = mostly downward
   wander: 0.6, // 1 = new rooms grow from the newest ones (long wandering chains), 0 = from any room (bushy)
   loops: 0.5, // extra corridors between nearby rooms = alternative routes
-  roomSize: 1.1,
-  roomFlat: 1.4, // room width / height
-  floorFlat: 0.3, // 0 = round bottom, 1 = flat floor
-  lumpy: 0.5, // uneven ceiling (the floor stays flat)
+  roomSize: 0.7, // smaller rooms (was 1.1)
+  roomFlat: 1.15, // room width / height (was 1.4: more oval)
+  floorFlat: 0, // 0 = round bottom (was 0.3), 1 = flat floor
+  lumpy: 0.1, // uneven ceiling (was 0.5: smooth ovals) (the floor stays flat)
   depthShrink: 0.3, // deeper rooms this much smaller
-  corridor: 0.75, // corridor half width (1 = 1 % of the panel)
+  corridor: 1.2, // corridor half width (was 0.75) (1 = 1 % of the panel)
   corridorLen: 6, // gap between neighbour rooms (corridor length)
   // soil things (not part of the nest, always there)
   stones: 16,
@@ -86,6 +86,7 @@ export const ANTNEST = {
   idleMeet: 0.2, // ... that it goes to a mate in the same room and touches antennae
   // digging: the nest grows only from the ants' work (view 'one' / 'zoom')
   digOn: false,
+  showLabel: true, // the small caption on top of the picture (the app turns it off)
   diggers: 0.4, // part of the ants that dig (each ant has ONE role: digger, forager, nurse or idle)
   foragers: 0.3, // part of the ants that fetch food from the ground and stack it in the nest
   nurses: 0.2, // part of the ants that feed the queen and carry her eggs to the nursery (the rest only idle)
@@ -1732,6 +1733,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       for (let k = 0; k < gr.length; k += 3) sctx.fillText(chars[gr[k + 2]], x0 + gr[k], gr[k + 1])
     }
     const drawLabel = () => {
+      if (!S.showLabel) return
       sctx.font = `12px ${font}`
       sctx.fillStyle = '#9a9a9a'
       sctx.fillText(label, x0 + 10, 8)
@@ -2324,10 +2326,11 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     follow()
     maybeBuild(t / 1000)
     if (t - lastDraw > 1000 / 40) {
-      draw(t / 1000, Math.min(0.1, lastDraw ? (t - lastDraw) / 1000 : 0))
+      draw(t / 1000, Math.min(0.1, lastDraw ? (t - lastDraw) / 1000 : 0) * speedMul)
       lastDraw = t
     }
   }
+  let speedMul = 1 // the app's boost: everything in the nest runs this much faster
   // test helper (no animation frames needed): run the nest for `sec` seconds in 0.05 s steps
   let simT = 1000
   dbg.sim = (sec: number) => {
@@ -2459,6 +2462,21 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     newNest: () => { S.seed = 1 + Math.floor(Math.random() * 99998) },
     digFromStart,
     dropFood: () => { dropFood() },
+    /** food at a spot along the ground (0..1 of the width); false if the dig world is not ready yet */
+    dropFoodFrac: (f: number) => { const tw = digTW; return tw ? !!dropFood(tw.tiles.cols * tw.tiles.cw * Math.max(0.05, Math.min(0.95, f))) : false },
+    /** one egg next to the queen (the nurses carry it to the nursery like a laid one); false if there is no queen yet / an egg waits already */
+    eggAtQueen: () => {
+      const a = anims[0], tw = a?.tw
+      const q = a?.ants.find((n) => n.ant.queen)
+      if (!a || !tw || !q || tw.queen.eggs > 0 || tw.queen.mode) return false
+      const bl = S.antSize * a.u * q.ant.m.size
+      const p = q.surf.at(q.ant.x - q.dir * bl * 0.9)
+      tw.queen.eggs++
+      tw.cnt.eggsLaid++
+      tw.queen.egg = [p.x, p.y]
+      return true
+    },
+    setSpeed: (m: number) => { speedMul = Math.max(0.1, Math.min(4, m)) },
     play: () => {
       S.view = 'one'
       S.growth = 0

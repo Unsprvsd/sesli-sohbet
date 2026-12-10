@@ -33,7 +33,7 @@ import {
   startScreenShare,
   useVoice,
 } from '../voice'
-import { APP_NAME, CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
+import { APP_NAME, AntIcon, CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
 import GameRoom, { GAMES, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
 import BlackjackRoom from './BlackjackRoom'
 import PokerRoom from './PokerRoom'
@@ -48,6 +48,8 @@ import RoomMembers from './RoomMembers'
 import Shop from './Shop'
 import FishList from './FishList'
 import { useLook } from '../aquarium/useLook'
+import { useFarm } from '../antfarm/useFarm'
+import { BOOST_PRICE, FOOD_PRICE, QUEEN_PRICE } from '../antfarm/farm'
 import MusicBox from './MusicBox'
 import { useMusic } from '../music/useMusic'
 
@@ -484,6 +486,14 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   )
   // the look everyone sees: the newest one someone paid for (no admin needed)
   const { look, setLook } = useLook({ srv, users, sendAqua, onAqua })
+  // the ant farm: made with + in Environments, empty until someone buys a queen
+  const { farm, create: createFarm, addQueen, addFood, boost } = useFarm({ srv, users, sendAqua, onAqua })
+  const [envPicker, setEnvPicker] = useState(false)
+  const openFarm = () => {
+    if (!farm.made) createFarm()
+    setEnvPicker(false)
+    setEnv('antfarm')
+  }
   useEffect(() => {
     if (env !== 'aquarium') {
       setPreviewSeed(null)
@@ -858,6 +868,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const myMusic = music.stateOf(myRoom)
   // dev only: tests add songs from the console (e.g. a broken id to test the error path)
   if (import.meta.env.DEV) (window as unknown as { __musicAdd?: typeof music.add }).__musicAdd = music.add
+  if (import.meta.env.DEV) (window as unknown as { __addScore?: typeof addScore }).__addScore = addScore // dev only: tests give themselves points
   const roomMembers = users.filter((u) => u.voiceRoom === myRoom)
 
   // --- text channels ----------------------------------------------------
@@ -1105,8 +1116,26 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           )
         })}
 
-        <h2 className="section">Environments</h2>
-        {ENVIRONMENTS.map((e) => {
+        <h2 className="section">
+          Environments
+          <button className="add" onClick={() => setEnvPicker((v) => !v)} title="Make an environment" aria-expanded={envPicker}>
+            +
+          </button>
+        </h2>
+        {envPicker && (
+          <div className="game-picker">
+            <button className="game-pick" onClick={openFarm}>
+              <span className="label">
+                <AntIcon /> ant farm
+              </span>
+              <small className="muted">{farm.made ? 'already made: open it' : 'starts empty · queen ~v~ 10, food ~v~ 1, boost ~v~ 5'}</small>
+            </button>
+            <button className="link" onClick={() => setEnvPicker(false)}>
+              cancel
+            </button>
+          </div>
+        )}
+        {ENVIRONMENTS.filter((e) => e.id !== 'antfarm' || farm.made > 0).map((e) => {
           const inside = env === e.id
           const members = users.filter((u) => u.env === e.id)
           return (
@@ -1118,7 +1147,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                   title={inside ? `Leave the ${e.name}` : `Open the ${e.name} (you stay in your voice room)`}
                 >
                   <span className="label">
-                    <FishIcon />
+                    {e.id === 'antfarm' ? <AntIcon /> : <FishIcon />}
                     {e.name}
                   </span>
                   {members.length > 0 && <span className="count">{members.length}</span>}
@@ -1366,6 +1395,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             <Environment
               env={env}
               tank={tank}
+              farm={farm}
               seed={shownSeed}
               adminOnline={adminOnline}
               others={users.filter((u) => u.env === env && u.id !== selfId).map((u) => u.name)}
@@ -1550,6 +1580,39 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           points={gullScore}
           flockCost={FLOCK_COST}
           onFlock={buyFlock}
+          antfarm={
+            env === 'antfarm'
+              ? {
+                  queen: {
+                    price: QUEEN_PRICE,
+                    whyNot: farm.queenAt ? 'the farm already has a queen' : gullScore < QUEEN_PRICE ? `you need ${QUEEN_PRICE} points (you have ${gullScore})` : '',
+                    buy: () => {
+                      if (farm.queenAt || scoreNowRef.current < QUEEN_PRICE) return
+                      addScore(-QUEEN_PRICE)
+                      addQueen()
+                    },
+                  },
+                  food: {
+                    price: FOOD_PRICE,
+                    whyNot: !farm.queenAt ? 'buy a queen first' : gullScore < FOOD_PRICE ? `you need ${FOOD_PRICE} point` : '',
+                    buy: () => {
+                      if (!farm.queenAt || scoreNowRef.current < FOOD_PRICE) return
+                      addScore(-FOOD_PRICE)
+                      addFood()
+                    },
+                  },
+                  boost: {
+                    price: BOOST_PRICE,
+                    whyNot: !farm.queenAt ? 'buy a queen first' : gullScore < BOOST_PRICE ? `you need ${BOOST_PRICE} points (you have ${gullScore})` : '',
+                    buy: () => {
+                      if (!farm.queenAt || scoreNowRef.current < BOOST_PRICE) return
+                      addScore(-BOOST_PRICE)
+                      boost()
+                    },
+                  },
+                }
+              : undefined
+          }
           aquarium={
             env === 'aquarium'
               ? {

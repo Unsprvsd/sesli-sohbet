@@ -5,9 +5,14 @@ import { sheetKind, type Tank } from '../aquarium/tank'
 import type { FedEvent } from '../aquarium/useTank'
 import type { AquaListener, AquaMsg } from '../lobby'
 import { newId } from '../server'
+import AntFarmView from './AntFarmView'
+import type { Farm } from '../antfarm/farm'
 
 /** Environments: a live scene in the middle of the screen. You stay in your voice room. */
-export const ENVIRONMENTS = [{ id: 'aquarium', name: 'aquarium' }] as const
+export const ENVIRONMENTS = [
+  { id: 'aquarium', name: 'aquarium' },
+  { id: 'antfarm', name: 'ant farm' },
+] as const
 
 export type EnvId = (typeof ENVIRONMENTS)[number]['id']
 
@@ -24,6 +29,8 @@ type Props = {
   /** other people in this environment (names) */
   others: string[]
   onLeave: () => void
+  /** the shared ant farm (only used when env is 'antfarm') */
+  farm: Farm
   /** I hold food: the pointer is a pellet and a click drops it */
   holding: boolean
   onStopHolding: () => void
@@ -47,7 +54,7 @@ const SWIM_EVERY = 250
 /** my pointer pellet goes to the others at most this often (ms) */
 const LURE_EVERY = 100
 
-export default function Environment({ env, tank, seed, adminOnline, others, onLeave, holding, onStopHolding, onDrop, onFed, onAte, onLoud, leader, sendAqua, onAqua }: Props) {
+export default function Environment({ env, tank, seed, adminOnline, others, onLeave, farm, holding, onStopHolding, onDrop, onFed, onAte, onLoud, leader, sendAqua, onAqua }: Props) {
   const ateRef = useRef(onAte)
   ateRef.current = onAte
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -220,6 +227,8 @@ export default function Environment({ env, tank, seed, adminOnline, others, onLe
   useEffect(() => {
     runRef.current?.setFish((tank?.fish ?? []).map((f) => ({ id: f.id, kind: sheetKind(f.kind), lastFedAt: f.lastFedAt, bornAt: f.bornAt, feeds: f.feeds })))
   }, [tank])
+
+  if (env === 'antfarm') return <AntFarmView farm={farm} others={others} onLeave={onLeave} />
 
   let note = ''
   if (!tank && !adminOnline) note = 'the aquarium opens when the admin is online'

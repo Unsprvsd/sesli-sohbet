@@ -52,6 +52,18 @@ export function FishIcon() {
   )
 }
 
+/** a thin-line ant for the ant farm */
+export function AntIcon() {
+  return (
+    <svg className="speaker" viewBox="0 0 13 11" aria-hidden="true">
+      <ellipse cx="2.6" cy="5.5" rx="1.8" ry="1.3" fill="none" strokeWidth="1.1" />
+      <circle cx="5.7" cy="5.5" r="0.9" fill="none" strokeWidth="1.1" />
+      <circle cx="8.3" cy="5.5" r="1.2" fill="none" strokeWidth="1.1" />
+      <path d="M5.4 5.5L4.4 2.8M5.7 5.5v-3M6 5.5L7 2.8M5.4 5.6L4.4 8.4M5.7 5.6v3M6 5.6L7 8.4M9 4.4l2-1.6M9 6.6l2 1.6" fill="none" strokeWidth="0.8" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 /** Small X (same size as the speaker), shown in red to leave a room. */
 export function LeaveX() {
   return (

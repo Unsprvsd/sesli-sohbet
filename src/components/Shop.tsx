@@ -3,12 +3,20 @@ import { Birds } from './Bits'
 import { MAX_FISH_NAME, type FishKind } from '../aquarium/tank'
 import { cleanName } from '../server'
 
+type AntItem = { price: number; whyNot: string; buy: () => void }
+
 type Props = {
   /** my points (caught gulls / spiders / butterflies) */
   points: number
   flockCost: number
   /** buy a seagull flock (only to watch, flies over everyone's screen) */
   onFlock: () => void
+  /** set while I am in the ant farm: the panel then sells a queen, food and a boost */
+  antfarm?: {
+    queen: AntItem
+    food: AntItem
+    boost: AntItem
+  }
   /** set while I am in the aquarium: the panel then sells fish instead */
   aquarium?: {
     /** price of the next fish */
@@ -64,6 +72,7 @@ export default function Shop(p: Props) {
   }, [open])
 
   const aq = p.aquarium
+  const af = p.antfarm
   const [kind, setKind] = useState<FishKind | null>(null)
   const [name, setName] = useState('')
   const [waiting, setWaiting] = useState(false)
@@ -178,7 +187,37 @@ export default function Shop(p: Props) {
           {!waiting && error && <div className="shop-note">{error}</div>}
         </div>
       )}
-      {open && !aq && (
+      {open && af && (
+        <div className="shop-popup" role="dialog" aria-label="Spend points">
+          <div className="shop-head">
+            <span>ant farm</span>
+            <b>~v~ {p.points}</b>
+          </div>
+          {(
+            [
+              ['queen', af.queen, 'a queen: her first workers dig the nest, she lays eggs when fed (one egg waits next to her)'],
+              ['food', af.food, 'food: a pile appears at a random spot above the ground'],
+              ['boost', af.boost, 'boost: everything in the nest runs 2x faster for 30 seconds'],
+            ] as [string, AntItem, string][]
+          ).map(([label, it, tip]) => (
+            <button
+              key={label}
+              className="shop-item"
+              disabled={!!it.whyNot}
+              aria-label={label}
+              title={it.whyNot || tip}
+              onClick={() => {
+                it.buy()
+                if (label === 'queen') setOpen(false)
+              }}
+            >
+              <span>{label}</span>
+              <span className="cost">~v~ {it.price}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {open && !aq && !af && (
         <div className="shop-popup" role="dialog" aria-label="Spend points">
           <div className="shop-head">
             <span>spend</span>
