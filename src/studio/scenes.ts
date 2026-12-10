@@ -836,7 +836,7 @@ export const SCENES: Scene[] = [
         n('mossLights', 'green lights (moss)', 0, 20, 1), color('mossColor', 'green colour'),
         n('mossLight', 'green radius (px)', 0, 100, 1), n('mossStrength', 'green strength', 0, 2, 0.05)),
       ...grp('light from above (v2)',
-        n('topBeams', 'how many cones', 0, 6, 1), n('topBeamStrength', 'strength', 0, 1.5, 0.05),
+        n('topBeams', 'how many cones', 0, 14, 1), n('topBeamStrength', 'strength', 0, 1.5, 0.05),
         n('topBeamWidth', 'width (part of nest)', 0.02, 0.4, 0.01)),
       ...grp('surface light (v2)',
         { key: 'beamOn', label: 'light on', kind: 'bool' },

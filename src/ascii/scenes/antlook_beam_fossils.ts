@@ -173,7 +173,7 @@ export function makeBeamFossils(sctx: CanvasRenderingContext2D, S: BeamFossilSet
   const beamCol = hex(S.beamColor)
   const tanA = Math.tan((S.beamAngle * Math.PI) / 180)
   // ---- the light from above: a few soft cones from the top edge onto the ground (still letters in the sky rows) ----
-  const nT = S.beamOn ? Math.max(0, Math.min(6, Math.round(S.topBeams))) : 0
+  const nT = S.beamOn ? Math.max(0, Math.min(14, Math.round(S.topBeams))) : 0
   const tops = Array.from({ length: nT }, (_, j) => ({
     x: ((((j + 0.2 + hash(j, I.seed + 7) * 0.6) / nT) + S.beamX) % 1) * nest.W,
     tan: Math.tan((S.beamAngle * (0.7 + hash(j, 41) * 0.6) * Math.PI) / 180),
