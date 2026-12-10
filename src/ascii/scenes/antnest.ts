@@ -73,7 +73,7 @@ export const ANTNEST = {
   // crystal light + ants
   v2: false, // ant farm v2 features on (set by the studio's "ant farm v2" scene; v1 = git tag antfarm-v1)
   // v2 look: surface light beam + fossils (src/ascii/scenes/antlook_beam_fossils.ts; v2 only)
-  beamOn: true, // moving surface light along the top of the canvas (whole width) + a few beams going down towards the plants
+  beamOn: true, // moving surface light over the whole width + a few beams going down into the soil
   beamAngle: 8, // degrees from straight down (positive = leans right)
   beamWidth: 0.012, // beam width (part of the panel width in letters)
   beamStrength: 0.7, // how dense / bright the beam letters are
@@ -81,7 +81,7 @@ export const ANTNEST = {
   beamX: 0.1, // shifts where the beams are (0..1, wraps around)
   beamDrift: 1, // speed of the sliding surface light, the sway and the sparkles
   beamCount: 3, // how many beams (only a few)
-  beamReach: 60, // how far down a beam goes (letter rows; it stops at the ground line, so 60 = down to the plants)
+  beamReach: 16, // how far down a beam goes (letter rows below the ground line)
   beamSway: 0.6, // how far a beam sways left / right (letters)
   surfaceLight: 0.7, // brightness of the surface light over the whole width (0 = off)
   fossils: 2, // ammonite spirals buried in the soil
