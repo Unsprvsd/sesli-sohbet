@@ -81,7 +81,7 @@ export const ANTNEST = {
   beamX: 0.1, // shifts where the beams are (0..1, wraps around)
   beamDrift: 1, // speed of the sliding surface light, the sway and the sparkles
   skyColor: '#9fd0ff', // light sky blue (the colour of that light)
-  skyLight: 1, // everything above the soil a bit brighter (soft warm light over the sky area, 0 = off)
+  skyLight: 1.6, // everything above the soil a bit brighter (soft warm light over the sky area, 0 = off)
   beamCount: 0, // how many beams going down (0 = none; user wants only the brighter sky for now)
   beamReach: 16, // how far down a beam goes (letter rows below the ground line)
   beamSway: 0.6, // how far a beam sways left / right (letters)
