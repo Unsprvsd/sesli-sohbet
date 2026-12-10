@@ -9,6 +9,7 @@
 
 import { applyFinal } from '../tune'
 import { hash, edgeChar } from './antShared'
+import { crystalRgb, drawFloorGlow, mossLights } from './antlook_light'
 import { ANTV2, AntV2, Sparks, antV2Font, antV2Length, drawAntV2At, type Proj } from './antv2'
 import { Surface, newStats, stepBrain, type BrainAnt, type FieldLike, type NestWorld } from './antbrain'
 import { NestTiles, fieldFromTiles, tileDistances } from './nesttiles'
@@ -70,6 +71,15 @@ export const ANTNEST = {
   v2: false, // ant farm v2 features on (set by the studio's "ant farm v2" scene; v1 = git tag antfarm-v1)
   lightsOn: false, // room lamp light + crystal light on the walls (v1: off; v2 forces it on)
   lampColor: '#ff9a3c', // warm orange lamp light (crystal light stays ice blue)
+  floorGlow: 0.8, // v2: bright letter row (= - ~ _) lying on the floor of lit rooms, 0 = off
+  floorGlowHeight: 3, // v2: rows of fading letters (: . ,) above the lit floor
+  floorGlowColor: '#ff9a3c', // v2: floor glow colour (warm orange)
+  redCrystal: 0.15, // v2: part of the crystal clusters that shine red (the red pocket), 0 = none
+  redCrystalColor: '#ff4a4a', // v2: colour of the red crystal light
+  mossLights: 5, // v2: green lights under the ground line (moss / plants), 0 = none
+  mossColor: '#6dff7a', // v2: green light colour
+  mossLight: 28, // v2: px radius of one green light
+  mossStrength: 0.8, // v2: strength of the green lights
   crystalLight: 45, // px: light radius around each crystal cluster
   crystalLightStrength: 1.1,
   lamps: 0.4, // part of the finished rooms with a crystal lamp (the queen's room always)
@@ -2227,6 +2237,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     const wc = hex(S.water).join(',')
     const cc = hex(S.crystal).join(',')
     const lc = hex(S.lampColor).join(',')
+    const fgc = hex(S.floorGlowColor).join(','), rcc = hex(S.redCrystalColor).join(','), mcc = hex(S.mossColor).join(',')
     for (const a of anims) {
       ctx.save()
       ctx.beginPath()
@@ -2249,8 +2260,12 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       }
       // light on the walls
       if (S.lightsOn || S.v2) {
-        for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
+        for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, S.v2 ? crystalRgb(l.ph, S.seed, S.redCrystal, cc, rcc) : cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
         for (const l of a.lamps) glow(a, l, 0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283), lc)
+        if (S.v2) {
+          for (const l of a.lamps) drawFloorGlow(ctx, a, l, a.x0, t, { strength: S.floorGlow, height: S.floorGlowHeight, rgb: fgc, fontSize: S.fontSize, font, dpr })
+          if (S.mossLights > 0) for (const m of mossLights(a, Math.round(S.mossLights), S.seed)) light(a.x0 + m.x, m.y, S.mossLight * a.z, mcc, S.mossStrength * (0.8 + 0.2 * Math.sin(t * 1.1 + m.ph * 6.283)))
+        }
       }
       // dig mode: the water is the tile water (a black cell hides the still letter, then the water letter)
       if (a.tw?.digging) tileWater(a, t, wc)
