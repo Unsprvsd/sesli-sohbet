@@ -80,10 +80,10 @@ export const ANTNEST = {
   beamColor: '#ffd36b', // warm yellow
   beamX: 0.3, // where it starts on the top edge (0 left .. 1 right)
   beamDrift: 1, // speed of the drifting sparkles
-  fossils: 4, // ammonite spirals buried in the soil
-  fossilSize: 1, // size of fossils and rock lumps
+  fossils: 2, // ammonite spirals buried in the soil
+  fossilSize: 0.35, // size of fossils and rock lumps (small)
   fossilBright: 0.4, // very dark grey: higher = a bit lighter
-  lumps: 8, // faint rock lumps in the soil
+  lumps: 3, // faint rock lumps in the soil
   lightsOn: false, // room lamp light + crystal light on the walls (v1: off; v2 forces it on)
   lampColor: '#ff9a3c', // warm orange lamp light (crystal light stays ice blue)
   floorGlow: 0.4, // v2: bright letter row (= - ~ _) lying on the floor of lit rooms, 0 = off
@@ -91,7 +91,7 @@ export const ANTNEST = {
   floorGlowColor: '#ff9a3c', // v2: floor glow colour (warm orange)
   redCrystal: 0.15, // v2: part of the crystal clusters that shine red (the red pocket), 0 = none
   redCrystalColor: '#ff4a4a', // v2: colour of the red crystal light
-  mossLights: 5, // v2: green lights under the ground line (moss / plants), 0 = none
+  mossLights: 2, // v2: green lights under the ground line (moss / plants), 0 = none
   mossColor: '#6dff7a', // v2: green light colour
   mossLight: 28, // v2: px radius of one green light
   mossStrength: 0.4, // v2: strength of the green lights
@@ -102,7 +102,7 @@ export const ANTNEST = {
   lampStrength: 0.8,
   airGlow: 0.04, // soft coloured glow in the air around lamps + carried crystals
   // v2 look details (antlook_details.ts)
-  lanternCount: 5, // v2: small warm point lights on room / tunnel walls (0 = none)
+  lanternCount: 2, // v2: small warm point lights on room / tunnel walls (0 = none)
   lanternBright: 0.6, // v2: lantern brightness
   lanternColor: '#ff8a2a', // v2: lantern colour
   bricks: true, // v2: wall letters in a two-letter brick rhythm ([] #= |_) instead of one letter

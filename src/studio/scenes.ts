@@ -842,7 +842,7 @@ export const SCENES: Scene[] = [
         n('beamDrift', 'sparkle drift speed', 0, 4, 0.1)),
       ...grp('fossils + rock lumps (v2)',
         n('fossils', 'ammonite spirals', 0, 12, 1), n('lumps', 'rock lumps', 0, 30, 1),
-        n('fossilSize', 'size', 0.4, 2.5, 0.05), n('fossilBright', 'brightness (very dark grey)', 0, 1.5, 0.05)),
+        n('fossilSize', 'size', 0.1, 2.5, 0.05), n('fossilBright', 'brightness (very dark grey)', 0, 1.5, 0.05)),
       ...grp('crystal light + ants',
         { key: 'lightsOn', label: 'lights on', kind: 'bool' },
         color('lampColor', 'lamp light colour'),
