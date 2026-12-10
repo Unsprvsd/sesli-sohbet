@@ -87,7 +87,7 @@ export const ANTNEST = {
   lightsOn: false, // room lamp light + crystal light on the walls (v1: off; v2 forces it on)
   lampColor: '#ff9a3c', // warm orange lamp light (crystal light stays ice blue)
   floorGlow: 0.4, // v2: bright letter row (= - ~ _) lying on the floor of lit rooms, 0 = off
-  floorGlowHeight: 3, // v2: rows of fading letters (: . ,) above the lit floor
+  floorGlowHeight: 1, // v2: rows of fading letters (: . ,) above the lit floor
   floorGlowColor: '#ff9a3c', // v2: floor glow colour (warm orange)
   redCrystal: 0.15, // v2: part of the crystal clusters that shine red (the red pocket), 0 = none
   redCrystalColor: '#ff4a4a', // v2: colour of the red crystal light
@@ -105,7 +105,7 @@ export const ANTNEST = {
   lanternCount: 2, // v2: small warm point lights on room / tunnel walls (0 = none)
   lanternBright: 0.6, // v2: lantern brightness
   lanternColor: '#ff8a2a', // v2: lantern colour
-  bricks: true, // v2: wall letters in a two-letter brick rhythm ([] #= |_) instead of one letter
+  bricks: false, // (off: it made the walls dim; v1 walls are bright white and clean) // v2: wall letters in a two-letter brick rhythm ([] #= |_) instead of one letter
   brickColor: '#8a7566', // v2: brick colour (dim brownish grey)
   brickBright: 0.8, // v2: brick brightness (brighter next to light)
   silStrength: 0, // v2: dark zone behind an ant in lamp light (0 = off; user did not like the black patch)
