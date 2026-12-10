@@ -104,6 +104,7 @@ function layoutOf(S: BeamFossilSettings, nest: BeamFossilNest, seed: number): Fo
 }
 
 type Cell = { c: number; r: number; ch: string; col: string; clear: boolean }
+const FOSSIL_Z = 2.5 // the zoom the fossils are always drawn at (about the normal view)
 
 export function makeBeamFossils(sctx: CanvasRenderingContext2D, S: BeamFossilSettings, nest: BeamFossilNest, I: BeamFossilInput): BeamFossilFx {
   const { x0, cw, lh, cols, rows, sr, vx, vy, z } = I
@@ -123,7 +124,7 @@ export function makeBeamFossils(sctx: CanvasRenderingContext2D, S: BeamFossilSet
   const bright = S.fossilBright
   for (const f of layoutOf(S, nest, I.seed)) {
     const [cx, cy] = toP(f.x, f.y)
-    const Rp = f.R * z
+    const Rp = f.R * FOSSIL_Z // fixed size: a fossil looks the same far away and close (only its place follows the zoom)
     if (cx + Rp < 0 || cx - Rp > cols * cw || cy + Rp < 0 || cy - Rp > rows * lh) continue
     if (f.kind === 'ammonite') {
       const TH = f.turns * Math.PI * 2

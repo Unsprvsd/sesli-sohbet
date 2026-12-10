@@ -17,7 +17,6 @@ import { Surface, newStats, stepBrain, type BrainAnt, type FieldLike, type NestW
 import { NestTiles, fieldFromTiles, tileDistances } from './nesttiles'
 import { WaterSim } from './nestwater'
 import { NESTPLANTS, drawNestPlants } from './nestplants'
-import { MUSH, drawMushrooms, placeRoomMushrooms } from './antlook_mushrooms'
 import { babyTint, drawCarriedEgg, drawCarriedFood, drawClutch, drawEgg, drawPile, drawStack, type FoodLook } from './antfoodlook'
 import { findPath, nearestSurface, reachable, type PathGrid } from './nestpath'
 import { goalDone, goalFrontier, goalRemaining, growthWanted, planRoomGoal, type DigGoal, type GoalGrid, type GoalOpts } from './nestgoals'
@@ -25,7 +24,6 @@ import { goalDone, goalFrontier, goalRemaining, growthWanted, planRoomGoal, type
 function detailOpts(): DetailOpts { return { lanternCount: ANTNEST.lanternCount, lanternBright: ANTNEST.lanternBright, lanternColor: ANTNEST.lanternColor, bricks: ANTNEST.bricks, brickColor: ANTNEST.brickColor, brickBright: ANTNEST.brickBright, silStrength: ANTNEST.silStrength, silRadius: ANTNEST.silRadius, seed: ANTNEST.seed } }
 export const ANTNEST = {
   plants: NESTPLANTS, // small plants on the ground line (settings in nestplants.ts; knobs: studio 'plants')
-  mush: MUSH, // glowing mushrooms, v2 only (settings in antlook_mushrooms.ts; knobs: studio 'mushrooms ...')
   seed: 1,
   view: 'three', // 'three' = start | middle | full side by side, 'one' = overview (whole nest), 'zoom' = close camera
   zoom: 4, // zoom view: how close (1 = whole nest)
@@ -88,7 +86,7 @@ export const ANTNEST = {
   lumps: 8, // faint rock lumps in the soil
   lightsOn: false, // room lamp light + crystal light on the walls (v1: off; v2 forces it on)
   lampColor: '#ff9a3c', // warm orange lamp light (crystal light stays ice blue)
-  floorGlow: 0.8, // v2: bright letter row (= - ~ _) lying on the floor of lit rooms, 0 = off
+  floorGlow: 0.4, // v2: bright letter row (= - ~ _) lying on the floor of lit rooms, 0 = off
   floorGlowHeight: 3, // v2: rows of fading letters (: . ,) above the lit floor
   floorGlowColor: '#ff9a3c', // v2: floor glow colour (warm orange)
   redCrystal: 0.15, // v2: part of the crystal clusters that shine red (the red pocket), 0 = none
@@ -96,21 +94,21 @@ export const ANTNEST = {
   mossLights: 5, // v2: green lights under the ground line (moss / plants), 0 = none
   mossColor: '#6dff7a', // v2: green light colour
   mossLight: 28, // v2: px radius of one green light
-  mossStrength: 0.8, // v2: strength of the green lights
+  mossStrength: 0.4, // v2: strength of the green lights
   crystalLight: 45, // px: light radius around each crystal cluster
-  crystalLightStrength: 1.1,
+  crystalLightStrength: 0.7,
   lamps: 0.4, // part of the finished rooms with a crystal lamp (the queen's room always)
   lampLight: 1.4, // lamp light radius (x room width)
-  lampStrength: 1.5,
-  airGlow: 0.1, // soft coloured glow in the air around lamps + carried crystals
+  lampStrength: 0.8,
+  airGlow: 0.04, // soft coloured glow in the air around lamps + carried crystals
   // v2 look details (antlook_details.ts)
   lanternCount: 5, // v2: small warm point lights on room / tunnel walls (0 = none)
-  lanternBright: 1, // v2: lantern brightness
+  lanternBright: 0.6, // v2: lantern brightness
   lanternColor: '#ff8a2a', // v2: lantern colour
   bricks: true, // v2: wall letters in a two-letter brick rhythm ([] #= |_) instead of one letter
   brickColor: '#8a7566', // v2: brick colour (dim brownish grey)
   brickBright: 0.8, // v2: brick brightness (brighter next to light)
-  silStrength: 0.6, // v2: dark zone behind an ant in lamp light (0 = off)
+  silStrength: 0, // v2: dark zone behind an ant in lamp light (0 = off; user did not like the black patch)
   silRadius: 1.6, // v2: size of that zone (x ant length)
   ants: 12, // ant v2 ants in the nest (per panel)
   antSpeed: 15, // px / s
@@ -1633,16 +1631,6 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       for (const sh of cl.shards) { sx += (sh.x0 + sh.x1) / 2; sy += (sh.y0 + sh.y1) / 2 }
       return { x: sx / cl.shards.length, y: sy / cl.shards.length, ph: cl.ph }
     })
-    if (S.v2) { // glowing mushrooms on the room floors (not under lamps / food / eggs)
-      const lampCols = anim.lamps.map((l) => Math.round(l.x / cw))
-      placeRoomMushrooms(anim, {
-        rooms: ns.rooms.map((r, k) => ({ cx: r.cx, cy: r.cy, a: r.a, k, role: roleOf.get(r) ?? 'empty', r })).filter((o) => fin.has(o.r)),
-        cols, cw, lh, seed: S.seed,
-        floorRow, open: (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && !!dug[r * cols + c],
-        blocked: (c, fr) => lampCols.some((lc) => Math.abs(lc - c) <= 3) || extra.has(fr * cols + c) || extra.has((fr - 1) * cols + c),
-        near: (x, y) => ns.pools.some((p) => Math.hypot(x - p.cx, y - p.cy) < p.a * 2.5) || anim.lights.some((l) => Math.hypot(x - l.x, y - l.y) < S.crystalLight * 1.6),
-      })
-    }
     if (lines) {
       const uW = Math.min(base.W, base.H) / 100
       // the ants live in nest coordinates: moving the camera keeps them walking. While they dig, the tiles change all the
@@ -2361,10 +2349,6 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       }
       // small plants covering the ground line (behind the food and the ants)
       if (a.tw) drawNestPlants(ctx, { x0: a.x0, w: a.w, vx: a.vx, vy: a.vy, z: a.z, groundY: a.tw.tiles.skyRows * a.tw.tiles.lh, seed: S.seed, cols: a.tw.tiles.cols, cw: a.tw.tiles.cw, lh: a.tw.tiles.lh, entX: a.tw.entX, font, fontSize: S.fontSize }, t)
-      if (S.v2) { // glowing mushrooms: behind the food and the ants
-        const T = a.tw
-        drawMushrooms(ctx, a, { x0: a.x0, w: a.w, vx: a.vx, vy: a.vy, z: a.z, groundY: T ? T.tiles.skyRows * T.tiles.lh : 0, entX: T ? T.entX : 0, cols: T ? T.tiles.cols : 0, cw: T ? T.tiles.cw : a.cw, lh: T ? T.tiles.lh : a.lh, seed: S.seed, hasGround: !!T, font, fontSize: S.fontSize, cw1: a.cw, lh1: a.lh }, t)
-      }
       drawFood(a, t)
       drawBrood(a, t)
       // v2: lanterns, then a dark zone behind each ant standing in light (so it reads as a silhouette)
