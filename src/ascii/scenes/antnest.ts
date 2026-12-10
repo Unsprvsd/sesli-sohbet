@@ -2019,7 +2019,8 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     ctx.globalCompositeOperation = 'source-over'
   }
 
-  const dbg = { ...newStats(), sim: (_sec: number) => ({}) as unknown }
+  const frames = new WeakMap<AntV2, { x: number; y: number; ux: number; uy: number }>() // last drawn frame of each ant
+  const dbg = { ...newStats(), sim: (_sec: number) => ({}) as unknown, traceOn: false, trace: undefined as { i: number; x: number; y: number; tx: number; ty: number; ux: number; uy: number; rux: number; ruy: number }[] | undefined }
   ;(globalThis as unknown as { __antDbg: typeof dbg }).__antDbg = dbg
 
   /** one ant: the brain (antbrain.ts) decides and moves its body; here only the queen's sparkles, which are looks */
@@ -2215,8 +2216,16 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         const sx = a.x0 + (q0.x - a.vx) * a.z, sy = (q0.y - a.vy) * a.z
         if (sx < a.x0 - antL * 2 || sx > a.x0 + a.w + antL * 2 || sy < -antL * 2 || sy > H + antL * 2) continue
         if (antL < 12) {
-          ctx.fillStyle = na.baby ? babyColor : ANTV2.nestColor
-          ctx.fillText('o', sx - cw / 2, sy - lh / 2)
+          // far away: a bright dot with a soft glow (so it reads on the black)
+          const dc = ant.queen ? ANTV2.queenColor : na.baby ? babyColor : ANTV2.farColor
+          ctx.fillStyle = dc
+          ctx.shadowColor = dc
+          ctx.shadowBlur = ANTV2.farGlow
+          const fz = Math.round(S.fontSize * ANTV2.farSize)
+          ctx.font = `${fz}px ${font}`
+          ctx.fillText('o', sx - ctx.measureText('o').width / 2, sy - fz * 0.5)
+          ctx.font = `${S.fontSize}px ${font}`
+          ctx.shadowBlur = 0
           continue
         }
         // side view on its wall: x = along the surface, y = into the glass, z = away from the wall.
@@ -2229,9 +2238,23 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         let tx = qb.x - qa.x, ty = qb.y - qa.y
         const tl = Math.hypot(tx, ty)
         if (tl < 1e-3) { tx = qc.tx; ty = qc.ty } else { tx /= tl; ty /= tl }
+        // "up" = across the line; its sign follows the LAST frame (in a narrow corridor the wall direction jumps
+        // between the two walls and the ant flipped up / down), then it eases to the new value
         let ux = -ty, uy = tx
-        if (ux * qc.ux + uy * qc.uy < 0) { ux = -ux; uy = -uy }
+        const fr = frames.get(ant)
+        if (fr && Math.hypot(fr.x - qc.x, fr.y - qc.y) < antL * 3 / a.z + 40) {
+          if (ux * fr.ux + uy * fr.uy < 0) { ux = -ux; uy = -uy }
+          const k = 1 - Math.exp(-Math.min(0.1, dt) * 14)
+          ux = fr.ux + (ux - fr.ux) * k
+          uy = fr.uy + (uy - fr.uy) * k
+          const d = ux * tx + uy * ty
+          ux -= tx * d; uy -= ty * d
+          const l = Math.hypot(ux, uy) || 1
+          ux /= l; uy /= l
+        } else if (ux * qc.ux + uy * qc.uy < 0) { ux = -ux; uy = -uy }
+        frames.set(ant, { x: qc.x, y: qc.y, ux, uy })
         const bh = ANTV2.bodyHeight * ANTV2.legLength * Heff * ant.m.size * ant.m.legs
+        const footLift = ANTV2.footLift * ANTV2.legLength * Heff * ant.m.size * ant.m.legs
         const pj: Proj = {
           side: true,
           k: a.z,
@@ -2242,13 +2265,18 @@ export function startAntNest(canvas: HTMLCanvasElement) {
             let px = rx, py = ry
             if (w < 1) {
               const q = na.surf.at(x)
-              px = q.x + q.ux * up + (rx - q.x - q.ux * up) * w
-              py = q.y + q.uy * up + (ry - q.y - q.uy * up) * w
+              // the wall's own "away" direction at this foot, unless it points the other way (corridor): then the body's
+              let qx = q.ux, qy = q.uy
+              if (qx * ux + qy * uy < 0.3) { qx = ux; qy = uy }
+              const upF = up + footLift * (1 - w) // feet stand a little off the line: the letters never poke into the floor
+              px = q.x + qx * upF + (rx - q.x - qx * upF) * w
+              py = q.y + qy * upF + (ry - q.y - qy * upF) * w
             }
             return [a.x0 + (px - a.vx) * a.z, (py - a.vy) * a.z]
           },
           ang: () => Math.atan2(ty, tx),
         }
+        if (dbg.traceOn) (dbg.trace ||= []).push({ i: a.ants.indexOf(na), x: qc.x, y: qc.y, tx, ty, ux, uy, rux: qc.ux, ruy: qc.uy })
         if (na.baby) ANTV2.nestColor = babyColor // babies are drawn paler
         drawAntV2At(ctx, ant, Heff, pj, sx, sy, antL * 1.8 * ant.m.size, font, a.x0, 0, [a.x0, 0, a.x0 + a.w, H])
         ANTV2.nestColor = antColor
@@ -2297,6 +2325,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     anims.length || (lastKey = '') // nothing built yet: build now
     for (let i = 0; i < Math.round(sec / 0.05); i++) {
       // like the loop: the picture is rebuilt when something changed (a setting, or digs in dig mode)
+      follow()
       maybeBuild(simT)
       draw((simT += 0.05), 0.05)
     }

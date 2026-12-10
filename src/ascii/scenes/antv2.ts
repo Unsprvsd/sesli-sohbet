@@ -74,7 +74,11 @@ export const ANTV2 = {
   sparkLetters: "*+.'`",
   // ---- in the nest (side view) ----
   nestScale: 1, // letter size in the nest compared to this study (1 = same look: letters grow with the zoom)
-  nestColor: '#9a9a9a',
+  nestColor: '#e6e6e6', // brighter than the study (was #9a9a9a: pale in the overview)
+  farColor: '#ffffff', // ants as far dots (overview)
+  farSize: 1.5, // letter size of those dots (x the nest letter size)
+  farGlow: 5, // px glow of those dots
+  footLift: 0.1, // feet stand this far off the wall line (part of leg length): letters stay out of the floor
   nestBack: false, // black cell behind every ant letter in the nest
   sideTilt: 0.3, // side view: the far side shows this much higher (part of its distance)
 }

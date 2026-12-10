@@ -699,6 +699,8 @@ export const SCENES: Scene[] = [
       ...grp('in the nest',
         n('nestScale', 'nest letter scale', 0.3, 3, 0.05, '1 = same look as this study'),
         color('nestColor', 'nest colour'),
+        color('farColor', 'far dots colour (overview)'), n('farSize', 'far dots size', 0.5, 4, 0.1), n('farGlow', 'far dots glow (px)', 0, 20, 0.5),
+        n('footLift', 'feet off the wall line', 0, 0.4, 0.01, 'part of leg length'),
         { key: 'nestBack', label: 'black behind letters', kind: 'bool' },
         n('sideTilt', 'side view: far side higher', 0, 1, 0.01)),
     ],
