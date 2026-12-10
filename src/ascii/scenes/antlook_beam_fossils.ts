@@ -6,6 +6,7 @@
 export type BeamFossilSettings = {
   beamOn: boolean; beamAngle: number; beamWidth: number; beamStrength: number; beamColor: string; beamX: number; beamDrift: number
   beamCount: number; beamReach: number; beamSway: number; surfaceLight: number; skyLight: number; skyColor: string
+  topBeams: number; topBeamWidth: number; topBeamStrength: number
   fossils: number; fossilSize: number; fossilBright: number; lumps: number
 }
 type Blob = { cx: number; cy: number; a: number; b: number }
@@ -169,9 +170,39 @@ export function makeBeamFossils(sctx: CanvasRenderingContext2D, S: BeamFossilSet
   }
   for (const c of mark.values()) cells.push(c)
 
-  // (the light is not still: see `sparkles` below, drawn every frame, like the aquarium surface + beams)
   const beamCol = hex(S.beamColor)
   const tanA = Math.tan((S.beamAngle * Math.PI) / 180)
+  // ---- the light from above: a few soft cones from the top edge onto the ground (still letters in the sky rows) ----
+  const nT = S.beamOn ? Math.max(0, Math.min(6, Math.round(S.topBeams))) : 0
+  const tops = Array.from({ length: nT }, (_, j) => ({
+    x: ((((j + 0.2 + hash(j, I.seed + 7) * 0.6) / nT) + S.beamX) % 1) * nest.W,
+    tan: Math.tan((S.beamAngle * (0.7 + hash(j, 41) * 0.6) * Math.PI) / 180),
+    w: 0.8 + hash(j, 42) * 0.5,
+  }))
+  const halfAtT = (s: number, w: number) => 0.5 * S.topBeamWidth * nest.W * w * (0.35 + 0.65 * s)
+  /** brightness 0..1 of the strongest cone at a nest point above the ground (denser near the source, soft sides) */
+  const densT = (nx: number, ny: number) => {
+    const s = clamp01(ny / Math.max(1, nest.top))
+    let best = 0
+    for (const B of tops) {
+      const d = Math.abs(nx - (B.x + B.tan * ny)) / halfAtT(s, B.w)
+      if (d < 1) best = Math.max(best, Math.pow(1 - d, 1.5) * (1 - 0.55 * s) * S.topBeamStrength)
+    }
+    return best
+  }
+  if (nT > 0) {
+    for (let r = 0; r < Math.min(sr, rows); r++) for (let c = 0; c < cols; c++) {
+      if (I.cellCh[r * cols + c]) continue
+      const nx = ((c + 0.5) * cw) / z + vx, ny = ((r + 0.5) * lh) / z + vy
+      if (ny < 0 || ny >= nest.top) continue
+      const d = densT(nx, ny)
+      if (d <= 0.03 || hash(c * 3 + 1, r * 5 + 2) > d * 1.15) continue
+      const s = clamp01(ny / nest.top)
+      const ch = d > 0.55 ? ':' : d > 0.28 ? ',' : '.'
+      const k = 0.35 + 0.65 * clamp01(d * 1.4), wh = (1 - s) * 0.3
+      cells.push({ c, r, ch, col: rgb((beamCol[0] + (255 - beamCol[0]) * wh) * k, (beamCol[1] + (255 - beamCol[1]) * wh) * k, (beamCol[2] + (255 - beamCol[2]) * wh) * k), clear: false })
+    }
+  }
   cells.sort((p, q) => (p.col < q.col ? -1 : p.col > q.col ? 1 : 0))
 
   const paint = (c0: number, r0: number, c1: number, r1: number) => {
@@ -225,6 +256,21 @@ export function makeBeamFossils(sctx: CanvasRenderingContext2D, S: BeamFossilSet
     ctx.textBaseline = 'top'
     ctx.shadowColor = S.beamColor
     ctx.shadowBlur = 3
+    // sparkles drifting down inside each cone from above
+    for (const B of tops) for (let m = 0; m < 4; m++) {
+      const key = Math.floor(B.x) + m * 13
+      const ph = hash(m * 7, key), sp = 0.6 + hash(m, key + 1) * 0.8
+      const s = (ph + t * 0.045 * S.beamDrift * sp) % 1
+      const ny = s * nest.top
+      const lat = (hash(m, key + 5) - 0.5) * 1.7 + 0.08 * Math.sin(t * 0.6 * S.beamDrift + ph * 9)
+      const nx = B.x + B.tan * ny + lat * halfAtT(s, B.w)
+      const fade = Math.min(1, s * 6, (1 - s) * 5) * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * (2 + m) + ph * 20))) * clamp01(S.topBeamStrength * 1.2)
+      if (fade < 0.05) continue
+      const [px, py] = toP(nx, ny)
+      if (py < 0 || py > sr * lh - lh) continue
+      ctx.fillStyle = tint(1, 0.5, fade)
+      ctx.fillText(m % 2 ? '*' : '+', x0 + px, py)
+    }
     const sl = S.surfaceLight
     if (sl > 0) {
       for (let j = 0; j < 3; j++) {
