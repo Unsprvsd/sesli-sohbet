@@ -97,10 +97,11 @@ export const ANTNEST = {
   queenDeeper: 3, // the queen moves when a good floor is at least this many rows deeper than hers
   hatchTime: 25, // seconds an egg needs in the nursery
   growTime: 30, // seconds a baby needs to grow up (after it has eaten)
-  queenGrowFrom: 0.7, // the queen's size at the start (x her full queen size)
-  queenGrowTo: 1.5, // ... after she has eaten `queenGrowMeals` units
-  queenGrowMeals: 30, // units of food that make her full size
-  queenGrowCurve: 3, // 1 = grows evenly, 3 = hardly at first, a lot near the end
+  queenGrowFrom: 1, // the queen's size at the start (1 = her standard size)
+  queenGrowTo: 2.5, // ... after the last step (at most 2.5 x standard)
+  queenGrowSteps: 20, // she grows in this many steps
+  queenGrowEvery: 2, // a new step after every this many meals
+  queenGrowCurve: 3, // 1 = every step the same, 3 = small steps first, big ones near the end
   layTime: 6, // seconds the queen eats (then she lays one egg)
   eatTime: 2, // seconds a baby needs to eat one unit of food
   pickTime: 1.5, // seconds a forager needs to pick up one unit of food
@@ -1311,7 +1312,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     // the queen grows with every meal: hardly at first, a lot towards the end (eases to the new size, no jumps)
     const qa = a.ants.find((n) => n.ant.queen)
     if (qa) {
-      const p = Math.min(1, tw.cnt.fedQueen / Math.max(1, S.queenGrowMeals)) ** Math.max(1, S.queenGrowCurve)
+      const steps = Math.max(1, Math.round(S.queenGrowSteps))
+      const step = Math.min(steps, Math.floor(tw.cnt.fedQueen / Math.max(1, S.queenGrowEvery)))
+      const p = (step / steps) ** Math.max(1, S.queenGrowCurve)
       const want = S.queenGrowFrom + (S.queenGrowTo - S.queenGrowFrom) * p
       qa.ant.grow += (want - qa.ant.grow) * Math.min(1, dt * 0.8)
     }
