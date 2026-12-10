@@ -771,6 +771,7 @@ export const SCENES: Scene[] = [
       ...grp('plants (on the ground)',
         { key: 'plants.on', label: 'plants on the ground', kind: 'bool' },
         n('plants.spacing', 'distance between plants (cells)', 1, 12, 0.1, 'smaller = denser'),
+        n('plants.random', 'random', 0, 1, 0.01, '0 = even row, 1 = scattered: uneven gaps, clumps, bare patches, different heights'),
         n('plants.gap', 'free space at the entrance (cells)', 0, 40, 1),
         pair('plants.height', 'height (rows)', 1, 20, 0.1),
         pair('plants.leafLen', 'leaf length (rows)', 0.5, 6, 0.1),

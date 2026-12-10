@@ -9,6 +9,7 @@ import { hash } from './antShared'
 export const NESTPLANTS = {
   on: true,
   spacing: 3.4, // distance between plants (cells, one cell = one letter wide)
+  random: 0.6, // 0 = an even row of plants, 1 = scattered everywhere: uneven gaps, clumps, bare patches, different heights
   gap: 11, // cells kept free on each side of the entrance
   height: [3.5, 7.5] as [number, number], // plant height (rows)
   leafLen: [1.4, 2.4] as [number, number], // leaf length (rows)
@@ -39,7 +40,7 @@ const cache = new Map<string, Plant[]>()
 /** the plants of one nest (same seed + size = the same plants) */
 function plantsFor(seed: number, cols: number, cw: number, lh: number, entX: number): Plant[] {
   const P = NESTPLANTS
-  const key = [seed, cols, cw, lh, entX, P.spacing, P.gap, P.height.join(), P.leafLen.join(), P.leafEvery, P.twoStems].join('|')
+  const key = [seed, cols, cw, lh, entX, P.spacing, P.gap, P.height.join(), P.leafLen.join(), P.leafEvery, P.twoStems, P.random].join('|')
   const hit = cache.get(key)
   if (hit) return hit
   if (cache.size > 6) cache.clear()
@@ -48,14 +49,20 @@ function plantsFor(seed: number, cols: number, cw: number, lh: number, entX: num
   const W = cols * cw
   const R = (a: number, b = 0) => hash(a + seed * 31, b + 7)
   for (let i = 0; (i + 0.5) * step < W - 2 * cw; i++) {
-    const x = (i + 0.5 + (R(i, 1) - 0.5) * 0.7) * step
+    const rnd = Math.max(0, Math.min(1, P.random))
+    // place: a little jitter in an even row (0) .. anywhere around its slot (1)
+    const x = (i + 0.5 + (R(i, 1) - 0.5) * (0.3 + 2.2 * rnd)) * step
+    // bare patches: a smooth wave over the ground, plants thin out where it is low (more with more random)
+    const wave = 0.5 + 0.5 * Math.sin(x / (cw * 23) + R(0, 5) * 6) * Math.sin(x / (cw * 9.7) + R(1, 5) * 6)
+    if (R(i, 77) < rnd * 0.5 * (1 - wave)) continue
+    if (x < cw || x > W - cw) continue
     if (Math.abs(x - entX) < P.gap * cw) continue
     const stems: Stem[] = []
     const nS = R(i, 2) < P.twoStems ? 2 : 1
     for (let k = 0; k < nS; k++) {
       const sd = i * 7 + k
-      const h = lh * (P.height[0] + (P.height[1] - P.height[0]) * R(i, 3 + k)) * (k ? 0.65 : 1)
-      const lean = (R(i, 9 + k) - 0.5) * 0.5 + (k ? (k % 2 ? 0.4 : -0.4) : 0)
+      const h = lh * (P.height[0] + (P.height[1] - P.height[0]) * R(i, 3 + k)) * (k ? 0.65 : 1) * (1 + (R(i, 31 + k) - 0.5) * rnd * 0.9)
+      const lean = (R(i, 9 + k) - 0.5) * (0.3 + 0.5 * rnd) + (k ? (k % 2 ? 0.4 : -0.4) : 0)
       const leaves: Leaf[] = []
       let side: 1 | -1 = R(i, 5) < 0.5 ? 1 : -1
       for (let y = lh * 1.1; y < h * 0.98; y += lh * Math.max(0.7, P.leafEvery)) {
