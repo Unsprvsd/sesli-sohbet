@@ -7,6 +7,7 @@ import { hash } from './antShared'
 
 export type DetailOpts = {
   lanternCount: number; lanternBright: number; lanternColor: string
+  lanternBlue: string; lanternRed: string; lanternMix: number // blue + red lanterns; mix = part of the lanterns that are NOT warm (split half / half)
   bricks: boolean; brickColor: string; brickBright: number
   silStrength: number; silRadius: number
   seed: number
@@ -35,14 +36,14 @@ export type LanternHost = {
   x0: number; cols: number; rows: number; cw: number; lh: number
   kind: Uint8Array // 1 = open cell
 }
-type Lantern = { x: number; y: number; ph: number; core: string }
+type Lantern = { x: number; y: number; ph: number; core: string; hue: 0 | 1 | 2 } // hue: 0 warm, 1 blue, 2 red
 type LanternSet = { key: string; list: Lantern[] }
 const sets = new WeakMap<Uint8Array, LanternSet>()
 const halos = new Map<string, HTMLCanvasElement>()
 
 /** open cells that touch a wall / soil cell = places where a lantern can hang */
 function lanterns(a: LanternHost, o: DetailOpts): Lantern[] {
-  const key = `${a.cols}x${a.rows}:${o.lanternCount}:${o.seed}`
+  const key = `${a.cols}x${a.rows}:${o.lanternCount}:${o.seed}:${o.lanternMix}`
   const have = sets.get(a.kind)
   if (have && have.key === key) return have.list
   const cand: number[] = []
@@ -60,7 +61,7 @@ function lanterns(a: LanternHost, o: DetailOpts): Lantern[] {
     const cx = i % cols, cy = (i / cols) | 0
     if (taken.some((j) => Math.hypot((j % cols) - cx, (((j / cols) | 0) - cy) * 2) < 12)) continue // spread out
     taken.push(i)
-    list.push({ x: cx * a.cw, y: cy * a.lh, ph: hash(n, o.seed + 5), core: hash(n, o.seed + 9) < 0.5 ? 'o' : '@' })
+    list.push({ x: cx * a.cw, y: cy * a.lh, ph: hash(n, o.seed + 5), core: hash(n, o.seed + 9) < 0.5 ? 'o' : '@', hue: hash(n, o.seed + 21) >= o.lanternMix ? 0 : hash(n, o.seed + 23) < 0.5 ? 1 : 2 })
   }
   sets.set(a.kind, { key, list })
   return list
@@ -95,12 +96,14 @@ export function drawLanterns(ctx: CanvasRenderingContext2D, a: LanternHost, o: D
   if (o.lanternCount <= 0 || o.lanternBright <= 0) return
   const list = lanterns(a, o)
   if (!list.length) return
-  const rgb = hex(o.lanternColor).join(',')
-  const img = halo(a.cw, a.lh, font, fontSize, rgb, dpr)
+  const hues = [o.lanternColor, o.lanternBlue, o.lanternRed]
+  const rgbs = hues.map((h) => hex(h))
+  const imgs = rgbs.map((c) => halo(a.cw, a.lh, font, fontSize, c.join(','), dpr))
   const R = 4
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
   for (const L of list) {
+    const img = imgs[L.hue]
     const pulse = 0.75 + 0.25 * Math.sin(t * 2.1 + L.ph * 6.283) + 0.05 * Math.sin(t * 7.3 + L.ph * 20)
     ctx.globalAlpha = Math.min(1, pulse * o.lanternBright)
     ctx.drawImage(img, a.x0 + L.x - R * a.cw, L.y - R * a.lh, img.width / dpr, img.height / dpr)
@@ -109,11 +112,13 @@ export function drawLanterns(ctx: CanvasRenderingContext2D, a: LanternHost, o: D
   ctx.globalCompositeOperation = 'source-over'
   ctx.font = `${fontSize}px ${font}`
   ctx.textBaseline = 'top'
-  ctx.shadowColor = o.lanternColor
   ctx.shadowBlur = 8
   for (const L of list) {
     const pulse = 0.8 + 0.2 * Math.sin(t * 2.1 + L.ph * 6.283)
-    ctx.fillStyle = `rgba(255,${Math.round(190 + 50 * pulse)},${Math.round(110 + 60 * pulse)},${Math.min(1, pulse * o.lanternBright).toFixed(2)})`
+    const c = rgbs[L.hue]
+    const k = 0.45 + 0.2 * pulse // core = the lantern colour lightened toward white
+    ctx.shadowColor = hues[L.hue]
+    ctx.fillStyle = `rgba(${Math.round(c[0] + (255 - c[0]) * k)},${Math.round(c[1] + (255 - c[1]) * k)},${Math.round(c[2] + (255 - c[2]) * k)},${Math.min(1, pulse * o.lanternBright).toFixed(2)})`
     ctx.fillText(L.core, a.x0 + L.x, L.y)
   }
   ctx.restore()

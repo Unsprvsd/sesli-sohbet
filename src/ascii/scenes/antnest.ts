@@ -21,7 +21,7 @@ import { babyTint, drawCarriedEgg, drawCarriedFood, drawClutch, drawEgg, drawPil
 import { findPath, nearestSurface, reachable, type PathGrid } from './nestpath'
 import { goalDone, goalFrontier, goalRemaining, growthWanted, planRoomGoal, type DigGoal, type GoalGrid, type GoalOpts } from './nestgoals'
 
-function detailOpts(): DetailOpts { return { lanternCount: ANTNEST.lanternCount, lanternBright: ANTNEST.lanternBright, lanternColor: ANTNEST.lanternColor, bricks: ANTNEST.bricks, brickColor: ANTNEST.brickColor, brickBright: ANTNEST.brickBright, silStrength: ANTNEST.silStrength, silRadius: ANTNEST.silRadius, seed: ANTNEST.seed } }
+function detailOpts(): DetailOpts { return { lanternCount: ANTNEST.lanternCount, lanternBright: ANTNEST.lanternBright, lanternColor: ANTNEST.lanternColor, lanternBlue: ANTNEST.lanternBlue, lanternRed: ANTNEST.lanternRed, lanternMix: ANTNEST.lanternMix, bricks: ANTNEST.bricks, brickColor: ANTNEST.brickColor, brickBright: ANTNEST.brickBright, silStrength: ANTNEST.silStrength, silRadius: ANTNEST.silRadius, seed: ANTNEST.seed } }
 export const ANTNEST = {
   plants: NESTPLANTS, // small plants on the ground line (settings in nestplants.ts; knobs: studio 'plants')
   seed: 1,
@@ -104,7 +104,10 @@ export const ANTNEST = {
   // v2 look details (antlook_details.ts)
   lanternCount: 2, // v2: small warm point lights on room / tunnel walls (0 = none)
   lanternBright: 0.6, // v2: lantern brightness
-  lanternColor: '#ff8a2a', // v2: lantern colour
+  lanternColor: '#ff8a2a', // v2: warm lantern colour
+  lanternBlue: '#4aa8ff', // v2: blue lanterns (like the ice crystals)
+  lanternRed: '#ff4a4a', // v2: red lanterns
+  lanternMix: 0.6, // v2: part of the lanterns that are blue or red instead of warm (0 = all warm)
   bricks: false, // (off: it made the walls dim; v1 walls are bright white and clean) // v2: wall letters in a two-letter brick rhythm ([] #= |_) instead of one letter
   brickColor: '#8a7566', // v2: brick colour (dim brownish grey)
   brickBright: 0.8, // v2: brick brightness (brighter next to light)
