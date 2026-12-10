@@ -1,4 +1,4 @@
-﻿// GLOWING MUSHROOMS of the ant nest (ant farm v2 only). Made of keyboard letters only:
+// GLOWING MUSHROOMS of the ant nest (ant farm v2 only). Made of keyboard letters only:
 //   cap  = ( ) _ ^ o      gills = ' "      stem = | !      halo = . :
 // Orange / white / cyan (cyan mostly near water or crystals), 3 sizes, clusters of 1-3 on room floors
 // (never under lamps / food / eggs) + one bigger orange cluster on the surface next to the entrance.
@@ -140,66 +140,87 @@ function pickColour(it: Item, near: boolean, surface: boolean): number {
   return t < wo ? 0 : t < wo + ww ? 1 : 2
 }
 
-/** make the cached picture of one cluster at letter pitch (pw, ph) and font size fs */
+const mix3 = (a: [number, number, number], b: [number, number, number], t: number): [number, number, number] =>
+  [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t)) as [number, number, number]
+/** one letter's own colour: shadow -> body colour -> pale highlight, by the light on it (k 0..1) */
+function letterRgb(base: [number, number, number], k: number): string {
+  const dark = mix3(base, [0, 0, 0], 0.6)
+  const tip = mix3(base, [255, 255, 255], 0.6)
+  const c = k < 0.5 ? mix3(dark, base, k / 0.5) : mix3(base, tip, (k - 0.5) / 0.5)
+  return `rgb(${c.join(',')})`
+}
+const INSIDE = ':-=~' // inside of the cap, dim -> bright (like the leaf inside ~=-:)
+const RIM = 'oe' // round bright letters on the cap edge (like the leaf edge)
+
+/** make the cached picture of one cluster at letter pitch (pw, ph) and font size fs.
+ *  Same way as the aquarium plants: the cap is a half oval worked out from a formula; each letter is
+ *  picked by where it sits (rim / inside / under side), coloured by the light on it, then a soft glow
+ *  (a small copy of the picture stretched up) is added. */
 function buildPic(c: MushCluster, pw: number, ph: number, fs: number, font: string): Pic {
   const P = MUSH
   const n = c.surface ? Math.min(5, Math.max(1, Math.round(P.surfaceCount))) : Math.min(3, Math.max(1, Math.round(P.perRoom)))
   const items = c.items.slice(0, n)
-  type L = { cx: number; cy: number; ch: string; b: number; col: number; halo: boolean; tw: boolean }
+  type L = { cx: number; cy: number; ch: string; b: number; col: number; tw: boolean }
   const letters: L[] = []
-  const occ = new Set<string>()
+  const used = new Set<string>()
   const put = (cx: number, cy: number, ch: string, b: number, col: number, tw = false) => {
-    letters.push({ cx, cy, ch, b, col, halo: false, tw })
-    occ.add(cx + ',' + cy)
+    const k = cx + ',' + cy
+    if (used.has(k)) return
+    used.add(k)
+    letters.push({ cx, cy, ch, b: Math.max(0, Math.min(1, b)), col, tw })
   }
-  let minC = 1e9, maxC = -1e9, maxH = 0
+  let minX = 1e9, maxX = -1e9, maxUp = 0
   items.forEach((it, idx) => {
     const col = pickColour(it, c.near, c.surface)
-    const half = (it.w - 1) / 2
-    const cx0 = Math.round(it.dx)
-    const top = it.h + 3
-    minC = Math.min(minC, cx0 - half); maxC = Math.max(maxC, cx0 + half); maxH = Math.max(maxH, top)
-    const lit = (i: number) => 1 - (i / Math.max(1, it.w - 1)) * 0.45 // lit from the left
     const R = (a: number, b = 0) => hash(idx * 5.1 + it.u * 99 + a, b + 3)
-    // cap: top row _ (^ in the middle), middle row ( o ... ) with a few o ^ .
-    for (let i = 1; i < it.w - 1; i++) {
-      const mid = i === half
-      put(cx0 - half + i, -top, mid && it.w >= 5 ? '^' : '_', 0.85 * lit(i) + 0.15, col, R(i, 1) < P.twinkle)
-    }
-    put(cx0 - half, -(top - 1), '(', 0.7, col)
-    put(cx0 + half, -(top - 1), ')', 0.45, col)
-    for (let i = 1; i < it.w - 1; i++) {
-      const r = R(i, 2)
-      const ch = i === half ? 'o' : r < 0.45 ? 'o' : r < 0.75 ? '^' : '.'
-      put(cx0 - half + i, -(top - 1), ch, (0.9 - 0.15 * Math.abs(i - half) / Math.max(1, half)) * lit(i) + 0.1, col, R(i, 3) < P.twinkle)
-    }
-    // gills ' "
-    for (let i = 1; i < it.w - 1; i++) put(cx0 - half + i, -(it.h + 1), (i + idx) % 2 ? "'" : '"', 0.5 * lit(i) + 0.2, col)
-    // stem | (a ! now and then)
-    for (let r = 1; r <= it.h; r++) {
-      const ch = it.h >= 2 && r === 1 + (idx % it.h) ? '!' : '|'
-      put(cx0, -r, ch, 0.28 + 0.3 * (r / it.h), col)
-    }
-    // tiny foot dots on the floor
-    put(cx0 - 1, -1, '.', 0.25, col)
-    put(cx0 + 1, -1, '.', 0.25, col)
-  })
-  // halo: dim . : letters close around the letters
-  if (P.halo > 0) {
-    for (let cy = -(maxH + 3); cy <= -1; cy++) for (let cx = Math.floor(minC) - 3; cx <= Math.ceil(maxC) + 3; cx++) {
-      if (occ.has(cx + ',' + cy)) continue
-      let d = 9
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (occ.has(cx + dx + ',' + (cy + dy))) d = Math.min(d, Math.max(Math.abs(dx), Math.abs(dy)))
-      if (d > 2) continue
-      if (hash(cx * 1.7 + c.x * 0.013, cy * 2.3 + 5) < P.halo * (d === 1 ? 0.55 : 0.28)) {
-        const k = items.length ? pickColour(items[0], c.near, c.surface) : 0
-        letters.push({ cx, cy, ch: hash(cx, cy) < 0.5 ? '.' : ':', b: P.haloDim * (d === 1 ? 1 : 0.6), col: k, halo: true, tw: false })
+    const X = it.dx * pw // stem centre (px from cell 0)
+    const A = (it.w * pw) / 2 // cap half width
+    const B = Math.max(ph * 1.8, A * 0.62) // cap half height
+    const stemTop = it.h * ph + ph * 0.3 // from the floor line up to the cap's lower edge
+    const yb = -stemTop // cap lower edge (y, up is negative)
+    minX = Math.min(minX, X - A); maxX = Math.max(maxX, X + A); maxUp = Math.max(maxUp, stemTop + B)
+    const sc = Math.round(X / pw)
+    // cap: every cell whose centre is inside the half oval
+    const cMin = Math.floor((X - A) / pw) - 1, cMax = Math.ceil((X + A) / pw) + 1
+    const rMin = -Math.ceil((stemTop + B) / ph) - 1
+    for (let cy = rMin; cy <= -1; cy++) for (let cx = cMin; cx <= cMax; cx++) {
+      const x = cx * pw, y = (cy + 0.5) * ph
+      const u = (x - X) / A, v = (yb - y) / B // u -1..1 across, v 0..1 up
+      if (v < -0.28) continue
+      if (v < 0) {
+        // under side: gills (thin dark letters, in a row below the cap)
+        if (Math.abs(u) < 0.82) put(cx, cy, ((cx + idx) & 1) ? ';' : ':', 0.2 + 0.18 * (1 - Math.abs(u)), col)
+        continue
+      }
+      const r = Math.hypot(u, v)
+      if (r > 1) continue
+      // light from the upper left: bright on the upper left, darker on the lower right and near the gills
+      const lit = 0.5 - 0.34 * u + 0.3 * v - 0.2 * (1 - v) * Math.abs(u)
+      if (r > 0.74) {
+        // bright edge: round letters (a bit brighter on the lit side, dimmer at the bottom corners)
+        const ch = RIM[Math.floor(R(cx, cy) * RIM.length)]
+        put(cx, cy, ch, 0.62 + 0.32 * Math.max(0, lit) + 0.08 * R(cx, cy + 1), col, R(cx, cy + 2) < P.twinkle)
+      } else if (R(cx, cy + 3) < 0.1 && v > 0.15) {
+        put(cx, cy, 'o', 0.9, col, R(cx, cy + 4) < P.twinkle) // a pale spot on the cap
+      } else {
+        const b = lit + (R(cx, cy + 5) - 0.5) * 0.14
+        put(cx, cy, INSIDE[Math.min(INSIDE.length - 1, Math.max(0, Math.floor(b * INSIDE.length)))], 0.2 + 0.55 * b, col)
       }
     }
-  }
-  const padC = 4, padR = 4
-  const c0 = Math.floor(minC) - padC, c1 = Math.ceil(maxC) + padC
-  const rowsUp = maxH + padR
+    // stem: | with a ! now and then, a ring (~) just under the gills, a little thicker at the foot
+    for (let r = 1; r <= it.h; r++) {
+      const ch = r === it.h && it.h >= 2 ? '~' : it.h >= 2 && r === 1 + (idx % it.h) ? '!' : '|'
+      put(sc, -r, ch, 0.3 + 0.3 * (r / it.h), col)
+    }
+    put(sc - 1, -1, '/', 0.28, col)
+    put(sc + 1, -1, '\\', 0.28, col)
+    put(sc - 2, -1, '.', 0.22, col)
+    put(sc + 2, -1, ',', 0.22, col)
+    minX = Math.min(minX, (sc - 2) * pw); maxX = Math.max(maxX, (sc + 2) * pw)
+  })
+  const pad = 4
+  const c0 = Math.floor(minX / pw) - pad, c1 = Math.ceil(maxX / pw) + pad
+  const rowsUp = Math.ceil(maxUp / ph) + pad
   const cv = document.createElement('canvas')
   cv.width = Math.max(2, Math.ceil((c1 - c0 + 1) * pw))
   cv.height = Math.max(2, Math.ceil((rowsUp + 2) * ph))
@@ -208,27 +229,38 @@ function buildPic(c: MushCluster, pw: number, ph: number, fs: number, font: stri
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   const ax = (0 - c0 + 0.5) * pw // canvas x of cell 0 (the cluster base centre)
-  const ay = (rowsUp + 1) * ph // canvas y of the floor line (bottom of row cy = -1)
+  const ay = (rowsUp + 1) * ph // canvas y of the floor line
   const base = [rgbOf(P.orangeColor), rgbOf(P.whiteColor), rgbOf(P.cyanColor)]
   const tw: Pic['tw'] = []
   for (const l of letters) {
-    const b0 = base[l.col]
-    const k = Math.max(0, Math.min(1, l.b))
-    const hi = LIGHT[l.col]
-    // dark foot shade -> body colour -> pale highlight
-    const f = k < 0.6 ? 0.35 + 0.65 * (k / 0.6) : 1
-    const m = k > 0.6 ? (k - 0.6) / 0.4 : 0
-    const rgb = [0, 1, 2].map((i) => Math.round(b0[i] * f + (hi[i] - b0[i]) * m * 0.7))
-    const x = ax + (l.cx) * pw
+    const x = ax + l.cx * pw
     const y = ay + (l.cy + 0.5) * ph
-    ctx.shadowColor = `rgb(${b0.join(',')})`
-    ctx.shadowBlur = l.halo ? 0 : P.glow
-    ctx.fillStyle = `rgb(${rgb.join(',')})`
-    ctx.globalAlpha = l.halo ? 1 : 1
+    ctx.fillStyle = letterRgb(base[l.col], l.b)
     ctx.fillText(l.ch, x, y)
-    if (l.tw) tw.push({ x, y, ch: l.ch, rgb: `rgb(${hi.join(',')})`, ph: hash(l.cx * 3.3, l.cy * 1.1 + c.x * 0.01) })
+    if (l.tw) tw.push({ x, y, ch: l.ch, rgb: `rgb(${LIGHT[l.col].join(',')})`, ph: hash(l.cx * 3.3, l.cy * 1.1 + c.x * 0.01) })
   }
-  return { cv, ax, ay, tw }
+  // soft glow: a small copy of the letters, stretched up over the picture (added as light)
+  const out = document.createElement('canvas')
+  out.width = cv.width
+  out.height = cv.height
+  const o = out.getContext('2d')!
+  const ga = Math.min(1, P.glow * 0.1 * Math.max(0, P.halo * 2))
+  if (ga > 0) {
+    const sm = document.createElement('canvas')
+    sm.width = Math.max(1, Math.ceil(cv.width / 4))
+    sm.height = Math.max(1, Math.ceil(cv.height / 4))
+    const s = sm.getContext('2d')!
+    s.imageSmoothingEnabled = true
+    s.drawImage(cv, 0, 0, sm.width, sm.height)
+    o.imageSmoothingEnabled = true
+    o.globalCompositeOperation = 'lighter'
+    o.globalAlpha = ga
+    o.drawImage(sm, 0, -cv.height * 0.12, cv.width, cv.height * 1.12)
+    o.globalAlpha = 1
+  }
+  o.globalCompositeOperation = 'source-over'
+  o.drawImage(cv, 0, 0)
+  return { cv: out, ax, ay, tw }
 }
 
 function drawCluster(ctx: CanvasRenderingContext2D, c: MushCluster, sx: number, sy: number, zr: number, pitchW: number, pitchH: number, size: number, font: string, fontSize: number, t: number) {
