@@ -13,6 +13,7 @@ export type FoodLook = {
   glow: number // glow size (px) at letter size 5
   rate: number // tiny sparkle dots per second per pile (0 = none)
   amber: string // food colour
+  detail?: number // letters per food unit in a pile (more = a finer, fuller heap; default 4)
   egg: string // egg colour
 }
 
@@ -73,30 +74,59 @@ function dots(ctx: CanvasRenderingContext2D, L: FoodLook, cx: number, baseY: num
   ctx.globalAlpha = 1
 }
 
-// ---------------------------------------------------------------- food: a grid of glowing 'o'
-/** the block: rows of up to 6 units, each unit 2 letter cells wide and 1 row high, new units on top */
+// ---------------------------------------------------------------- food: a heap of letters
+const rgb = (h: string): [number, number, number] => {
+  const v = parseInt(h.replace('#', ''), 16)
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
+}
+const shade = (c: [number, number, number], k: number) => {
+  // k < 1: darker; k > 1: towards white
+  if (k <= 1) return `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`
+  const t = Math.min(1, k - 1)
+  return `rgb(${Math.round(c[0] + (255 - c[0]) * t)},${Math.round(c[1] + (255 - c[1]) * t)},${Math.round(c[2] + (255 - c[2]) * t)})`
+}
+const BODY = '@0O', MID = 'O0o', TOP = 'o*.'
+
+/** the heap: `detail` letters per unit, laid out as a dome (wide at the bottom, narrower up). Every letter has its own
+ *  shade: dark at the bottom, amber in the middle, pale and glowing on top; a few letters are brighter at random. */
 function foodBlock(ctx: CanvasRenderingContext2D, L: FoodLook, cx: number, floorY: number, n: number, rows: number, seed: number) {
   const cw = L.px * CHAR_W, rh = L.px * ROW_H
+  const per = Math.max(1, Math.round(L.detail ?? 4))
   const shown = Math.min(n, PER_ROW * rows)
-  const used = Math.ceil(shown / PER_ROW)
+  const total = shown * per
+  const cols = Math.min(22, 8 + Math.ceil(total / 9)) // width of the bottom row (letters)
+  // lay out rows from the bottom: each row a bit narrower than the one below
+  const rowLen: number[] = []
+  for (let left = total, r = 0; left > 0; r++) {
+    const w = Math.max(2, Math.round(cols * (1 - 0.1 * r)))
+    const k = Math.min(left, w)
+    rowLen.push(k)
+    left -= k
+  }
+  const used = rowLen.length
   const sc = scaleOf(ctx)
-  const ox = PER_ROW * cw + cw * 2, oy = used * rh + rh
+  const ox = (cols / 2 + 2) * cw, oy = used * rh + rh
   const g0 = glowPx(L)
-  const sp = sprite(`food|${shown}|${L.px.toFixed(2)}|${L.amber}|${L.glow}|${L.font}|${sc.toFixed(2)}`, ox * 2, oy + rh, ox, oy, sc, (g) => {
+  const base = rgb(L.amber)
+  const sp = sprite(`food|${shown}|${per}|${L.px.toFixed(2)}|${L.amber}|${L.glow}|${L.font}|${sc.toFixed(2)}`, ox * 2, oy + rh, ox, oy, sc, (g) => {
     g.fillStyle = '#000' // solid backing, so wall letters do not shine through
-    g.fillRect(ox - PER_ROW * cw, oy - used * rh, PER_ROW * 2 * cw, used * rh)
+    for (let r = 0; r < used; r++) g.fillRect(ox - (rowLen[r] / 2) * cw, oy - (r + 1) * rh, rowLen[r] * cw, rh)
     g.font = `${L.px}px ${L.font}`
-    g.fillStyle = L.amber
     g.shadowColor = L.amber
-    g.shadowBlur = g0 * sc
-    for (let k = 0; k < shown; k++) {
-      const r = Math.floor(k / PER_ROW), j = k % PER_ROW
-      const inRow = Math.min(PER_ROW, shown - r * PER_ROW) // the top row may be shorter: centre it
-      g.fillText('o', ox + (j - (inRow - 1) / 2) * 2 * cw, oy - (r + 0.5) * rh)
+    for (let r = 0; r < used; r++) {
+      const f = used > 1 ? r / (used - 1) : 0.5 // 0 bottom .. 1 top
+      for (let c = 0; c < rowLen[r]; c++) {
+        const h = hash(r * 31 + c, shown + 3)
+        const set = f < 0.3 ? BODY : f < 0.7 ? MID : TOP
+        const bright = 0.55 + 0.6 * f + (h > 0.85 ? 0.35 : 0) - (h < 0.15 ? 0.2 : 0)
+        g.fillStyle = shade(base, bright)
+        g.shadowBlur = (f > 0.55 ? g0 : g0 * 0.3) * sc
+        g.fillText(set[Math.floor(hash(c, r * 7 + shown) * set.length)], ox + (c - (rowLen[r] - 1) / 2) * cw, oy - (r + 0.5) * rh)
+      }
     }
   })
   blit(ctx, sp, cx, floorY, sc)
-  dots(ctx, L, cx, floorY - used * rh, PER_ROW * cw, seed)
+  dots(ctx, L, cx, floorY - used * rh, (cols / 2) * cw, seed)
 }
 
 /** a pile of food on the ground (floorY = ground line) */
@@ -116,14 +146,19 @@ export function drawStack(ctx: CanvasRenderingContext2D, L: FoodLook, cx: number
   ctx.restore()
 }
 
-/** one unit of food in an ant's jaws: the same single glowing 'o' */
+/** one unit of food in an ant's jaws: a small morsel of a few letters */
 export function drawCarriedFood(ctx: CanvasRenderingContext2D, L: FoodLook, x: number, y: number) {
   setup(ctx)
   ctx.font = `${L.px}px ${L.font}`
-  ctx.fillStyle = L.amber
+  const cw = L.px * CHAR_W, rh = L.px * ROW_H
+  const c = rgb(L.amber)
   ctx.shadowColor = L.amber
   ctx.shadowBlur = glowPx(L)
-  ctx.fillText('o', x, y)
+  const bits: [string, number, number, number][] = [['O', 0, 0, 1], ['o', -0.55, 0.3, 0.75], ['o', 0.55, 0.3, 0.75], ['*', 0, -0.55, 1.3], ['.', 0, 0.55, 0.6]]
+  for (const [ch, dx, dy, k] of bits) {
+    ctx.fillStyle = shade(c, k)
+    ctx.fillText(ch, x + dx * cw, y + dy * rh)
+  }
   ctx.restore()
 }
 

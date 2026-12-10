@@ -129,6 +129,7 @@ export const ANTNEST = {
   // food + egg look (letters, glow, sparkles: src/ascii/scenes/antfoodlook.ts)
   foodGlow: 3, // px, glow of the food 'o' (and the egg)
   foodSparks: 0, // tiny dots drifting up from a pile (0 = none)
+  foodDetail: 5, // letters per food unit in a pile (a pile of 12 = 60 letters); more = a fuller, finer heap
   foodLetters: 1, // letter size of food + eggs (x the letter size, grows with the zoom)
   queen: '#e0693f',
 }
@@ -2141,7 +2142,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   /** the look of the food and the eggs for this frame (settings -> plain numbers); letters grow with the zoom like the ants */
   const foodLook = (a: Anim, t: number): FoodLook => ({
     font, px: Math.max(3, S.fontSize * S.foodLetters * Math.max(1, a.z)), t, glow: S.foodGlow, rate: S.foodSparks,
-    amber: S.food, egg: S.egg,
+    amber: S.food, egg: S.egg, detail: S.foodDetail,
   })
   /** food of the dig world: the piles on the ground and the stack in the nest (glowing letter heaps, see antfoodlook.ts).
    *  Drawn in the moving layer (every frame), never in the still picture. */

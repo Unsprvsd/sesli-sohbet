@@ -875,6 +875,7 @@ export const SCENES: Scene[] = [
       ...grp('food + egg look',
         n('foodGlow', 'glow (px)', 0, 16, 0.5), n('foodSparks', 'tiny dots per pile', 0, 4, 1, '0 = none'),
         n('foodLetters', 'letter scale', 0.6, 2.5, 0.05),
+        n('foodDetail', 'letters per food unit', 1, 12, 1, 'more = a fuller, finer heap'),
         color('food', 'food colour'), color('egg', 'egg colour')),
       ...grp('water pools',
         n('pools', 'how many', 0, 8, 1), n('poolSize', 'size', 0.3, 3, 0.05), n('poolFill', 'how full', 0.1, 1, 0.01),
