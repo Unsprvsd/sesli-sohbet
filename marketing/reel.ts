@@ -13,6 +13,8 @@ import { COLLISION_SCENES } from './collisionScene'
 import { drawCollision } from './collisionPanels'
 import { drawSeedMap } from './seedPanel'
 import { drawViz } from './vizPanels'
+import { ANT_PAGE, ANT_SCENES } from './antScene'
+import { drawAntFlow } from './antPanel'
 import { drawCodePanel, firstGoodLine, stripComments, tokenize, type PanelState } from './codePanel'
 
 const W = 1080
@@ -46,7 +48,7 @@ const CODE_FOR: Record<string, string> = {
 const codeFileFor = (s: Scene) => ('code' in s ? `/src/${(s as ReelScene).code}` : null) ?? fileNames.find((f) => f.endsWith('/' + (CODE_FOR[s.id] ?? s.id + '.ts'))) ?? fileNames[0]
 
 /** reel scenes (one asset alone) first, then every studio scene */
-const ALL: Scene[] = [...COLLISION_SCENES, ...SEED_SCENES, ...FEED_SCENES, ...REEL_SCENES, ...SCENES]
+const ALL: Scene[] = [...ANT_SCENES, ...COLLISION_SCENES, ...SEED_SCENES, ...FEED_SCENES, ...REEL_SCENES, ...SCENES]
 
 const reel = $<HTMLCanvasElement>('reel')
 const g = reel.getContext('2d')!
@@ -62,7 +64,7 @@ const pageSize = () => cam.screen.split('x').map(Number) as [number, number]
 const panel: PanelState = { file: '', lines: [], startLine: 1, speed: 1.6, fps: 30 }
 
 // ---------------- controls ----------------
-for (const [label, list] of [['reel: collision', COLLISION_SCENES], ['reel: procedural generation', SEED_SCENES], ['reel: functions running', FEED_SCENES], ['reel: one asset alone', REEL_SCENES], ['studio scenes', SCENES]] as const) {
+for (const [label, list] of [['reel: ant farm', ANT_SCENES], ['reel: collision', COLLISION_SCENES], ['reel: procedural generation', SEED_SCENES], ['reel: functions running', FEED_SCENES], ['reel: one asset alone', REEL_SCENES], ['studio scenes', SCENES]] as const) {
   const grp = document.createElement('optgroup')
   grp.label = label
   for (const s of list) grp.appendChild(new Option(s.name, s.id))
@@ -138,12 +140,15 @@ function syncCam() {
 /** keepCode: a restart (same scene) keeps the code file and the camera */
 function selectScene(s: Scene, keepCode = false) {
   mounted?.stop()
+  if (!keepCode && cam.screen === ANT_PAGE) { cam.screen = '1536x730'; syncCam() } // the ant farm reel has its own page size
   if (!keepCode && 'cam' in s) {
     Object.assign(cam, (s as ReelScene).cam) // the scene's own starting camera
     syncCam()
   }
   followAt = NaN
   scene = s
+  const len = (s as ReelScene).seconds
+  if (len) document.querySelector<HTMLButtonElement>(`#lengths button[data-s="${len}"]`)?.click()
   $<HTMLSelectElement>('scene').value = s.id
   stage.innerHTML = ''
   const cv = document.createElement('canvas')
@@ -198,9 +203,10 @@ document.querySelectorAll<HTMLButtonElement>('#lengths button').forEach((b) => {
 /** reels start brighter (user): 1.4 keeps every letter and makes the whites shine */
 const LOOK_DEFAULT = { brightness: 1.4, contrast: 1, saturate: 1 }
 const look = { ...LOOK_DEFAULT }
-const lookFilter = () => look.brightness === 1 && look.contrast === 1 && look.saturate === 1
+const bright = () => look.brightness * ((scene as ReelScene).bright ?? 1)
+const lookFilter = () => Math.abs(bright() - 1) < 0.001 && look.contrast === 1 && look.saturate === 1
   ? 'none'
-  : `brightness(${look.brightness}) contrast(${look.contrast}) saturate(${look.saturate})`
+  : `brightness(${bright()}) contrast(${look.contrast}) saturate(${look.saturate})`
 const sceneCv = document.createElement('canvas') // the scene layers put together
 const sg = sceneCv.getContext('2d')!
 const follow = { x: 0, y: 0 } // smoothed camera centre in follow mode
@@ -304,11 +310,12 @@ function draw(now: number) {
   g.textBaseline = 'middle'
   g.fillStyle = '#6a6a6a'
   g.fillText($<HTMLInputElement>('handle').value, 56, sh + GAP / 2)
-  const stats = $<HTMLInputElement>('stats').value
+  const stats = $<HTMLInputElement>('stats').value || mounted?.stats?.()
   if (stats) { g.fillStyle = '#4a4a4a'; g.textAlign = 'right'; g.fillText(stats, W - 56, sh + GAP / 2); g.textAlign = 'left' }
   // the code panel (or, for "functions running" scenes, the live view of the calls)
   const viz = (scene as ReelScene).viz
-  if (viz === 'seedmap') drawSeedMap(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000)
+  if (viz === 'antflow') drawAntFlow(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, panel.fps)
+  else if (viz === 'seedmap') drawSeedMap(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000)
   else if (viz === 'cgraph') drawCollision(viz, g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000, panel.fps)
   else if (viz) drawViz(viz, g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000, panel.fps)
   else drawCodePanel(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, panel, t)

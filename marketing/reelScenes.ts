@@ -48,6 +48,8 @@ export type ReelMounted = Mounted & {
   wallHit?: () => boolean
   /** the scene moves the camera itself: left-right place 0..1 (instead of start -> end) */
   camX?: () => number
+  /** live numbers for the corner text (used when the stats line is empty) */
+  stats?: () => string
   /** recording starts: the scene starts its script from the beginning */
   onRecord?: () => void
 }
@@ -60,7 +62,11 @@ export type ReelScene = Scene & {
   /** camera to start with when this scene is picked */
   cam: Partial<Cam>
   /** instead of the scrolling code: a panel that shows the functions running (vizPanels.ts) */
-  viz?: 'graph' | 'seedmap' | 'cgraph'
+  viz?: 'graph' | 'seedmap' | 'cgraph' | 'antflow'
+  /** video length this scene is written for */
+  seconds?: number
+  /** x the brightness slider (the reel default 1.4 is too much for some scenes) */
+  bright?: number
   mount: (canvas: HTMLCanvasElement, stage: HTMLElement) => ReelMounted
 }
 

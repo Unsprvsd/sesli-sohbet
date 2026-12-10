@@ -418,7 +418,8 @@ export function genNest(W: number, H: number, seed: number): Nest {
 
 /** growth where the founding tunnel + room are dug: the ants start digging from here */
 // surfaceStart: nothing is dug at all (the first goal starts at the ground line, see firstGoal)
-const digStartOf = (n: Nest) => (ANTNEST.surfaceStart ? 0 : Math.max(n.tunnels[0].t1, n.rooms[0].t1) + 0.005)
+let reelDigStart: number | null = null // marketing reel only: start half grown (null everywhere else)
+const digStartOf = (n: Nest) => (ANTNEST.surfaceStart ? 0 : reelDigStart ?? Math.max(n.tunnels[0].t1, n.rooms[0].t1) + 0.005)
 
 type View = { z: number; vx: number; vy: number }
 /** the nest seen through a camera: every position and size scaled to screen pixels */
@@ -1127,7 +1128,9 @@ function glowCells(a: Anim, sx: number, sy: number, r: number): [number, number]
 }
 
 /** Runs the nest study on a canvas (sized by CSS). */
-export function startAntNest(canvas: HTMLCanvasElement) {
+/** `reel` = only the marketing reel: its own pixel density, the growth the dig world starts at, and a picture every frame */
+export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; digStart: number }) {
+  reelDigStart = reel?.digStart ?? null
   const ctx = canvas.getContext('2d')!
   const S = ANTNEST
   const font = getComputedStyle(canvas).fontFamily || 'monospace'
@@ -1144,7 +1147,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   const resize = () => {
     W = canvas.clientWidth
     H = canvas.clientHeight
-    dpr = window.devicePixelRatio || 1
+    dpr = reel?.dpr ?? (window.devicePixelRatio || 1)
     canvas.width = stat.width = W * dpr
     canvas.height = stat.height = H * dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -1817,7 +1820,8 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           }
           if (d < rimP && hc(x + 7, y) < 0.35 * (1 - d / rimP)) { put(px, py, '.', mix(grainC, wallC, 0.25)); continue }
           const hv = hc(x, y)
-          const band = 0.5 + 0.5 * Math.sin(py * 0.09 + vnoise(px * 0.01, py * 0.02) * 4)
+          const wx = px + HX * cw, wy = py + HY * lh // (the bands stay with the soil when the camera moves)
+          const band = 0.5 + 0.5 * Math.sin(wy * 0.09 + vnoise(wx * 0.01, wy * 0.02) * 4)
           if (hv < S.grain * (1 - S.layers + band * S.layers * 2)) put(px, py, hv < S.grain * 0.3 ? ',' : '.', grainC)
           else if (hv > 0.997) put(px, py, 'o', mix(grainC, wallC, 0.15))
           continue
@@ -2506,7 +2510,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     lastT = t
     follow()
     maybeBuild(t / 1000)
-    if (t - lastDraw > 1000 / 40) {
+    if (reel || t - lastDraw > 1000 / 40) {
       draw(t / 1000, Math.min(0.1, lastDraw ? (t - lastDraw) / 1000 : 0) * speedMul)
       lastDraw = t
     }
@@ -2664,6 +2668,18 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     },
     /** surfaceStart: the queen comes in now (then the workers) */
     callQueen: () => { queenWanted = true },
+    /** marketing reel: the running nest (camera, ants, world), a fresh start, the colony living without drawing */
+    reel: {
+      anim: () => anims[0],
+      restart: () => { digTW = null; antCache.clear(); lastKey = '' },
+      /** the colony lives `sec` seconds, without drawing (fast) */
+      sim: (sec: number) => {
+        if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize()
+        maybeBuild(0)
+        for (let i = 0; i < Math.round(sec / 0.05); i++) for (const a of anims) { tickDig(a, 0.05); for (const na of a.ants) stepAnt(a, na, 0.05) }
+        return report()
+      },
+    },
     setSpeed: (m: number) => { speedMul = Math.max(0.1, Math.min(4, m)) },
     play: () => {
       S.view = 'one'
