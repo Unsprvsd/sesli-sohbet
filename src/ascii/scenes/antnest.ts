@@ -67,7 +67,8 @@ export const ANTNEST = {
   wallShade: 0.55, // walls facing away from the light this much darker
   stoneVolume: 1,
   // crystal light + ants
-  lightsOn: true, // room lamp light + crystal light on the walls (ant farm v2: lamp light is a cached picture now; v1 had it off)
+  v2: false, // ant farm v2 features on (set by the studio's "ant farm v2" scene; v1 = git tag antfarm-v1)
+  lightsOn: false, // room lamp light + crystal light on the walls (v1: off; v2 forces it on)
   lampColor: '#ff9a3c', // warm orange lamp light (crystal light stays ice blue)
   crystalLight: 45, // px: light radius around each crystal cluster
   crystalLightStrength: 1.1,
@@ -1806,7 +1807,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       kind[i] = dug[i] ? 1 : y >= sr && touches(x, y, (j) => !!dug[j]) ? 2 : 0
     }
     Object.assign(anim, { cols, rows, cw, lh, kind, cellCh, z: zs, vx: view?.vx ?? 0, vy: view?.vy ?? 0, u: Math.min(base.W, base.H) / 100 })
-    if (S.lightsOn) for (const l of anim.lamps) l.cells = glowCells(anim, l.x + cw * 0.5, l.y - lh * 0.5, l.r)
+    if (S.lightsOn || S.v2) for (const l of anim.lamps) l.cells = glowCells(anim, l.x + cw * 0.5, l.y - lh * 0.5, l.r)
 
     // dig mode: repaint only the letters around the changed tiles (instead of the whole still picture)
     if (tw && tw.digging) {
@@ -1885,7 +1886,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           const i = y * cols + x
           kind[i] = dug[i] ? 1 : y >= sr && touches(x, y, (j) => !!dug[j]) ? 2 : 0
         }
-        if (S.lightsOn && cells.length) for (const l of anim.lamps) l.cells = glowCells(anim, l.x + cw * 0.5, l.y - lh * 0.5, l.r)
+        if ((S.lightsOn || S.v2) && cells.length) for (const l of anim.lamps) l.cells = glowCells(anim, l.x + cw * 0.5, l.y - lh * 0.5, l.r)
         // 6. clear each rectangle (snapped to whole device pixels) and draw its letters straight onto the still canvas
         const tC = performance.now()
         sctx.font = `${S.fontSize}px ${font}`
@@ -2247,7 +2248,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         }
       }
       // light on the walls
-      if (S.lightsOn) {
+      if (S.lightsOn || S.v2) {
         for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
         for (const l of a.lamps) glow(a, l, 0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283), lc)
       }

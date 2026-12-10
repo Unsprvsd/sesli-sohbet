@@ -2,6 +2,7 @@
 // To add a new animation: write it in src/ascii/scenes/<name>.ts (settings object
 // + applyFinal + start function), then add an entry here with its knobs.
 
+import { applyFinal } from '../ascii/tune'
 import type { Knob } from '../ascii/tune'
 import { LETTER_SETS } from '../ascii/shapeAscii'
 import { PLASMA, startPlasma } from '../ascii/scenes/plasma'
@@ -1145,3 +1146,29 @@ export const SCENES: Scene[] = [
     },
   },
 ]
+
+// Ant farm v1 / v2: the SAME nest code, one `v2` flag. v1 = the frozen look (git tag antfarm-v1), v2 = the new
+// letter-lighting features (vault/Decisions/060). Each scene loads its own saved Final values when opened.
+{
+  const i = SCENES.findIndex((s) => s.id === 'antnest')
+  const v1 = SCENES[i]
+  const mountV1 = v1.mount
+  v1.name = 'ant farm v1 (side view)'
+  v1.mount = (canvas, stage) => {
+    applyFinal(ANTNEST, 'antnest')
+    ANTNEST.v2 = false
+    return mountV1(canvas, stage)
+  }
+  SCENES.splice(i + 1, 0, {
+    ...v1,
+    id: 'antnest2',
+    name: 'ant farm v2 (new look)',
+    note: 'Same nest as v1, plus the new look: lamp light as a fast cached picture in warm orange (more coming: floor glow line, colour zones, glowing mushrooms, light beam, fossils). Reference notes: vault/Research/Ant farm/Look reference. Final saves go to "antnest2", v1 stays untouched.',
+    mount: (canvas, stage) => {
+      applyFinal(ANTNEST, 'antnest')
+      applyFinal(ANTNEST, 'antnest2')
+      ANTNEST.v2 = true
+      return mountV1(canvas, stage)
+    },
+  })
+}
