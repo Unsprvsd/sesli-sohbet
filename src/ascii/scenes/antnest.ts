@@ -80,8 +80,8 @@ export const ANTNEST = {
   beamColor: '#ffd36b', // warm yellow
   beamX: 0.1, // shifts where the beams are (0..1, wraps around)
   beamDrift: 1, // speed of the sliding surface light, the sway and the sparkles
-  topBeams: 3, // the light from above: how many soft cones from the top edge onto the ground (spread over the whole width)
-  topBeamWidth: 0.09, // width where a cone meets the ground (part of the nest width)
+  topBeams: 5, // the light from above: how many soft cones from the top edge onto the ground (spread over the whole width)
+  topBeamWidth: 0.15, // width where a cone meets the ground (part of the nest width)
   topBeamStrength: 0.4, // how dense / bright (the first version was 0.8: too strong)
   skyColor: '#9fd0ff', // light sky blue (the colour of that light)
   skyLight: 0, // (OFF: user did not want it) // everything above the soil a bit brighter (soft warm light over the sky area, 0 = off)
