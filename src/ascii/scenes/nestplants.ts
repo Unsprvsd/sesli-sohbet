@@ -4,7 +4,6 @@
 // towards the top. Own small code (the aquarium plants are tied to the tank grid).
 // Drawn every frame on the moving layer, from `t` only (no state), so it also works zoomed.
 
-import { applyFinal } from '../tune'
 import { hash } from './antShared'
 
 export const NESTPLANTS = {
@@ -29,7 +28,7 @@ export const NESTPLANTS = {
   leafLetters: '-',
   tipLetters: 'o',
 }
-applyFinal(NESTPLANTS, 'nestplants')
+// (the studio saves these as "plants.<name>" inside "antnest" in final.json; applyFinal of the nest puts them back)
 
 type Leaf = { s: number; side: 1 | -1; len: number; ang: number; ph: number }
 type Stem = { dx: number; h: number; lean: number; leaves: Leaf[]; sd: number }

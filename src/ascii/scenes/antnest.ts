@@ -13,12 +13,13 @@ import { ANTV2, AntV2, Sparks, antV2Length, drawAntV2At, type Proj } from './ant
 import { Surface, newStats, stepBrain, type BrainAnt, type FieldLike, type NestWorld } from './antbrain'
 import { NestTiles, fieldFromTiles, tileDistances } from './nesttiles'
 import { WaterSim } from './nestwater'
-import { drawNestPlants } from './nestplants'
+import { NESTPLANTS, drawNestPlants } from './nestplants'
 import { babyTint, drawCarriedEgg, drawCarriedFood, drawClutch, drawEgg, drawPile, drawStack, type FoodLook } from './antfoodlook'
 import { findPath, nearestSurface, reachable, type PathGrid } from './nestpath'
 import { goalDone, goalFrontier, goalRemaining, growthWanted, planRoomGoal, type DigGoal, type GoalGrid, type GoalOpts } from './nestgoals'
 
 export const ANTNEST = {
+  plants: NESTPLANTS, // small plants on the ground line (settings in nestplants.ts; knobs: studio 'plants')
   seed: 1,
   view: 'three', // 'three' = start | middle | full side by side, 'one' = overview (whole nest), 'zoom' = close camera
   zoom: 4, // zoom view: how close (1 = whole nest)
