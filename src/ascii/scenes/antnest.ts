@@ -1064,7 +1064,7 @@ type Anim = {
   hold: FieldHold | null
   tw: TW | null // the tile world (ants walk on it; in dig mode it is dug live)
   bevel: ((x: number, y: number) => number) | null // inner slope light of a letter cell (water letters use it)
-  crys: { x: number; y: number; ch: string; ph: number; tip: boolean }[]
+  crys: { x: number; y: number; ch: string; ph: number; tip: boolean; cph: number }[] // cph = phase of its cluster (v2: picks the red clusters)
   repaint: ((cells: number[]) => void) | null // dig mode: repaint the still letters around these changed tiles
 }
 
@@ -1603,7 +1603,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           const i = row * cols + col
           if (dug[i] || crysCell.has(i)) continue
           crysCell.add(i)
-          anim.crys.push({ x: col * cw, y: row * lh, ch: s === steps ? '*' : ch, ph: (cl.ph + s * 0.13 + hash(col, row) * 0.3) % 1, tip: s === steps })
+          anim.crys.push({ x: col * cw, y: row * lh, ch: s === steps ? '*' : ch, ph: (cl.ph + s * 0.13 + hash(col, row) * 0.3) % 1, tip: s === steps, cph: cl.ph })
         }
       }
     }
@@ -2306,7 +2306,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       }
       if (S.v2) drawBeamSparkles(ctx, a, t)
       // light on the walls
-      if (S.lightsOn || S.v2) {
+      if (S.lightsOn || S.v2) { // (crystal light colour: blue, or red for the clusters drawn red above)
         for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, S.v2 ? crystalRgb(l.ph, S.seed, S.redCrystal, cc, rcc) : cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
         for (const l of a.lamps) glow(a, l, 0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283), lc)
         if (S.v2) {
@@ -2339,7 +2339,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       ctx.shadowBlur = S.crystalGlow
       for (const c of a.crys) {
         const tw = 0.7 + 0.3 * Math.sin(t * 1.7 + c.ph * 6.283)
-        ctx.fillStyle = `rgba(${cc},${tw.toFixed(2)})`
+        const red = S.v2 && crystalRgb(c.cph, S.seed, S.redCrystal, cc, rcc) === rcc // a red cluster: letters + glow + light are red
+        ctx.shadowColor = red ? S.redCrystalColor : S.crystal
+        ctx.fillStyle = `rgba(${red ? rcc : cc},${tw.toFixed(2)})`
         ctx.fillText(c.ch, a.x0 + c.x, c.y)
         if (c.tip) {
           const f = (t * S.sparkle + c.ph * 7) % 1
@@ -2351,6 +2353,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           }
         }
       }
+      ctx.shadowColor = S.crystal
       ctx.fillStyle = `rgb(${cc})`
       for (const l of a.lamps) {
         ctx.fillText('\\|/', a.x0 + l.x - cw, l.y)
