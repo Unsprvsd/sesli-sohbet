@@ -94,7 +94,11 @@ export const ANTNEST = {
   fossilBright: 0.4, // very dark grey: higher = a bit lighter
   lumps: 3, // faint rock lumps in the soil
   lightsOn: false, // room lamp light + crystal light on the walls (v1: off; v2 forces it on)
-  lampColor: '#ff9a3c', // warm orange lamp light (crystal light stays ice blue)
+  lampColor: '#ff9a3c', // warm orange lamp light (v1; crystal light stays ice blue)
+  lampRed: '#ff4a4a', // v2: lamps come in four colours (each lamp has its own, fixed)
+  lampPurple: '#b46bff',
+  lampYellow: '#ffd23c',
+  lampBlue: '#4aa8ff',
   floorGlow: 0.4, // v2: bright letter row (= - ~ _) lying on the floor of lit rooms, 0 = off
   floorGlowHeight: 1, // v2: rows of fading letters (: . ,) above the lit floor
   floorGlowColor: '#ff9a3c', // v2: floor glow colour (warm orange)
@@ -1062,7 +1066,7 @@ type Anim = {
   x0: number; w: number
   water: { x: number; y: number; k: number; c: number; d: number; b: number }[] // k = rows under the water line, d = pool depth (rows), b = inner slope light
   lights: { x: number; y: number; ph: number }[] // crystal clusters (light on the walls)
-  lamps: { x: number; y: number; r: number; ph: number; cells: [number, number][]; img?: HTMLCanvasElement; imgFor?: [number, number][]; imgX?: number; imgY?: number }[] // crystal lamps on room floors (+ the cells their light reaches + the cached picture of that light)
+  lamps: { x: number; y: number; r: number; ph: number; cells: [number, number][]; img?: HTMLCanvasElement; imgFor?: [number, number][]; imgRgb?: string; imgX?: number; imgY?: number }[] // crystal lamps on room floors (+ the cells their light reaches + the cached picture of that light)
   cols: number; rows: number; cw: number; lh: number
   kind: Uint8Array // 0 = soil, 1 = open (room / corridor), 2 = wall letter
   cellCh: string[] // the still letter of each cell ('' = none)
@@ -2123,8 +2127,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
   const glow = (a: Anim, l: Anim['lamps'][number], pulse: number, rgb: string) => {
     const cells = l.cells
     if (!cells.length || pulse <= 0) return
-    if (l.imgFor !== cells) {
+    if (l.imgFor !== cells || l.imgRgb !== rgb) {
       l.imgFor = cells
+      l.imgRgb = rgb
       let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9
       for (const [i] of cells) {
         const x = (i % a.cols) * a.cw, y = ((i / a.cols) | 0) * a.lh
@@ -2283,6 +2288,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     const wc = hex(S.water).join(',')
     const cc = hex(S.crystal).join(',')
     const lc = hex(S.lampColor).join(',')
+    // v2: every lamp has its own colour: red, purple, yellow or blue (fixed per lamp)
+    const lampRgbs = [S.lampRed, S.lampPurple, S.lampYellow, S.lampBlue].map((h) => hex(h).join(','))
+    const lampRgbOf = (l: { ph: number }) => (S.v2 ? lampRgbs[Math.min(3, Math.floor(hash(l.ph * 37.1, S.seed + 9) * 4))] : lc)
     const fgc = hex(S.floorGlowColor).join(','), rcc = hex(S.redCrystalColor).join(','), mcc = hex(S.mossColor).join(',')
     for (const a of anims) {
       ctx.save()
@@ -2308,9 +2316,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       // light on the walls
       if (S.lightsOn || S.v2) { // (crystal light colour: blue, or red for the clusters drawn red above)
         for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, S.v2 ? crystalRgb(l.ph, S.seed, S.redCrystal, cc, rcc) : cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
-        for (const l of a.lamps) glow(a, l, 0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283), lc)
+        for (const l of a.lamps) glow(a, l, 0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283), lampRgbOf(l))
         if (S.v2) {
-          for (const l of a.lamps) drawFloorGlow(ctx, a, l, a.x0, t, { strength: S.floorGlow, height: S.floorGlowHeight, rgb: fgc, fontSize: S.fontSize, font, dpr })
+          for (const l of a.lamps) drawFloorGlow(ctx, a, l, a.x0, t, { strength: S.floorGlow, height: S.floorGlowHeight, rgb: lampRgbOf(l), fontSize: S.fontSize, font, dpr })
           if (S.mossLights > 0) for (const m of mossLights(a, Math.round(S.mossLights), S.seed)) light(a.x0 + m.x, m.y, S.mossLight * a.z, mcc, S.mossStrength * (0.8 + 0.2 * Math.sin(t * 1.1 + m.ph * 6.283)))
         }
       }
@@ -2356,6 +2364,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       ctx.shadowColor = S.crystal
       ctx.fillStyle = `rgb(${cc})`
       for (const l of a.lamps) {
+        if (S.v2) { const lr = lampRgbOf(l); ctx.fillStyle = `rgb(${lr})`; ctx.shadowColor = `rgb(${lr})` }
         ctx.fillText('\\|/', a.x0 + l.x - cw, l.y)
         ctx.fillText('*', a.x0 + l.x, l.y - lh)
       }
