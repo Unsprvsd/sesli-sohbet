@@ -85,7 +85,7 @@ export const ANTNEST = {
   topBeamStrength: 0.2, // how dense / bright (the first version was 0.8: too strong)
   skyColor: '#9fd0ff', // light sky blue (the colour of that light)
   skyLight: 0, // (OFF: user did not want it) // everything above the soil a bit brighter (soft warm light over the sky area, 0 = off)
-  beamCount: 0, // how many beams going down (0 = none; user wants only the brighter sky for now)
+  beamCount: 3, // how many swaying beams going down from the top of the canvas towards the plants
   beamReach: 16, // how far down a beam goes (letter rows below the ground line)
   beamSway: 0.6, // how far a beam sways left / right (letters)
   surfaceLight: 0, // sliding letter light along the ground line (0 = off, user did not want it for now)

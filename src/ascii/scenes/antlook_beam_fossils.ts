@@ -292,21 +292,23 @@ export function makeBeamFossils(sctx: CanvasRenderingContext2D, S: BeamFossilSet
         }
       }
     }
-    const reach = Math.max(2, Math.round(S.beamReach))
+    // the beams start at the TOP of the canvas and go DOWN towards the plants (they stop at the ground line)
+    const top0 = 0
+    const reach = Math.max(2, Math.min(Math.round(S.beamReach), sr - 1 - top0))
     for (const B of beamList) {
       const sway = Math.sin(t * 0.35 * S.beamDrift * B.sp + B.ph) * S.beamSway
       const hw0 = Math.max(1.2, S.beamWidth * cols * B.w)
       const flick = 0.85 + 0.15 * Math.sin(t * 1.7 * B.sp + B.ph * 3)
       const cenAt = (q: number) => B.c + tanA * q * (lh / cw) + sway * (1 + (q / reach) * 2)
       for (let q = 0; q <= reach; q++) {
-        const r = sr + q
-        if (r >= rows) break
+        const r = top0 + q
+        if (r >= sr) break
         const s = q / reach
         const cen = cenAt(q), hw = hw0 * (1 - 0.35 * s)
         for (let c = Math.floor(cen - hw); c <= Math.ceil(cen + hw); c++) {
           if (c < 0 || c >= cols) continue
           const d = Math.abs(c + 0.5 - cen) / hw
-          if (d >= 1 || I.blocked(r * cols + c)) continue
+          if (d >= 1) continue
           const dens = Math.pow(1 - d, 1.4) * (1 - 0.85 * s) * S.beamStrength * flick
           if (hash(c * 3 + 1, r * 5 + Math.floor(t * 2.5 + B.ph)) > dens * 1.4) continue
           ctx.fillStyle = tint(0.5 + 0.5 * clamp01(dens * 1.4), (1 - s) * 0.35, dens * 1.3)
@@ -319,9 +321,9 @@ export function makeBeamFossils(sctx: CanvasRenderingContext2D, S: BeamFossilSet
         const q = s * reach
         const c = cenAt(q) + (hash(m, Math.floor(B.ph * 9)) - 0.5) * hw0 * 0.8
         const fade = Math.min(1, s * 5, (1 - s) * 4) * (0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * (2 + m) + B.ph * 20))) * clamp01(S.beamStrength * 1.2)
-        if (fade < 0.05 || sr + q >= rows) continue
+        if (fade < 0.05 || top0 + q >= sr) continue
         ctx.fillStyle = tint(1, 0.55, fade)
-        ctx.fillText(m % 2 ? '*' : '+', x0 + c * cw, (sr + q) * lh)
+        ctx.fillText(m % 2 ? '*' : '+', x0 + c * cw, (top0 + q) * lh)
       }
     }
     ctx.restore()
