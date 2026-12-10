@@ -5,7 +5,7 @@
 /** the settings this file reads (they live in ANTNEST, antnest.ts) */
 export type BeamFossilSettings = {
   beamOn: boolean; beamAngle: number; beamWidth: number; beamStrength: number; beamColor: string; beamX: number; beamDrift: number
-  beamCount: number; beamReach: number; beamSway: number; surfaceLight: number
+  beamCount: number; beamReach: number; beamSway: number; surfaceLight: number; skyLight: number
   fossils: number; fossilSize: number; fossilBright: number; lumps: number
 }
 type Blob = { cx: number; cy: number; a: number; b: number }
@@ -208,6 +208,19 @@ export function makeBeamFossils(sctx: CanvasRenderingContext2D, S: BeamFossilSet
   const sparkles = (ctx: CanvasRenderingContext2D, t: number) => {
     if (!S.beamOn) return
     ctx.save()
+    // everything above the soil a bit brighter: a soft warm light over the sky area (behind the plants), a little
+    // stronger near the ground line and slowly breathing
+    if (S.skyLight > 0 && sr > 0) {
+      const gh = sr * lh
+      const a = Math.min(0.5, S.skyLight * 0.16) * (0.93 + 0.07 * Math.sin(t * 0.5))
+      const g = ctx.createLinearGradient(0, 0, 0, gh)
+      g.addColorStop(0, `rgba(${beamCol[0]},${beamCol[1]},${beamCol[2]},${(a * 0.45).toFixed(3)})`)
+      g.addColorStop(1, `rgba(${beamCol[0]},${beamCol[1]},${beamCol[2]},${a.toFixed(3)})`)
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.fillStyle = g
+      ctx.fillRect(x0, 0, cols * cw, gh)
+      ctx.globalCompositeOperation = 'source-over'
+    }
     ctx.textBaseline = 'top'
     ctx.shadowColor = S.beamColor
     ctx.shadowBlur = 3

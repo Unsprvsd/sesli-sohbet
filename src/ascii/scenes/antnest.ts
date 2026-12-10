@@ -80,10 +80,11 @@ export const ANTNEST = {
   beamColor: '#ffd36b', // warm yellow
   beamX: 0.1, // shifts where the beams are (0..1, wraps around)
   beamDrift: 1, // speed of the sliding surface light, the sway and the sparkles
-  beamCount: 3, // how many beams (only a few)
+  skyLight: 1, // everything above the soil a bit brighter (soft warm light over the sky area, 0 = off)
+  beamCount: 0, // how many beams going down (0 = none; user wants only the brighter sky for now)
   beamReach: 16, // how far down a beam goes (letter rows below the ground line)
   beamSway: 0.6, // how far a beam sways left / right (letters)
-  surfaceLight: 0.7, // brightness of the surface light over the whole width (0 = off)
+  surfaceLight: 0, // sliding letter light along the ground line (0 = off, user did not want it for now)
   fossils: 2, // ammonite spirals buried in the soil
   fossilSize: 0.35, // size of fossils and rock lumps (small)
   fossilBright: 0.4, // very dark grey: higher = a bit lighter
