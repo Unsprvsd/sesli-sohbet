@@ -13,6 +13,7 @@ export type FoodLook = {
   glow: number // glow size (px) at letter size 5
   rate: number // tiny sparkle dots per second per pile (0 = none)
   amber: string // food colour
+  bright?: number // brightness of the food letters and their glow (1 = as before, more = brighter)
   detail?: number // letters per food unit in a pile (more = a finer, fuller heap; default 4)
   egg: string // egg colour
 }
@@ -92,6 +93,7 @@ const BODY = '@0O', MID = 'O0o', TOP = 'o*.'
 function foodBlock(ctx: CanvasRenderingContext2D, L: FoodLook, cx: number, floorY: number, n: number, rows: number, seed: number) {
   const cw = L.px * CHAR_W, rh = L.px * ROW_H
   const per = Math.max(1, Math.round(L.detail ?? 4))
+  const br = Math.max(0.2, L.bright ?? 1)
   const shown = Math.min(n, PER_ROW * rows)
   const total = shown * per
   const cols = Math.min(22, 8 + Math.ceil(total / 9)) // width of the bottom row (letters)
@@ -108,7 +110,7 @@ function foodBlock(ctx: CanvasRenderingContext2D, L: FoodLook, cx: number, floor
   const ox = (cols / 2 + 2) * cw, oy = used * rh + rh
   const g0 = glowPx(L)
   const base = rgb(L.amber)
-  const sp = sprite(`food|${shown}|${per}|${L.px.toFixed(2)}|${L.amber}|${L.glow}|${L.font}|${sc.toFixed(2)}`, ox * 2, oy + rh, ox, oy, sc, (g) => {
+  const sp = sprite(`food|${shown}|${per}|${br}|${L.px.toFixed(2)}|${L.amber}|${L.glow}|${L.font}|${sc.toFixed(2)}`, ox * 2, oy + rh, ox, oy, sc, (g) => {
     g.fillStyle = '#000' // solid backing, so wall letters do not shine through
     for (let r = 0; r < used; r++) g.fillRect(ox - (rowLen[r] / 2) * cw, oy - (r + 1) * rh, rowLen[r] * cw, rh)
     g.font = `${L.px}px ${L.font}`
@@ -119,8 +121,8 @@ function foodBlock(ctx: CanvasRenderingContext2D, L: FoodLook, cx: number, floor
         const h = hash(r * 31 + c, shown + 3)
         const set = f < 0.3 ? BODY : f < 0.7 ? MID : TOP
         const bright = 0.55 + 0.6 * f + (h > 0.85 ? 0.35 : 0) - (h < 0.15 ? 0.2 : 0)
-        g.fillStyle = shade(base, bright)
-        g.shadowBlur = (f > 0.55 ? g0 : g0 * 0.3) * sc
+        g.fillStyle = shade(base, bright * br)
+        g.shadowBlur = (f > 0.55 ? g0 : g0 * 0.5) * sc * br
         g.fillText(set[Math.floor(hash(c, r * 7 + shown) * set.length)], ox + (c - (rowLen[r] - 1) / 2) * cw, oy - (r + 0.5) * rh)
       }
     }
@@ -152,11 +154,12 @@ export function drawCarriedFood(ctx: CanvasRenderingContext2D, L: FoodLook, x: n
   ctx.font = `${L.px}px ${L.font}`
   const cw = L.px * CHAR_W, rh = L.px * ROW_H
   const c = rgb(L.amber)
+  const br = Math.max(0.2, L.bright ?? 1)
   ctx.shadowColor = L.amber
-  ctx.shadowBlur = glowPx(L)
+  ctx.shadowBlur = glowPx(L) * br
   const bits: [string, number, number, number][] = [['O', 0, 0, 1], ['o', -0.55, 0.3, 0.75], ['o', 0.55, 0.3, 0.75], ['*', 0, -0.55, 1.3], ['.', 0, 0.55, 0.6]]
   for (const [ch, dx, dy, k] of bits) {
-    ctx.fillStyle = shade(c, k)
+    ctx.fillStyle = shade(c, k * br)
     ctx.fillText(ch, x + dx * cw, y + dy * rh)
   }
   ctx.restore()
