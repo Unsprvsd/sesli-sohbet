@@ -97,6 +97,10 @@ export const ANTNEST = {
   queenDeeper: 3, // the queen moves when a good floor is at least this many rows deeper than hers
   hatchTime: 25, // seconds an egg needs in the nursery
   growTime: 30, // seconds a baby needs to grow up (after it has eaten)
+  queenGrowFrom: 0.7, // the queen's size at the start (x her full queen size)
+  queenGrowTo: 1.5, // ... after she has eaten `queenGrowMeals` units
+  queenGrowMeals: 30, // units of food that make her full size
+  queenGrowCurve: 3, // 1 = grows evenly, 3 = hardly at first, a lot near the end
   layTime: 6, // seconds the queen eats (then she lays one egg)
   eatTime: 2, // seconds a baby needs to eat one unit of food
   pickTime: 1.5, // seconds a forager needs to pick up one unit of food
@@ -1253,6 +1257,8 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         tw.spawnAt = tw.clock + 4
       } else if (queenWanted && workers.length < want && tw.clock >= tw.spawnAt) {
         spawnWorker(a, tw)
+        // the first workers get fixed roles (digger, forager, nurse, digger, forager, digger): by chance there could be no nurse, and then nobody feeds the queen
+        a.ants[a.ants.length - 1].rh = [0.1, 0.5, 0.8, 0.2, 0.6, 0.3][workers.length % 6]
         tw.spawnAt = tw.clock + Math.max(1, S.workerEvery)
       }
     } else if (S.breed) {
@@ -1301,6 +1307,13 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           }
         }
       }
+    }
+    // the queen grows with every meal: hardly at first, a lot towards the end (eases to the new size, no jumps)
+    const qa = a.ants.find((n) => n.ant.queen)
+    if (qa) {
+      const p = Math.min(1, tw.cnt.fedQueen / Math.max(1, S.queenGrowMeals)) ** Math.max(1, S.queenGrowCurve)
+      const want = S.queenGrowFrom + (S.queenGrowTo - S.queenGrowFrom) * p
+      qa.ant.grow += (want - qa.ant.grow) * Math.min(1, dt * 0.8)
     }
     countEaten(a)
     for (const n of a.ants) if ((n as NestAnt).wasBaby && !n.baby) grownUp(tw, n as NestAnt) // the brain says it has grown up
@@ -2408,6 +2421,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       eggsAtQueen: tw?.queen.eggs ?? 0, eggsCarried: ants.filter((n) => n.egg).length, eggsNursery: tw?.nursery?.eggs.length ?? 0,
       hatched: tw?.cnt.hatched ?? 0, babies: ants.filter((n) => n.baby).length, born: tw?.cnt.born ?? 0, // born = babies that grew up
       queenGoal: tw?.qGoal ? tw.qGoal.pt.map((v) => Math.round(v)) : null, deepRow: tw && tw.digging ? (chooseFloor(tw, ants, [], true)?.row ?? -1) : -1,
+      queenSize: +(ants.find((n) => n.ant.queen)?.ant.grow ?? 0).toFixed(3), fedQueen2: tw?.cnt.fedQueen ?? 0,
       queenMoves: tw?.queenMoves ?? 0,queenRow: tw && ants.some((n) => n.ant.queen) ? (queenCell(tw, ants)?.row ?? -1) : -1,
       maxAnts: S.maxAnts, nurses: ants.filter((n) => n.nurse).length, queenMode: tw?.queen.mode ?? '',
     }
