@@ -2314,8 +2314,9 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       }
       if (S.v2) drawBeamSparkles(ctx, a, t)
       // light on the walls
-      if (S.lightsOn || S.v2) { // (crystal light colour: blue, or red for the clusters drawn red above)
-        for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, S.v2 ? crystalRgb(l.ph, S.seed, S.redCrystal, cc, rcc) : cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
+      // crystal light: ALWAYS on (v1 too: only crystals, no lamps); blue, or red for the clusters drawn red above (v2)
+      for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, S.v2 ? crystalRgb(l.ph, S.seed, S.redCrystal, cc, rcc) : cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
+      if (S.lightsOn || S.v2) { // lamp light (v1: off unless "lights on")
         for (const l of a.lamps) glow(a, l, 0.85 + 0.15 * Math.sin(t * 1.3 + l.ph * 6.283), lampRgbOf(l))
         if (S.v2) {
           for (const l of a.lamps) drawFloorGlow(ctx, a, l, a.x0, t, { strength: S.floorGlow, height: S.floorGlowHeight, rgb: lampRgbOf(l), fontSize: S.fontSize, font, dpr })
