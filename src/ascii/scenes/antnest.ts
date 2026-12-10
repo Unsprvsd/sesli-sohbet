@@ -9,6 +9,7 @@
 
 import { applyFinal } from '../tune'
 import { hash, edgeChar } from './antShared'
+import { brickWall, drawLanterns, drawSilhouette, type DetailOpts } from './antlook_details'
 import { ANTV2, AntV2, Sparks, antV2Font, antV2Length, drawAntV2At, type Proj } from './antv2'
 import { Surface, newStats, stepBrain, type BrainAnt, type FieldLike, type NestWorld } from './antbrain'
 import { NestTiles, fieldFromTiles, tileDistances } from './nesttiles'
@@ -18,6 +19,7 @@ import { babyTint, drawCarriedEgg, drawCarriedFood, drawClutch, drawEgg, drawPil
 import { findPath, nearestSurface, reachable, type PathGrid } from './nestpath'
 import { goalDone, goalFrontier, goalRemaining, growthWanted, planRoomGoal, type DigGoal, type GoalGrid, type GoalOpts } from './nestgoals'
 
+function detailOpts(): DetailOpts { return { lanternCount: ANTNEST.lanternCount, lanternBright: ANTNEST.lanternBright, lanternColor: ANTNEST.lanternColor, bricks: ANTNEST.bricks, brickColor: ANTNEST.brickColor, brickBright: ANTNEST.brickBright, silStrength: ANTNEST.silStrength, silRadius: ANTNEST.silRadius, seed: ANTNEST.seed } }
 export const ANTNEST = {
   plants: NESTPLANTS, // small plants on the ground line (settings in nestplants.ts; knobs: studio 'plants')
   seed: 1,
@@ -76,6 +78,15 @@ export const ANTNEST = {
   lampLight: 1.4, // lamp light radius (x room width)
   lampStrength: 1.5,
   airGlow: 0.1, // soft coloured glow in the air around lamps + carried crystals
+  // v2 look details (antlook_details.ts)
+  lanternCount: 5, // v2: small warm point lights on room / tunnel walls (0 = none)
+  lanternBright: 1, // v2: lantern brightness
+  lanternColor: '#ff8a2a', // v2: lantern colour
+  bricks: true, // v2: wall letters in a two-letter brick rhythm ([] #= |_) instead of one letter
+  brickColor: '#8a7566', // v2: brick colour (dim brownish grey)
+  brickBright: 0.8, // v2: brick brightness (brighter next to light)
+  silStrength: 0.6, // v2: dark zone behind an ant in lamp light (0 = off)
+  silRadius: 1.6, // v2: size of that zone (x ant length)
   ants: 12, // ant v2 ants in the nest (per panel)
   antSpeed: 15, // px / s
   antSize: 1.1, // ant length (1 = 1 % of the nest)
@@ -1760,6 +1771,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
               const gl = Math.hypot(gx, gy) || 1
               const f = (gx * LX + gy * LY) / gl // open side towards the light = this wall is lit
               const k = 1 - S.wallShade * (1 - (f + 1) / 2)
+              if (S.v2 && S.bricks) { const br = brickWall(x + HX, y + HY, (f + 1) / 2, detailOpts()); put(px, py, br.ch, br.c); continue }
               put(px, py, edgeChar(gx, gy), mix([0, 0, 0], wallC, k * (0.9 + hc(x, y) * 0.1)))
               continue
             }
@@ -2298,6 +2310,19 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       if (a.tw) drawNestPlants(ctx, { x0: a.x0, w: a.w, vx: a.vx, vy: a.vy, z: a.z, groundY: a.tw.tiles.skyRows * a.tw.tiles.lh, seed: S.seed, cols: a.tw.tiles.cols, cw: a.tw.tiles.cw, lh: a.tw.tiles.lh, entX: a.tw.entX, font, fontSize: S.fontSize }, t)
       drawFood(a, t)
       drawBrood(a, t)
+      // v2: lanterns, then a dark zone behind each ant standing in light (so it reads as a silhouette)
+      ctx.shadowBlur = 0
+      if (S.v2) {
+        const dO = detailOpts()
+        drawLanterns(ctx, a, dO, t, font, S.fontSize, dpr)
+        if (dO.silStrength > 0) {
+          const aL = S.antSize * a.u * a.z
+          for (const na of a.ants) {
+            const q = na.surf.at(na.ant.x)
+            drawSilhouette(ctx, a, a.lamps, dO, a.x0 + (q.x - a.vx) * a.z, (q.y - a.vy) * a.z, aL, dpr)
+          }
+        }
+      }
       // ants (ant v2) clinging to the wall surfaces
       ctx.shadowBlur = 0
       const antColor = ANTV2.nestColor
