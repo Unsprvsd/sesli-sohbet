@@ -161,12 +161,22 @@ export class AntV2 {
 
   /** queen or worker */
   queen = false
+  /** nest idle poses (0 = off): front legs up to the face and rubbing (grooming); antennae faster + wider (meeting) */
+  groom = 0
+  chat = 0
+  dig = 0 // front legs scratch the soil in front of the head (digging)
+  private aph = Math.random() * 6.283 // antenna phase (grows faster while chatting, no jump when the speed changes)
+  private pt = -1
+  /** nest: growth scale (0.45 = a new baby .. 1 = grown up); a baby is smaller and walks slower */
+  grow = 1
   /** body multipliers (1 = worker) */
   get m() {
     const S = ANTV2
+    const g = this.grow // 1 for adults and the queen: nothing changes for them
+    const sp = 0.5 + 0.5 * g
     return this.queen
-      ? { size: S.queenSize, gaster: S.queenGaster, thorax: S.queenThorax, thoraxH: S.queenThoraxH, legs: S.queenLegs, speed: S.queenSpeed, wings: S.queenWings }
-      : { size: 1, gaster: 1, thorax: 1, thoraxH: 1, legs: 1, speed: 1, wings: false }
+      ? { size: S.queenSize * g, gaster: S.queenGaster, thorax: S.queenThorax, thoraxH: S.queenThoraxH, legs: S.queenLegs, speed: S.queenSpeed * sp, wings: S.queenWings }
+      : { size: g, gaster: 1, thorax: 1, thoraxH: 1, legs: 1, speed: sp, wings: false }
   }
   private L(H: number) { return ANTV2.legLength * H * this.m.size * this.m.legs }
   private br(H: number) { return ANTV2.bodySize * H * this.m.size }
@@ -298,6 +308,30 @@ export class AntV2 {
       const lift = leg.t >= 0 ? Math.sin(Math.PI * leg.t) * S.stepLift * len : 0
       const hipW: [number, number, number] = [hx, hy, bz]
       const footW: [number, number, number] = [leg.foot[0], leg.foot[1], lift]
+      if (this.groom > 0.01 && leg.i === 0) {
+        // grooming: the front legs come up to the face and rub
+        const g = this.groom
+        const th0 = (S.thorax / 0.75) * this.m.thorax
+        const f = (0.38 + 0.72) * br * th0 + 0.42 * br * S.headSize / 0.5 + S.headSize * br
+        const sd = leg.side * S.headSize * br * 0.4
+        const rub = Math.sin(this.t * 13 + (leg.side > 0 ? 1.7 : 0)) * len * 0.05
+        const fx0 = Math.cos(this.heading), fy0 = Math.sin(this.heading)
+        footW[0] += (this.x + fx0 * (f + rub) - fy0 * sd - footW[0]) * g
+        footW[1] += (this.y + fy0 * (f + rub) + fx0 * sd - footW[1]) * g
+        footW[2] += (bz * 0.95 - footW[2]) * g
+      }
+      if (this.dig > 0.01 && leg.i === 0) {
+        // digging: the front legs reach out in front of the jaws and scratch, one after the other
+        const g = this.dig
+        const th0 = (S.thorax / 0.75) * this.m.thorax
+        const f = (0.38 + 0.72) * br * th0 + 0.42 * br * S.headSize / 0.5 + S.headSize * br * 1.4
+        const sd = leg.side * S.headSize * br * 0.35
+        const ph = this.t * 9 + (leg.side > 0 ? Math.PI : 0)
+        const fx0 = Math.cos(this.heading), fy0 = Math.sin(this.heading)
+        footW[0] += (this.x + fx0 * (f + Math.sin(ph) * len * 0.07) - fy0 * sd - footW[0]) * g
+        footW[1] += (this.y + fy0 * (f + Math.sin(ph) * len * 0.07) + fx0 * sd - footW[1]) * g
+        footW[2] += (len * (0.08 + 0.1 * Math.max(0, Math.cos(ph))) - footW[2]) * g
+      }
       const dx = footW[0] - hipW[0], dy = footW[1] - hipW[1], dz = footW[2] - hipW[2]
       const d = Math.min(Math.hypot(dx, dy, dz), (a + b) * 0.999)
       const ux = dx / (d || 1), uy = dy / (d || 1), uz = dz / (d || 1)
@@ -365,13 +399,16 @@ export class AntV2 {
     const hr = S.headSize * br
     h.strokeStyle = legStroke
     h.lineWidth = Math.max(1, S.legWidth * 0.8 * wk)
+    const dT = this.pt < 0 ? 0 : Math.max(0, Math.min(0.2, this.t - this.pt))
+    this.pt = this.t
+    this.aph += dT * S.antennaSpeed * (1 + this.chat * 1.6) * Math.PI * 2
     for (const s of [-1, 1]) {
       const j0 = at(headF + hr * 0.85, s * hr * 0.3, bz * 1.1), j1 = at(headF + hr * 1.35, s * hr * 0.12, bz)
       h.beginPath()
       h.moveTo(j0[0], j0[1])
       h.lineTo(j1[0], j1[1])
       h.stroke()
-      const sw = S.antennaSweep * Math.sin(this.t * S.antennaSpeed * Math.PI * 2 + (s > 0 ? Math.PI : 0))
+      const sw = S.antennaSweep * (1 + this.chat * 1.2) * Math.sin(this.aph + (s > 0 ? Math.PI : 0))
       const A = S.antennaLen * len
       const base = at(headF + hr * 0.5, s * hr * 0.45, bz * 1.25)
       // scape: forward, out and up; tip part: bent forward and down
