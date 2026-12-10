@@ -9,6 +9,7 @@
 
 import { applyFinal } from '../tune'
 import { hash, edgeChar } from './antShared'
+import { makeBeamFossils, setBeamFossilFx, drawBeamSparkles, type BeamFossilFx } from './antlook_beam_fossils'
 import { ANTV2, AntV2, Sparks, antV2Font, antV2Length, drawAntV2At, type Proj } from './antv2'
 import { Surface, newStats, stepBrain, type BrainAnt, type FieldLike, type NestWorld } from './antbrain'
 import { NestTiles, fieldFromTiles, tileDistances } from './nesttiles'
@@ -68,6 +69,18 @@ export const ANTNEST = {
   stoneVolume: 1,
   // crystal light + ants
   v2: false, // ant farm v2 features on (set by the studio's "ant farm v2" scene; v1 = git tag antfarm-v1)
+  // v2 look: surface light beam + fossils (src/ascii/scenes/antlook_beam_fossils.ts; v2 only)
+  beamOn: true, // warm light cone from the top edge onto the ground
+  beamAngle: 18, // degrees from straight down (positive = leans right)
+  beamWidth: 0.12, // width where it meets the ground (part of the nest width)
+  beamStrength: 0.8, // how dense / bright the letters are
+  beamColor: '#ffd36b', // warm yellow
+  beamX: 0.3, // where it starts on the top edge (0 left .. 1 right)
+  beamDrift: 1, // speed of the drifting sparkles
+  fossils: 4, // ammonite spirals buried in the soil
+  fossilSize: 1, // size of fossils and rock lumps
+  fossilBright: 0.4, // very dark grey: higher = a bit lighter
+  lumps: 8, // faint rock lumps in the soil
   lightsOn: false, // room lamp light + crystal light on the walls (v1: off; v2 forces it on)
   lampColor: '#ff9a3c', // warm orange lamp light (crystal light stays ice blue)
   crystalLight: 45, // px: light radius around each crystal cluster
@@ -1799,6 +1812,14 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       sctx.fillText(label, x0 + 10, 8)
     }
     drawLabel()
+    // v2: light beam + fossils (letters over the still picture; the sparkles are drawn per frame)
+    let bfx: BeamFossilFx | null = null
+    if (S.v2) {
+      bfx = makeBeamFossils(sctx, S, base, { x0, cw, lh, cols, rows, sr, vx: view?.vx ?? 0, vy: view?.vy ?? 0, z: zs, seed: S.seed, cellCh,
+        blocked: (i) => !!dug[i] || !!stone[i] || dist[i] < Math.max(cw, lh) * 2.5 })
+      bfx.paint(0, 0, cols - 1, rows - 1)
+      setBeamFossilFx(anim, bfx)
+    }
 
     // where room light may go: open cells spread it, wall letters catch it, soil blocks it
     const kind = new Uint8Array(cols * rows)
@@ -1902,6 +1923,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           for (let y = r0; y <= r1; y++) for (let x = c0; x <= c1; x++) cellCh[y * cols + x] = ''
           paint(Math.max(0, c0 - 1), Math.max(0, r0 - 1), Math.min(cols - 1, c1 + 1), Math.min(rows - 1, r1 + 1))
           flush()
+          bfx?.paint(c0, r0, c1, r1)
           if (Y0 < 24) { drawLabel(); sctx.font = `${S.fontSize}px ${font}` } // the label text lies over the top rows
           sctx.restore()
         }
@@ -2247,6 +2269,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
           ctx.stroke()
         }
       }
+      if (S.v2) drawBeamSparkles(ctx, a, t)
       // light on the walls
       if (S.lightsOn || S.v2) {
         for (const l of a.lights) light(a.x0 + l.x, l.y, S.crystalLight * a.z, cc, S.crystalLightStrength * (0.8 + 0.2 * Math.sin(t * 1.7 + l.ph * 6.283)))
