@@ -5,6 +5,7 @@
 /** the settings this file reads (they live in ANTNEST, antnest.ts) */
 export type BeamFossilSettings = {
   beamOn: boolean; beamAngle: number; beamWidth: number; beamStrength: number; beamColor: string; beamX: number; beamDrift: number
+  beamCount: number; beamReach: number; beamSway: number; surfaceLight: number
   fossils: number; fossilSize: number; fossilBright: number; lumps: number
 }
 type Blob = { cx: number; cy: number; a: number; b: number }
@@ -168,31 +169,9 @@ export function makeBeamFossils(sctx: CanvasRenderingContext2D, S: BeamFossilSet
   }
   for (const c of mark.values()) cells.push(c)
 
-  // ---- the light beam (still letters in the sky rows) ----
+  // (the light is not still: see `sparkles` below, drawn every frame, like the aquarium surface + beams)
   const beamCol = hex(S.beamColor)
-  const sx = S.beamX * nest.W
   const tanA = Math.tan((S.beamAngle * Math.PI) / 180)
-  const halfAt = (s: number) => 0.5 * S.beamWidth * nest.W * (0.35 + 0.65 * s)
-  /** beam brightness 0..1 at a nest point above the ground (denser near the source, soft sides) */
-  const dens = (nx: number, ny: number) => {
-    const s = clamp01(ny / Math.max(1, nest.top))
-    const d = Math.abs(nx - (sx + tanA * ny)) / halfAt(s)
-    if (d >= 1) return 0
-    return Math.pow(1 - d, 1.5) * (1 - 0.55 * s) * S.beamStrength
-  }
-  if (S.beamOn) {
-    for (let r = 0; r < Math.min(sr, rows); r++) for (let c = 0; c < cols; c++) {
-      if (I.cellCh[r * cols + c]) continue
-      const nx = ((c + 0.5) * cw) / z + vx, ny = ((r + 0.5) * lh) / z + vy
-      if (ny < 0 || ny >= nest.top) continue
-      const d = dens(nx, ny)
-      if (d <= 0.03 || hash(c * 3 + 1, r * 5 + 2) > d * 1.15) continue
-      const s = clamp01(ny / nest.top)
-      const ch = d > 0.55 ? ':' : d > 0.28 ? ',' : '.'
-      const k = 0.35 + 0.65 * clamp01(d * 1.4), wh = (1 - s) * 0.3
-      cells.push({ c, r, ch, col: rgb((beamCol[0] + (255 - beamCol[0]) * wh) * k, (beamCol[1] + (255 - beamCol[1]) * wh) * k, (beamCol[2] + (255 - beamCol[2]) * wh) * k), clear: false })
-    }
-  }
   cells.sort((p, q) => (p.col < q.col ? -1 : p.col > q.col ? 1 : 0))
 
   const paint = (c0: number, r0: number, c1: number, r1: number) => {
@@ -212,26 +191,78 @@ export function makeBeamFossils(sctx: CanvasRenderingContext2D, S: BeamFossilSet
     sctx.restore()
   }
 
-  // ---- sparkles drifting down inside the beam (per frame, a few letters) ----
-  const NSP = S.beamOn ? Math.round(10 + 18 * clamp01(S.beamStrength)) : 0
-  const sp = Array.from({ length: NSP }, (_, k) => ({ lat: (hash(k, 11) - 0.5) * 1.7, ph: hash(k, 12), sp: 0.6 + hash(k, 13) * 0.8, ch: hash(k, 14) < 0.5 ? '*' : '+', tw: 2 + hash(k, 15) * 3 }))
+  // ---- MOVING LIGHT (every frame), made like the aquarium surface + beams ----
+  // 1. surface light over the WHOLE width, just above the ground line: 3 layers of broken dash letters (_ - ~ =),
+  //    each its own brightness, sliding slowly (neighbour layers the other way), white glints on the wave tops.
+  // 2. only a FEW beams: thin columns of | : . going DOWN from the surface into the soil, swaying a little,
+  //    fading with depth, with a few sparkles drifting down inside.
+  // Letters sit on the panel's own letter cells (same size as everything else), drawn at exact positions.
+  const SURF = '_-~='
+  const nB = S.beamOn ? Math.max(0, Math.min(8, Math.round(S.beamCount))) : 0
+  const beamList = Array.from({ length: nB }, (_, j) => ({
+    c: ((((j + 0.15 + hash(j, I.seed + 3) * 0.7) / nB) + S.beamX) % 1) * cols,
+    ph: hash(j, 31) * 6.283, sp: 0.6 + hash(j, 32) * 0.8, w: 0.7 + hash(j, 33) * 0.6,
+  }))
+  const tint = (k: number, wh: number, a: number) =>
+    `rgba(${Math.round((beamCol[0] + (255 - beamCol[0]) * wh) * k)},${Math.round((beamCol[1] + (255 - beamCol[1]) * wh) * k)},${Math.round((beamCol[2] + (255 - beamCol[2]) * wh) * k)},${clamp01(a).toFixed(2)})`
   const sparkles = (ctx: CanvasRenderingContext2D, t: number) => {
-    if (!NSP) return
+    if (!S.beamOn) return
     ctx.save()
     ctx.textBaseline = 'top'
     ctx.shadowColor = S.beamColor
-    ctx.shadowBlur = 5
-    for (const p of sp) {
-      const s = (p.ph + t * 0.045 * S.beamDrift * p.sp) % 1
-      const ny = s * nest.top
-      const lat = p.lat + 0.08 * Math.sin(t * 0.6 * S.beamDrift + p.ph * 9)
-      const nx = sx + tanA * ny + lat * halfAt(s)
-      const fade = Math.min(1, s * 6, (1 - s) * 5) * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * p.tw + p.ph * 20))) * clamp01(S.beamStrength * 1.2)
-      if (fade < 0.05) continue
-      const [px, py] = toP(nx, ny)
-      if (py < 0 || py > sr * lh - lh) continue
-      ctx.fillStyle = `rgba(${Math.round(beamCol[0] + (255 - beamCol[0]) * 0.5)},${Math.round(beamCol[1] + (255 - beamCol[1]) * 0.5)},${Math.round(beamCol[2] + (255 - beamCol[2]) * 0.5)},${fade.toFixed(2)})`
-      ctx.fillText(p.ch, x0 + px, py)
+    ctx.shadowBlur = 3
+    const sl = S.surfaceLight
+    if (sl > 0) {
+      for (let j = 0; j < 3; j++) {
+        const r = sr - 1 - j
+        if (r < 0) break
+        const y = r * lh
+        const ph = t * S.beamDrift * (0.7 + 0.35 * j) * (j % 2 ? -1 : 1)
+        const base = (1 - j * 0.28) * sl
+        for (let k = Math.floor(-ph) - 1, kEnd = Math.ceil(cols - ph) + 1; k <= kEnd; k++) {
+          const x = (k + ph) * cw
+          if (x < -cw || x > cols * cw) continue
+          if (hash(Math.floor(k / (3 + j)), j + I.seed) < 0.3) continue // gaps between the dash runs
+          const h = 0.5 * Math.sin(k * 0.33 + j * 1.7) + 0.35 * Math.sin(k * 0.11 + j) + 0.15 * Math.sin(k * 0.9)
+          const b = clamp01(0.5 + h * 0.6)
+          const glint = h > 0.55 && hash(k * 7 + j, Math.floor(t * 4)) > 0.45
+          const a = base * (0.25 + 0.75 * b) * (0.85 + 0.15 * Math.sin(t * 1.3 + k * 0.2))
+          ctx.fillStyle = glint ? `rgba(255,255,255,${clamp01(a * 1.4).toFixed(2)})` : tint(0.6 + 0.4 * b, b * 0.45, a)
+          ctx.fillText(glint ? '+' : SURF[Math.min(3, Math.floor(b * 4))], x0 + x, y)
+        }
+      }
+    }
+    const reach = Math.max(2, Math.round(S.beamReach))
+    for (const B of beamList) {
+      const sway = Math.sin(t * 0.35 * S.beamDrift * B.sp + B.ph) * S.beamSway
+      const hw0 = Math.max(1.2, S.beamWidth * cols * B.w)
+      const flick = 0.85 + 0.15 * Math.sin(t * 1.7 * B.sp + B.ph * 3)
+      const cenAt = (q: number) => B.c + tanA * q * (lh / cw) + sway * (1 + (q / reach) * 2)
+      for (let q = 0; q <= reach; q++) {
+        const r = sr + q
+        if (r >= rows) break
+        const s = q / reach
+        const cen = cenAt(q), hw = hw0 * (1 - 0.35 * s)
+        for (let c = Math.floor(cen - hw); c <= Math.ceil(cen + hw); c++) {
+          if (c < 0 || c >= cols) continue
+          const d = Math.abs(c + 0.5 - cen) / hw
+          if (d >= 1 || I.blocked(r * cols + c)) continue
+          const dens = Math.pow(1 - d, 1.4) * (1 - 0.85 * s) * S.beamStrength * flick
+          if (hash(c * 3 + 1, r * 5 + Math.floor(t * 2.5 + B.ph)) > dens * 1.4) continue
+          ctx.fillStyle = tint(0.5 + 0.5 * clamp01(dens * 1.4), (1 - s) * 0.35, dens * 1.3)
+          ctx.fillText(dens > 0.5 ? '|' : dens > 0.25 ? ':' : '.', x0 + c * cw, r * lh)
+        }
+      }
+      // a few sparkles drifting down inside the beam
+      for (let m = 0; m < 3; m++) {
+        const s = (B.ph * 0.1 + m / 3 + t * 0.08 * S.beamDrift * B.sp) % 1
+        const q = s * reach
+        const c = cenAt(q) + (hash(m, Math.floor(B.ph * 9)) - 0.5) * hw0 * 0.8
+        const fade = Math.min(1, s * 5, (1 - s) * 4) * (0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * (2 + m) + B.ph * 20))) * clamp01(S.beamStrength * 1.2)
+        if (fade < 0.05 || sr + q >= rows) continue
+        ctx.fillStyle = tint(1, 0.55, fade)
+        ctx.fillText(m % 2 ? '*' : '+', x0 + c * cw, (sr + q) * lh)
+      }
     }
     ctx.restore()
   }
