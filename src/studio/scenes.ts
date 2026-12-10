@@ -838,6 +838,7 @@ export const SCENES: Scene[] = [
       ...grp('surface light (v2)',
         { key: 'beamOn', label: 'light on', kind: 'bool' },
         n('skyLight', 'brighter sky (above the soil)', 0, 3, 0.05, '0 = off; soft light over everything above the ground'),
+        color('skyColor', 'sky colour'),
         n('surfaceLight', 'sliding surface letters', 0, 1.5, 0.05, '0 = off'), color('beamColor', 'colour'),
         n('beamDrift', 'movement speed', 0, 4, 0.1)),
       ...grp('beams going down (v2)',
