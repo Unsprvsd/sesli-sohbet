@@ -17,6 +17,7 @@ import { Surface, newStats, stepBrain, type BrainAnt, type FieldLike, type NestW
 import { NestTiles, fieldFromTiles, tileDistances } from './nesttiles'
 import { WaterSim } from './nestwater'
 import { NESTPLANTS, drawNestPlants } from './nestplants'
+import { MUSH, drawMushrooms, placeRoomMushrooms } from './antlook_mushrooms'
 import { babyTint, drawCarriedEgg, drawCarriedFood, drawClutch, drawEgg, drawPile, drawStack, type FoodLook } from './antfoodlook'
 import { findPath, nearestSurface, reachable, type PathGrid } from './nestpath'
 import { goalDone, goalFrontier, goalRemaining, growthWanted, planRoomGoal, type DigGoal, type GoalGrid, type GoalOpts } from './nestgoals'
@@ -24,6 +25,7 @@ import { goalDone, goalFrontier, goalRemaining, growthWanted, planRoomGoal, type
 function detailOpts(): DetailOpts { return { lanternCount: ANTNEST.lanternCount, lanternBright: ANTNEST.lanternBright, lanternColor: ANTNEST.lanternColor, bricks: ANTNEST.bricks, brickColor: ANTNEST.brickColor, brickBright: ANTNEST.brickBright, silStrength: ANTNEST.silStrength, silRadius: ANTNEST.silRadius, seed: ANTNEST.seed } }
 export const ANTNEST = {
   plants: NESTPLANTS, // small plants on the ground line (settings in nestplants.ts; knobs: studio 'plants')
+  mush: MUSH, // glowing mushrooms, v2 only (settings in antlook_mushrooms.ts; knobs: studio 'mushrooms ...')
   seed: 1,
   view: 'three', // 'three' = start | middle | full side by side, 'one' = overview (whole nest), 'zoom' = close camera
   zoom: 4, // zoom view: how close (1 = whole nest)
@@ -1631,6 +1633,16 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       for (const sh of cl.shards) { sx += (sh.x0 + sh.x1) / 2; sy += (sh.y0 + sh.y1) / 2 }
       return { x: sx / cl.shards.length, y: sy / cl.shards.length, ph: cl.ph }
     })
+    if (S.v2) { // glowing mushrooms on the room floors (not under lamps / food / eggs)
+      const lampCols = anim.lamps.map((l) => Math.round(l.x / cw))
+      placeRoomMushrooms(anim, {
+        rooms: ns.rooms.map((r, k) => ({ cx: r.cx, cy: r.cy, a: r.a, k, role: roleOf.get(r) ?? 'empty', r })).filter((o) => fin.has(o.r)),
+        cols, cw, lh, seed: S.seed,
+        floorRow, open: (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && !!dug[r * cols + c],
+        blocked: (c, fr) => lampCols.some((lc) => Math.abs(lc - c) <= 3) || extra.has(fr * cols + c) || extra.has((fr - 1) * cols + c),
+        near: (x, y) => ns.pools.some((p) => Math.hypot(x - p.cx, y - p.cy) < p.a * 2.5) || anim.lights.some((l) => Math.hypot(x - l.x, y - l.y) < S.crystalLight * 1.6),
+      })
+    }
     if (lines) {
       const uW = Math.min(base.W, base.H) / 100
       // the ants live in nest coordinates: moving the camera keeps them walking. While they dig, the tiles change all the
@@ -2346,6 +2358,10 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       }
       // small plants covering the ground line (behind the food and the ants)
       if (a.tw) drawNestPlants(ctx, { x0: a.x0, w: a.w, vx: a.vx, vy: a.vy, z: a.z, groundY: a.tw.tiles.skyRows * a.tw.tiles.lh, seed: S.seed, cols: a.tw.tiles.cols, cw: a.tw.tiles.cw, lh: a.tw.tiles.lh, entX: a.tw.entX, font, fontSize: S.fontSize }, t)
+      if (S.v2) { // glowing mushrooms: behind the food and the ants
+        const T = a.tw
+        drawMushrooms(ctx, a, { x0: a.x0, w: a.w, vx: a.vx, vy: a.vy, z: a.z, groundY: T ? T.tiles.skyRows * T.tiles.lh : 0, entX: T ? T.entX : 0, cols: T ? T.tiles.cols : 0, cw: T ? T.tiles.cw : a.cw, lh: T ? T.tiles.lh : a.lh, seed: S.seed, hasGround: !!T, font, fontSize: S.fontSize, cw1: a.cw, lh1: a.lh }, t)
+      }
       drawFood(a, t)
       drawBrood(a, t)
       // v2: lanterns, then a dark zone behind each ant standing in light (so it reads as a silhouette)
