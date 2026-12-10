@@ -148,7 +148,6 @@ function antFarmScene(): ReelScene {
         tw.nursery = { col: best.col, row: best.row, eggs: Array.from({ length: EGGS }, () => ({ hatchAt: 1e9 })), rev: tw.rev, wrev: tw.wrev, t: tw.clock, bad: false }
         // she is put beside them and stays there
         const goal = p.x + best.off * T.cw
-        q.surf.extend(q.ant.x - 60 * T.cw, q.ant.x + 60 * T.cw)
         for (let i = 0; i < 6; i++) {
           const here = q.surf.at(q.ant.x), sign = here.tx >= 0 ? 1 : -1
           q.ant.shiftX(sign * (goal - here.x) * 0.9)
@@ -163,7 +162,7 @@ function antFarmScene(): ReelScene {
         const a = R.anim(), w = a?.world, tw = a?.tw, q = queenAt()
         if (!a || !w || !tw || !q) return
         const len = (l: P[]) => l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0)
-        const fit = w.path(w.entrance(), q)
+        const fit = R.path(w.entrance(), q)
         if (!fit || fit.length < 2) return
         // a short way: first through other rooms (the longest detour that still fits)
         if (len(fit) < MAX_TRIP * 0.75) {
@@ -171,7 +170,7 @@ function antFarmScene(): ReelScene {
           const direct = fit.slice()
           for (let k = 0; k < 40; k++) {
             const s = w.idleSpot()
-            const p1 = s && w.path(w.entrance(), s), p2 = s && w.path(s, q)
+            const p1 = s && R.path(w.entrance(), s), p2 = s && R.path(s, q)
             if (!p1 || !p2) continue
             const both = [...p1, ...p2], n = len(both)
             // no turning back on the same corridor: the way out must not run over the way in

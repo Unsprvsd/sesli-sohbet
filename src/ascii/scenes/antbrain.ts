@@ -1,6 +1,6 @@
 // ANT BRAIN - what the nest's ants DO, kept apart from how the nest LOOKS.
-// Nothing here draws. The brain knows the map ONLY through `NestWorld` (below): how far a point is from the
-// nearest wall, which way is "away from the wall", a way from one spot to another (path), places to stand
+// Nothing here draws. The brain knows the map ONLY through `NestWorld` (below): the line around
+// everything that is dug (wall, nestwall.ts: the ants walk only on it and it finds their ways), places to stand
 // (idleSpot, entrance), the dig front (face) and removing one soil cell (dig). So the nest can change
 // while the ants live in it (it is dug cell by cell); the brain never sees rooms or tunnels.
 // The ants' bodies (walking legs, grooming pose) are `AntV2` in antv2.ts.
@@ -16,17 +16,13 @@
 // seconds and becomes an adult (`baby` turns false, the nest gives it a role). Babies never dig / carry.
 
 import { ANTV2, AntV2, antV2Length } from './antv2'
+import { FallLine, NestWall, WallLine, type Leg, type Spot, type Surf } from './nestwall'
 
 /** the nest as the brain sees it */
 export interface NestWorld {
   u: number // 1 % of the nest (px): the size unit of everything
-  gr: number // grid step of the distance field (px)
-  dist(x: number, y: number): number // distance to the nearest soil (0 inside soil)
-  dir(x: number, y: number): [number, number] // unit vector away from the nearest wall (into the open space)
+  wall: NestWall // the line the ants walk on (a new one when the nest was dug)
   ants: BrainAnt[]
-  /** a way over the walls from one point to another (world px), or null. Only a SKELETON of surface cell
-   *  centres: the brain smooths it and sticks it to the wall with dist / dir. */
-  path(from: [number, number], to: [number, number]): [number, number][] | null
   /** a random spot (px) where an ant can stand, optionally within `radius` px of `near`; null if none */
   idleSpot(near?: [number, number], radius?: number): [number, number] | null
   /** the standing spot at the entrance (the way out to the ground); pellets are put down here */
@@ -98,112 +94,23 @@ export interface BrainParams {
 
 /** counters for tests (nothing depends on them) */
 export const newStats = () => ({
-  planned: 0, failed: 0, arrived: 0, bites: 0, dug: 0, delivered: 0, picked: 0, stored: 0, fedQueen: 0, eggsPicked: 0, eggsPlaced: 0, eaten: 0, born: 0, maxJump: 0, maxGap: 0, pts: 0, air: 0, soil: 0,
-  soilBy: {} as Record<string, number>, acts: { groom: 0, meet: 0, touch: 0 }, why: {} as Record<string, number>, fails: [] as Record<string, unknown>[],
+  planned: 0, failed: 0, arrived: 0, bites: 0, dug: 0, delivered: 0, picked: 0, stored: 0, fedQueen: 0, eggsPicked: 0, eggsPlaced: 0, eaten: 0, born: 0, maxJump: 0, falls: 0,
+  acts: { groom: 0, meet: 0, touch: 0 }, why: {} as Record<string, number>,
 })
 export type BrainStats = ReturnType<typeof newStats>
 
-/** distance + direction to the wall: all a wall line needs */
-export interface FieldLike {
-  dist(x: number, y: number): number
-  dir(x: number, y: number): [number, number]
-}
-
-/** a line the ants stand on; s = distance along it */
-export interface Surf {
-  extend(s0: number, s1: number): void
-  at(s: number): { x: number; y: number; tx: number; ty: number; ux: number; uy: number }
-}
-
-/** the wall surface an ant walks on: a line just inside the open space, traced as it goes
- *  (floor -> wall -> ceiling -> into a corridor ...). s = distance along it. */
-export class Surface implements Surf {
-  pts: { x: number; y: number; s: number }[] = []
-  constructor(private F: FieldLike, x: number, y: number, private s0: number, private ds: number, s00 = 0) {
-    const [px, py] = this.snap(x, y)
-    this.pts.push({ x: px, y: py, s: s00 })
-  }
-  private snap(x: number, y: number): [number, number] {
-    for (let k = 0; k < 5; k++) {
-      const d = this.F.dist(x, y)
-      const [gx, gy] = this.F.dir(x, y)
-      x += gx * (this.s0 - d)
-      y += gy * (this.s0 - d)
-    }
-    return [x, y]
-  }
-  private next(p: { x: number; y: number; s: number }, dir: 1 | -1) {
-    const [gx, gy] = this.F.dir(p.x, p.y)
-    const [qx, qy] = this.snap(p.x - gy * dir * this.ds, p.y + gx * dir * this.ds)
-    return { x: qx, y: qy, s: p.s + dir * Math.max(this.ds * 0.3, Math.hypot(qx - p.x, qy - p.y)) }
-  }
-  /** make sure the line is traced from s0 to s1; forget far parts */
-  extend(s0: number, s1: number) {
-    let n = 0
-    while (this.pts[this.pts.length - 1].s < s1 && n++ < 400) this.pts.push(this.next(this.pts[this.pts.length - 1], 1))
-    n = 0
-    while (this.pts[0].s > s0 && n++ < 400) this.pts.unshift(this.next(this.pts[0], -1))
-    const lo = s0 - (s1 - s0), hi = s1 + (s1 - s0)
-    while (this.pts.length > 2 && this.pts[1].s < lo) this.pts.shift()
-    while (this.pts.length > 2 && this.pts[this.pts.length - 2].s > hi) this.pts.pop()
-  }
-  /** point, direction along it and "up" (away from the wall) at s */
-  at(s: number) {
-    const P = this.pts
-    let lo = 0, hi = P.length - 1
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].s <= s) lo = m; else hi = m }
-    const a = P[lo], b = P[Math.max(hi, lo + 1)] ?? a
-    const l = Math.max(1e-6, b.s - a.s)
-    const t = (s - a.s) / l
-    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t
-    let tx = b.x - a.x, ty = b.y - a.y
-    const tl = Math.hypot(tx, ty) || 1
-    tx /= tl
-    ty /= tl
-    const [ux, uy] = this.F.dir(x, y)
-    return { x, y, tx, ty, ux, uy }
-  }
-}
-
-/** a planned route as a wall line; s grows along the walking direction, starting at s00 */
-export class RouteSurf implements Surf {
-  pts: { x: number; y: number; s: number }[] = []
-  end: number
-  constructor(private F: FieldLike, line: [number, number][], s00: number) {
-    let s = s00
-    for (const [x, y] of line) {
-      const l = this.pts[this.pts.length - 1]
-      if (l) {
-        const d = Math.hypot(x - l.x, y - l.y)
-        if (d < 1e-3) continue
-        s += d
-      }
-      this.pts.push({ x, y, s })
-    }
-    this.end = s
-  }
-  extend() {}
-  at(s: number) {
-    const P = this.pts
-    const ss = Math.min(this.end, Math.max(P[0].s, s))
-    let lo = 0, hi = P.length - 1
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].s <= ss) lo = m; else hi = m }
-    const a = P[lo], b = P[Math.max(hi, lo + 1)] ?? a
-    const t = (ss - a.s) / Math.max(1e-6, b.s - a.s)
-    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t
-    let tx = b.x - a.x, ty = b.y - a.y
-    const tl = Math.hypot(tx, ty) || 1
-    tx /= tl
-    ty /= tl
-    const [ux, uy] = this.F.dir(x, y)
-    return { x, y, tx, ty, ux, uy }
-  }
+/** a planned walk: the legs along the wall still to go (the first one is being walked), where it ends */
+export type Route = {
+  legs: Leg[]
+  end: number // ant.x where the current leg ends
+  to: [number, number]; up: [number, number] // the goal (px) and the side of the wall there
+  fall: FallLine | null // in the air between two legs
 }
 
 /** one ant's state: its body, the wall line it stands on and what it is doing */
 export type BrainAnt = {
   ant: AntV2; surf: Surf; target: number; dir: 1 | -1; wait: number; home: [number, number] | null // home = the queen's stretch of floor
-  route: RouteSurf | null
+  route: Route | null
   trip: number // seconds until the next trip
   anchor: number // idle: it wanders around this spot on its surface
   act?: '' | 'groom' | 'meet' | 'greet' | 'dig' | 'pick' | 'pickEgg' | 'eat' | 'feed' | 'lay' // idle things: clean itself / go to a mate and touch antennae / being greeted / digging / picking up / baby eats / queen eats or lays
@@ -226,6 +133,7 @@ export type BrainAnt = {
   digCells?: number // dig act: cells removed so far
   digMiss?: number // dig act: misses in a row
   digNext?: number // dig act: seconds until the next bite
+  slip?: [number, number] // the wall moved under it (dug): how far the body still is from its new place (eases to 0, only for drawing)
   px: number; py: number // last world position (to spot jumps while testing)
   routeT?: number // seconds on the current route (a watchdog ends a route that takes far too long)
   routeLen?: number // its length at the start
@@ -248,75 +156,59 @@ function headOf(na: BrainAnt, bodyL: number) {
   return na.surf.at(na.ant.x + sign * bodyL * 0.8 * na.ant.grow)
 }
 
-/** a skeleton from NestWorld.path (surface cell centres) -> a smooth line on the wall: points about 0.4 u apart,
- *  each one stuck to the wall; null (with the reason counted in st.why) if two neighbours end up too far apart */
-export function routeFromSkeleton(w: NestWorld, skeleton: [number, number][], st: BrainStats): [number, number][] | null {
-  const u = w.u, s0 = 0.4 * w.gr, ds = 0.4 * u
-  // stick = move along "away from the wall" until the wall is s0 away (5 rounds)
-  const stick = (p: [number, number]): [number, number] => {
-    let [x, y] = p
-    for (let k = 0; k < 5; k++) {
-      const d = w.dist(x, y), [gx, gy] = w.dir(x, y)
-      x += gx * (s0 - d)
-      y += gy * (s0 - d)
-    }
-    return [x, y]
-  }
-  const fail = (why: string) => { st.why[why] = (st.why[why] ?? 0) + 1; return null }
-  if (skeleton.length < 1) return fail('empty skeleton')
-  // 1. more points: about ds apart
-  let line: [number, number][] = [skeleton[0]]
-  for (let i = 1; i < skeleton.length; i++) {
-    const a = skeleton[i - 1], b = skeleton[i]
-    const d = Math.hypot(b[0] - a[0], b[1] - a[1])
-    if (d < 1e-6) continue
-    const n = Math.max(1, Math.ceil(d / ds))
-    for (let k = 1; k <= n; k++) line.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n])
-  }
-  // 2. stick to the wall, smooth a little (3-point average), stick again
-  line = line.map(stick)
-  if (line.length > 2) {
-    const sm = line.map((p, i) => (i === 0 || i === line.length - 1 ? p : [(line[i - 1][0] + p[0] + line[i + 1][0]) / 3, (line[i - 1][1] + p[1] + line[i + 1][1]) / 3] as [number, number]))
-    line = sm.map(stick)
-  }
-  // 3. a big jump = a bad route
-  for (let i = 1; i < line.length; i++) {
-    const d = Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1])
-    if (d > 8 * u) {
-      if (st.fails.length < 40) st.fails.push({ jump: +d.toFixed(1), from: line[i - 1].map((v) => +v.toFixed(1)), to: line[i].map((v) => +v.toFixed(1)) })
-      return fail('jump')
-    }
-    st.maxGap = Math.max(st.maxGap, d)
-  }
-  for (const [x, y] of line) {
-    const d = w.dist(x, y)
-    st.pts++
-    if (d > 2.5 * w.gr) st.air++ // not on a wall
-    if (d < 1e-3) { st.soil++; st.soilBy.route = (st.soilBy.route ?? 0) + 1 } // inside the soil
-  }
-  return line
+/** the ant's place on the wall as it is now (the wall line is made new when the nest is dug) */
+function placeOf(w: NestWorld, na: BrainAnt): Spot | null {
+  if (na.surf instanceof WallLine && w.wall.loops.includes(na.surf.loop)) return na.surf.spot(na.ant.x)
+  const p = na.surf.at(na.ant.x)
+  return w.wall.near(p.x, p.y, [p.ux, p.uy])
 }
 
-/** plan a walk from where the ant stands to `to`: a line along the wall, or null */
-function planTo(w: NestWorld, na: BrainAnt, to: [number, number], st: BrainStats): [number, number][] | null {
-  const cur = na.surf.at(na.ant.x)
-  const p = w.path([cur.x, cur.y], to)
-  if (!p || !p.length) { st.why['no path'] = (st.why['no path'] ?? 0) + 1; return null }
-  return routeFromSkeleton(w, [[cur.x, cur.y], ...p], st)
+/** plan a walk from where the ant stands to `to` (`up` = the side of the wall there, if it matters), or null */
+function planTo(w: NestWorld, na: BrainAnt, to: [number, number], st: BrainStats, up?: [number, number]): Route | null {
+  const a = placeOf(w, na), b = w.wall.near(to[0], to[1], up)
+  const legs = a && b && w.wall.way(a, b)
+  if (!b || !legs) { st.why['no path'] = (st.why['no path'] ?? 0) + 1; return null }
+  const p = NestWall.at(b.loop, b.s)
+  return { legs, end: 0, to: [p.x, p.y], up: [p.ux, p.uy], fall: null }
 }
 
-/** start walking `line` (what it is for: job) */
-function startRoute(w: NestWorld, na: BrainAnt, line: [number, number][], job: Job, st: BrainStats) {
+const lengthOf = (r: Route) => r.legs.reduce((s, l) => s + Math.abs(l.by) + (l.drop ? 100 : 0), 0)
+
+/** put the ant on the first leg of its route */
+function walkLeg(na: BrainAnt) {
+  const r = na.route!, l = r.legs[0]
+  na.surf = new WallLine(l.from, na.ant.x)
+  r.end = na.ant.x + l.by
+}
+
+/** start walking (what it is for: job) */
+function startRoute(na: BrainAnt, route: Route, job: Job, st: BrainStats) {
   na.act = ''
   na.partner = null
   na.touch = false
-  na.route = new RouteSurf(w, line, na.ant.x)
+  na.route = route
+  walkLeg(na)
   na.routeT = 0
   na.routeLen = undefined
   na.px = 0
-  na.surf = na.route
   na.job = job
   st.planned++
+}
+
+/** the nest was dug, so the wall line is a new one: the ant stands on at the same place, a walk is planned again from there */
+export function newWall(w: NestWorld, na: BrainAnt, st: BrainStats) {
+  if (na.route?.fall) return // in the air: it lands on the new line
+  const was = na.surf.at(na.ant.x)
+  const a = placeOf(w, na)
+  if (!a) return
+  const settle = () => { const p = na.surf.at(na.ant.x), s = na.slip ?? [0, 0]; na.slip = [s[0] + was.x - p.x, s[1] + was.y - p.y] }
+  if (na.route) {
+    const r = planTo(w, na, na.route.to, st, na.route.up)
+    if (!r) return // no way on the new line: finish the walk on the old one
+    na.route = r
+    walkLeg(na)
+  } else na.surf = new WallLine(a, na.ant.x)
+  settle()
 }
 
 /** one step of one ant (dt seconds): walks its route, or idles: wander around its spot, clean itself,
@@ -326,6 +218,7 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
   const Heff = (P.antSize * w.u) / antV2Length()
   const bodyL = P.antSize * w.u
   const ant = na.ant
+  if (na.slip) { const k = Math.exp(-dt * 7); na.slip = Math.hypot(...na.slip) < 0.05 ? undefined : [na.slip[0] * k, na.slip[1] * k] }
   // a baby grows (only after it has eaten): smooth 0.45 -> 1, then it is an adult
   if (na.baby) {
     if (na.fed) {
@@ -344,29 +237,49 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
     } else ant.grow = 0.45
     na.grow = ant.grow
   }
-  na.surf.extend(ant.x - bodyL * 3, ant.x + bodyL * 3)
   // idle poses ease in and out (eating = the groom pose, picking things up = the dig pose)
   ant.groom += ((na.act === 'groom' || na.act === 'feed' || na.act === 'eat' ? 1 : 0) - ant.groom) * Math.min(1, dt * 5)
   ant.dig += ((na.act === 'dig' || na.act === 'pick' || na.act === 'pickEgg' ? 1 : 0) - ant.dig) * Math.min(1, dt * 6)
   ant.chat += ((na.act === 'greet' || (na.act === 'meet' && na.touch) ? 1 : 0) - ant.chat) * Math.min(1, dt * 4)
   if (na.route) {
-    // walking a planned route; at its end the ant gets a normal wall line again
-    const rt = na.route
+    // walking a planned route
+    let rt = na.route
     const spd = P.antSpeed * P.routeSpeed * ant.m.speed
     na.routeT = (na.routeT ?? 0) + dt
-    if (na.routeLen === undefined) na.routeLen = Math.abs(rt.end - ant.x)
+    if (na.routeLen === undefined) na.routeLen = rt.legs.reduce((s, l) => s + Math.abs(l.by) + (l.drop ? spd : 0), 0)
+    if (rt.fall) {
+      // in the air, until it lands on the floor below; from there the way is planned again (the nest may have changed)
+      ant.rest(dt, Heff)
+      if (rt.fall.step(dt)) {
+        const p = rt.fall.at(ant.x)
+        const a = w.wall.near(p.x, p.y, [0, -1]) ?? rt.fall.to
+        na.surf = new WallLine(a, ant.x)
+        const r = planTo(w, na, rt.to, st, rt.up)
+        if (r) { na.route = rt = r; walkLeg(na) } else { rt.fall = null; rt.legs = [{ from: a, by: 0, drop: null }]; rt.end = ant.x }
+      }
+      const q = na.surf.at(ant.x)
+      na.px = q.x
+      na.py = q.y
+      return
+    }
     let done = ant.walkTo(dt, Heff, rt.end, 0, spd, bodyL * 0.3)
     // safety: an ant that is close enough along the line counts as arrived (the sideways drift of the body must not
     // keep it walking forever), and a route that takes far too long is ended where the ant is. Otherwise a job
     // (and its reservation at the world) could hang for ever.
     if (!done && Math.abs(rt.end - ant.x) < bodyL * 0.5) done = true
     if (!done && na.routeT > 6 + (3 * na.routeLen) / Math.max(1, spd)) { done = true; st.why['route timeout'] = (st.why['route timeout'] ?? 0) + 1 }
-    const q = rt.at(ant.x)
+    const q = na.surf.at(ant.x)
     if (dt > 0 && na.px) st.maxJump = Math.max(st.maxJump, Math.hypot(q.x - na.px, q.y - na.py))
     na.px = q.x
     na.py = q.y
+    if (done && rt.legs[0].drop) {
+      // the end of this wall: let go of the ceiling
+      rt.fall = new FallLine(na.surf, ant.x, rt.legs[0].drop, w.u * 40)
+      na.surf = rt.fall
+      st.falls++
+      return
+    }
     if (done) {
-      na.surf = new Surface(w, q.x, q.y, w.gr * 0.4, w.u * 0.4, ant.x)
       na.route = null
       na.routeT = 0
       na.routeLen = undefined
@@ -463,8 +376,8 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
       na.poll = 2
       const to = w.queenHome()
       if (to) {
-        const line = planTo(w, na, to, st)
-        if (line && line.length > 1) { startRoute(w, na, line, 'toHome', st); return }
+        const way = planTo(w, na, to, st)
+        if (way) { startRoute(na, way, 'toHome', st); return }
         na.poll = 5 // no way there now: try again later (the nest gives up after a while)
       }
     }
@@ -512,19 +425,26 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
         return
       }
       if (!to && idleTrip && role !== 'baby') {
-        // a spot at least 6 body lengths away
+        // a spot at least 6 body lengths away, if possible one it can walk to without dropping
         undo()
         const me = na.surf.at(ant.x)
-        for (let k = 0; k < 6 && !to; k++) {
+        for (let k = 0; k < 12; k++) {
           const s = w.idleSpot()
-          if (s && Math.hypot(s[0] - me.x, s[1] - me.y) > bodyL * 6) to = s
+          if (!s || Math.hypot(s[0] - me.x, s[1] - me.y) <= bodyL * 6) continue
+          to ??= s
+          const r = planTo(w, na, s, st)
+          if (r && r.legs.length === 1 && lengthOf(r) < 120 * w.u) { to = s; break }
         }
         if (!to) st.why['no spot'] = (st.why['no spot'] ?? 0) + 1
       }
       if (!to) undo() // reserved a job but no spot: give it back
-      const line = to ? planTo(w, na, to, st) : null
-      if (line && line.length > (job ? 0 : 1)) {
-        startRoute(w, na, line, job, st)
+      let way = to ? planTo(w, na, to, st) : null
+      if (to && job === 'haul') {
+        // either side of the shaft will do: the nearer one
+        for (const up of [[1, 0], [-1, 0]] as [number, number][]) { const o = planTo(w, na, to, st, up); if (o && (!way || lengthOf(o) < lengthOf(way))) way = o }
+      }
+      if (way) {
+        startRoute(na, way, job, st)
         return
       }
       if (to) {
@@ -545,7 +465,6 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
         na.touch = false
       } else {
         // where on my wall line is the mate? stop one body length short of it
-        na.surf.extend(ant.x - bodyL * 9, ant.x + bodyL * 9)
         const pw = o.surf.at(o.ant.x)
         let best = ant.x, bd = Infinity
         for (let k = -16; k <= 16; k++) {
@@ -650,7 +569,7 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
     if (na.home) {
       // the queen: mostly rests, now and then a few slow steps on her own floor
       if (Math.random() < 0.75) na.wait = (ANTV2.pause[0] + Math.random() * (ANTV2.pause[1] - ANTV2.pause[0])) * 3
-      na.target = na.home[0] + Math.random() * (na.home[1] - na.home[0])
+      na.target = ant.x + na.surf.free(ant.x, na.home[0] + Math.random() * (na.home[1] - na.home[0]) - ant.x)
     } else {
       // an idle ant: clean itself, or go and greet a mate nearby, else the usual walk / pause
       const roll = Math.random()
@@ -687,7 +606,7 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
         na.dir = ant.x > na.anchor ? -1 : 1
         tg = ant.x + na.dir * bodyL * (2 + Math.random() * 4)
       }
-      na.target = tg
+      na.target = ant.x + na.surf.free(ant.x, tg - ant.x) // (not into water)
     }
   }
   ant.walkTo(dt, Heff, na.target, 0, P.antSpeed * ant.m.speed, bodyL * 0.25 * ant.m.size)

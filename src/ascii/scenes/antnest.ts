@@ -13,8 +13,9 @@ import { crystalRgb, drawFloorGlow, mossLights } from './antlook_light'
 import { makeBeamFossils, setBeamFossilFx, drawBeamSparkles, type BeamFossilFx } from './antlook_beam_fossils'
 import { brickWall, drawLanterns, drawSilhouette, type DetailOpts } from './antlook_details'
 import { ANTV2, AntV2, Sparks, antV2Font, antV2Length, drawAntV2At, type Proj } from './antv2'
-import { Surface, newStats, stepBrain, type BrainAnt, type FieldLike, type NestWorld } from './antbrain'
-import { NestTiles, fieldFromTiles, tileDistances } from './nesttiles'
+import { newStats, newWall, stepBrain, type BrainAnt, type NestWorld } from './antbrain'
+import { NestWall, WallLine } from './nestwall'
+import { NestTiles, tileDistances } from './nesttiles'
 import { WaterSim } from './nestwater'
 import { NESTPLANTS, drawNestPlants } from './nestplants'
 import { babyTint, drawCarriedEgg, drawCarriedFood, drawClutch, drawEgg, drawPile, drawStack, type FoodLook } from './antfoodlook'
@@ -491,85 +492,6 @@ const BEVEL_RAMP = '.,:;-=+*'
 const lineChar = (dx: number, dy: number) =>
   Math.abs(dx) > 2 * Math.abs(dy) ? '-' : Math.abs(dy) > 2 * Math.abs(dx) ? '|' : dx * dy > 0 ? '\\' : '/'
 
-/** distance map of the open (dug) space: for every spot, how far the nearest soil is (nest px) */
-type Field = { gr: number; cols: number; rows: number; d: Float32Array }
-
-function openField(ns: Nest, g: number, lumpy: number, gr: number): Field {
-  const cols = Math.ceil(ns.W / gr) + 1, rows = Math.ceil(ns.H / gr) + 1
-  const cv = document.createElement('canvas')
-  cv.width = cols
-  cv.height = rows
-  const c = cv.getContext('2d', { willReadFrequently: true })!
-  c.setTransform(1 / gr, 0, 0, 1 / gr, 0, 0)
-  c.fillStyle = c.strokeStyle = '#fff'
-  c.lineCap = c.lineJoin = 'round'
-  for (const tn of ns.tunnels) {
-    const p = prog(g, tn.t0, tn.t1)
-    if (p <= 0) continue
-    const k = p * (tn.pts.length - 1)
-    for (let i = 0; i < Math.ceil(k); i++) {
-      const a = tn.pts[i], b = tn.pts[i + 1], f = Math.min(1, k - i)
-      c.lineWidth = a.r + b.r
-      c.beginPath()
-      c.moveTo(a.x, a.y)
-      c.lineTo(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
-      c.stroke()
-    }
-  }
-  for (const r of ns.rooms) {
-    const p = prog(g, r.t0, r.t1)
-    if (p <= 0) continue
-    c.beginPath()
-    roomPoly(r, p, lumpy).forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)))
-    c.closePath()
-    c.fill()
-  }
-  const img = c.getImageData(0, 0, cols, rows).data
-  const d = new Float32Array(cols * rows)
-  for (let i = 0; i < d.length; i++) d[i] = img[i * 4 + 3] > 110 ? 1e6 : 0
-  const dg = gr * Math.SQRT2
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    const i = y * cols + x
-    if (!d[i]) continue
-    let v = d[i]
-    if (x > 0) v = Math.min(v, d[i - 1] + gr)
-    if (y > 0) {
-      v = Math.min(v, d[i - cols] + gr)
-      if (x > 0) v = Math.min(v, d[i - cols - 1] + dg)
-      if (x < cols - 1) v = Math.min(v, d[i - cols + 1] + dg)
-    }
-    d[i] = v
-  }
-  for (let y = rows - 1; y >= 0; y--) for (let x = cols - 1; x >= 0; x--) {
-    const i = y * cols + x
-    if (!d[i]) continue
-    let v = d[i]
-    if (x < cols - 1) v = Math.min(v, d[i + 1] + gr)
-    if (y < rows - 1) {
-      v = Math.min(v, d[i + cols] + gr)
-      if (x < cols - 1) v = Math.min(v, d[i + cols + 1] + dg)
-      if (x > 0) v = Math.min(v, d[i + cols - 1] + dg)
-    }
-    d[i] = v
-  }
-  return { gr, cols, rows, d }
-}
-/** distance to the soil at (x, y) (smooth) */
-function fieldAt(F: Field, x: number, y: number) {
-  const fx = Math.max(0, Math.min(F.cols - 1.001, x / F.gr)), fy = Math.max(0, Math.min(F.rows - 1.001, y / F.gr))
-  const xi = Math.floor(fx), yi = Math.floor(fy), tx = fx - xi, ty = fy - yi
-  const i = yi * F.cols + xi
-  const a = F.d[i], b = F.d[i + 1], c = F.d[i + F.cols], e = F.d[i + F.cols + 1]
-  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + e * tx) * ty
-}
-/** direction away from the nearest wall (into the open space) */
-function fieldDir(F: Field, x: number, y: number): [number, number] {
-  const h = F.gr
-  const gx = fieldAt(F, x + h, y) - fieldAt(F, x - h, y), gy = fieldAt(F, x, y + h) - fieldAt(F, x, y - h)
-  const l = Math.hypot(gx, gy) || 1
-  return [gx / l, gy / l]
-}
-
 /** an ant in the nest = the brain's ant (antbrain.ts) + the queen's sparkles, which are only looks */
 type NestAnt = BrainAnt & { sparks?: Sparks; rh?: number; wasBaby?: boolean; ate?: boolean } // rh = the ant's own random number (0..1): its role comes from it
 /** the tile world of one panel: the grid the ants walk on, the water, and (in dig mode) what the colony digs now */
@@ -592,7 +514,7 @@ type TW = {
   dugCells: number
   A0: number // "amount dug" of the founding tunnel + room (for the mound size)
   stillKey: string // what the still picture was built from
-  fieldRev: number; fieldT: number
+  fieldRev: number; fieldW: number; fieldT: number // when the wall line was made: digs, water moves, sim time
   grid: { rev: number; g: GoalGrid; stone: Uint8Array; open: Uint8Array } | null
   reach: { rev: number; wrev: number; t: number; set: Set<number>; list: number[]; nest: number[] } | null
   antSeq: number; spawnAt: number // ants made so far (each gets its own role hash) / next time a new worker may come in
@@ -628,7 +550,7 @@ const newTW = (tiles: NestTiles, crys: Uint8Array, entX: number, top: number, di
   return {
   tiles, walk, pg: { cols: tiles.cols, rows: tiles.rows, cw: tiles.cw, lh: tiles.lh, open: walk, water: tiles.water }, crys, entX, top, digging, key, sim: null, rev: 0, wrev: 0, clock: 0, simAcc: 0,
   goal: null, goalsDone: 0, nextId: 1, planAt: 0, rand: rng(ANTNEST.seed * 131 + 7), rand2: rng(ANTNEST.seed * 7 + 1),
-  delivered: 0, dugCells: 0, A0, stillKey: '', fieldRev: -1, fieldT: -1, grid: null, reach: null, face: null,
+  delivered: 0, dugCells: 0, A0, stillKey: '', fieldRev: 0, fieldW: 0, fieldT: -1, grid: null, reach: null, face: null,
   antSeq: 0, spawnAt: 0, food: [], foodSeq: 1, stack: null, stored: 0,
   queen: { mode: '', t: 0, eggs: 0, egg: null, feedReserved: false, eggReserved: false }, nursery: null, carriedEggs: 0,
   cnt: { dropped: 0, fedQueen: 0, eaten: 0, eggsLaid: 0, hatched: 0, born: 0 },
@@ -870,16 +792,18 @@ const goalOpts = (tw: TW): GoalOpts => {
   }
 }
 
-/** what the ants' brain (antbrain.ts) gets to know about this nest: all of it comes from the tile world + the distance
- *  field made from it. If the map design changes, this is the one place that must keep giving the same answers. */
-type FieldHold = { F: Field } // the distance field changes while the ants dig: everything reads the current one through this
-const likeOf = (h: FieldHold): FieldLike => ({ dist: (x, y) => fieldAt(h.F, x, y), dir: (x, y) => fieldDir(h.F, x, y) })
-function worldOf(h: FieldHold, u: number, tw: TW, ants: () => BrainAnt[], digOn: boolean): NestWorld {
+/** what the ants' brain (antbrain.ts) gets to know about this nest: all of it comes from the tile world + the line
+ *  around it (nestwall.ts). If the map design changes, this is the one place that must keep giving the same answers. */
+type WallHold = { wall: NestWall } // the line around the nest changes while the ants dig: everything reads the current one through this
+const wallFrom = (tw: TW) => {
+  const T = tw.tiles
+  // (dig mode: the ground line outside belongs to it, the ants walk there too)
+  return new NestWall({ cols: T.cols, rows: T.rows, cw: T.cw, lh: T.lh, open: tw.walk, water: T.water, minY: tw.digging ? (T.skyRows - 2) * T.lh : (T.skyRows + 1) * T.lh })
+}
+function worldOf(h: WallHold, u: number, tw: TW, ants: () => BrainAnt[], digOn: boolean): NestWorld {
   const T = tw.tiles
   return {
-    ...likeOf(h), u, gr: h.F.gr, get ants() { return ants() }, digOn,
-    // the route is made of surface cells (the brain smooths it and sticks it to the wall)
-    path: (from, to) => findPath(tw.pg, from, to),
+    u, get wall() { return h.wall }, get ants() { return ants() }, digOn,
     idleSpot: (near, radius) => {
       const r = reachOf(tw)
       const list = digOn ? r.nest : r.list // dig mode: only spots inside the nest, never on the ground outside
@@ -1075,8 +999,7 @@ type Anim = {
   u: number // 1 % of the nest (world px)
   ants: NestAnt[]
   world: NestWorld | null // the nest as the ants' brain sees it
-  field: Field | null
-  hold: FieldHold | null
+  hold: WallHold | null
   tw: TW | null // the tile world (ants walk on it; in dig mode it is dug live)
   bevel: ((x: number, y: number) => number) | null // inner slope light of a letter cell (water letters use it)
   crys: { x: number; y: number; ch: string; ph: number; tip: boolean; cph: number }[] // cph = phase of its cluster (v2: picks the red clusters)
@@ -1141,7 +1064,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   let W = 0, H = 0, dpr = 1, lastKey = '', raf = 0, playing = false, lastT = 0, lastDraw = 0
   let nest: Nest | null = null, nestKey = ''
   let anims: Anim[] = []
-  const antCache = new Map<string, { ants: NestAnt[]; hold: FieldHold }>()
+  const antCache = new Map<string, { ants: NestAnt[]; hold: WallHold }>()
   let cw = 3, lh = 5
 
   const resize = () => {
@@ -1265,13 +1188,15 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
 
   /** a new worker: it stands on the ground near the entrance and walks in (the brain plans its first trip at once) */
   const spawnWorker = (a: Anim, tw: TW) => {
-    const hold = a.hold!, F = hold.F
+    const wall = a.hold!.wall
     const k = tw.antSeq++
     const uW = a.u, Heff = (S.antSize * uW) / antV2Length()
     const side = tw.rand2() < 0.5 ? -1 : 1
     const x = Math.min(tw.tiles.cols * tw.tiles.cw - 4 * tw.tiles.cw, Math.max(4 * tw.tiles.cw, tw.entX + side * uW * (5 + tw.rand2() * 9)))
     const y = (tw.tiles.skyRows - 0.5) * tw.tiles.lh
-    const surf = new Surface(likeOf(hold), x, y, F.gr * 0.4, uW * 0.4)
+    const spot = wall.near(x, y, [0, -1])
+    if (!spot) return
+    const surf = new WallLine(spot, 0)
     const ant = new AntV2()
     const dir: 1 | -1 = side > 0 ? -1 : 1 // facing the entrance
     ant.place(0, 0, dir > 0 ? 0 : Math.PI, Heff)
@@ -1284,13 +1209,15 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   }
   /** an egg hatched: a small pale baby stands at the nursery (it eats, grows, then gets a role: the brain does that) */
   const spawnBaby = (a: Anim, tw: TW) => {
-    const hold = a.hold!, F = hold.F
+    const wall = a.hold!.wall
     const k = tw.antSeq++
     const uW = a.u, Heff = (S.antSize * uW) / antV2Length()
     const sp = nurseryStand(tw, a.ants)
     const nu = tw.nursery
     if (!sp || !nu) return false
-    const surf = new Surface(likeOf(hold), sp[0], sp[1], F.gr * 0.4, uW * 0.4)
+    const spot = wall.near(sp[0], sp[1], [0, -1])
+    if (!spot) return false
+    const surf = new WallLine(spot, 0)
     const ant = new AntV2()
     ant.grow = 0.45
     const dir: 1 | -1 = tw.rand2() < 0.5 ? 1 : -1
@@ -1387,7 +1314,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     }
   }
 
-  /** one frame of the dig world: water steps (20 / s), goals, a fresh distance field for the ants */
+  /** one frame of the dig world: water steps (20 / s), goals, a fresh wall line for the ants */
   const tickDig = (a: Anim, dt: number) => {
     const tw = a.tw
     if (!tw || !tw.digging) return
@@ -1420,23 +1347,19 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
       } else tw.planAt = tw.clock + 1
     }
     const hold = a.hold
-    if (hold && tw.fieldRev !== tw.rev && tw.clock - tw.fieldT >= 0.1) {
+    if (hold && (tw.fieldRev !== tw.rev || tw.fieldW !== tw.wrev) && tw.clock - tw.fieldT >= 0.25) {
       tw.fieldRev = tw.rev
+      tw.fieldW = tw.wrev
       tw.fieldT = tw.clock
-      const uW = a.u
-      hold.F = fieldFromTiles(tw.pg, Math.max(1, uW * 0.4))
-      a.field = hold.F
-      for (const na of a.ants) if (!na.route) {
-        const q = na.surf.at(na.ant.x)
-        na.surf = new Surface(likeOf(hold), q.x, q.y, hold.F.gr * 0.4, uW * 0.4, na.ant.x)
-      }
+      hold.wall = wallFrom(tw)
+      for (const na of a.ants) newWall(a.world!, na, dbg)
     }
   }
 
   /** one panel (nest at growth g) at x0, width pw: still letters into `sctx`, returns the moving parts */
   const panel = (x0: number, pw: number, g: number, label: string, view?: View, gw = pw): Anim => {
     const ph = H
-    const anim: Anim = { x0, w: pw, water: [], crys: [], lights: [], lamps: [], ants: [], world: null, field: null, hold: null, tw: null, bevel: null, repaint: null, cols: 0, rows: 0, cw: 1, lh: 1, kind: new Uint8Array(0), cellCh: [], z: 1, vx: 0, vy: 0, u: 1 }
+    const anim: Anim = { x0, w: pw, water: [], crys: [], lights: [], lamps: [], ants: [], world: null, hold: null, tw: null, bevel: null, repaint: null, cols: 0, rows: 0, cw: 1, lh: 1, kind: new Uint8Array(0), cellCh: [], z: 1, vx: 0, vy: 0, u: 1 }
     const shapeKey = JSON.stringify([gw, ph, S.seed, S.surface, S.wild, S.chambers, S.down, S.wander, S.loops, S.roomSize, S.roomFlat, S.floorFlat, S.depthShrink, S.corridor, S.corridorLen,
       S.stones, S.stoneSize, S.crystals, S.crystalSize, S.pools, S.poolSize, S.poolFill])
     if (!nest || shapeKey !== nestKey) {
@@ -1653,26 +1576,27 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     if (lines) {
       const uW = Math.min(base.W, base.H) / 100
       // the ants live in nest coordinates: moving the camera keeps them walking. While they dig, the tiles change all the
-      // time, so growth is not part of the key then (the same ants stay, the field + their wall lines are renewed in tickDig)
+      // time, so growth is not part of the key then (the same ants stay, their wall line is renewed in tickDig)
       const ck = `${nestKey}|${digMode ? 'dig' : g.toFixed(3)}|${x0}|${digMode ? '' : S.ants}|${S.antSize}` // dig mode: the ant count changes live (syncAnts)
       const twA = tw ?? staticTW(base, g, gw, ph)
       anim.tw = twA
       const old = antCache.get(ck)
-      let hold: FieldHold
+      let hold: WallHold
       const mkWorld = () => worldOf(hold, uW, twA, () => anim.ants, digMode)
       if (old) {
         anim.ants = old.ants
         hold = old.hold
       } else {
-        const field = digMode ? fieldFromTiles(twA.pg, Math.max(1, uW * 0.4)) : openField(base, g, S.lumpy, Math.max(1, uW * 0.4))
-        hold = { F: field }
+        hold = { wall: wallFrom(twA) }
         const Heff = (S.antSize * uW) / antV2Length()
         const world = mkWorld()
         for (let k = 0; !S.surfaceStart && k < Math.round(S.ants); k++) {
           // start on a surface spot the colony can reach (floor, wall, ceiling)
           const sp = world.idleSpot()
           if (!sp) break
-          const surf = new Surface(likeOf(hold), sp[0], sp[1], field.gr * 0.4, uW * 0.4)
+          const spot = hold.wall.near(sp[0], sp[1])
+          if (!spot) break
+          const surf = new WallLine(spot, 0)
           const ant = new AntV2()
           const dir: 1 | -1 = hash(k, 6) < 0.5 ? 1 : -1
           ant.place(0, 0, dir > 0 ? 0 : Math.PI, Heff)
@@ -1687,18 +1611,20 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
         ns.rooms.forEach((r, k) => { if (fin.has(r) && (qi < 0 || base.rooms[k].cy > base.rooms[qi].cy)) qi = k })
         if (qi >= 0 && !S.surfaceStart) {
           const r = base.rooms[qi]
-          let x = r.cx, y = r.cy
-          for (let i = 0; i < 400 && fieldAt(field, x, y) > field.gr; i++) y += field.gr * 0.5
-          const surf = new Surface(likeOf(hold), x, y, field.gr * 0.4, uW * 0.4)
+          let y = r.cy
+          while (y < base.H && twA.walk[twA.tiles.cellAt(r.cx, y)]) y++
+          const spot = hold.wall.near(r.cx, y, [0, -1])
+          if (spot) {
+          const surf = new WallLine(spot, 0)
           const ant = new AntV2()
           ant.queen = true
           ant.place(0, 0, hash(qi, 3) < 0.5 ? 0 : Math.PI, Heff)
           anim.ants.unshift({ ant, surf, target: 0, dir: 1, wait: 1, home: [-r.a * 0.45, r.a * 0.45], route: null, trip: 1e9, anchor: 0, px: 0, py: 0 })
+          }
         }
         if (antCache.size > 12) antCache.clear()
         antCache.set(ck, { ants: anim.ants, hold })
       }
-      anim.field = hold.F
       anim.hold = hold
       anim.bevel = (x, y) => (x >= 0 && y >= 0 && x < cols && y < rows ? bevelB(x, y, y * cols + x) : 0)
       // the ants' brain sees the nest only through this
@@ -2176,7 +2102,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     ctx.globalCompositeOperation = 'source-over'
   }
 
-  const frames = new WeakMap<AntV2, { x: number; y: number; ux: number; uy: number; dis: number }>() // last drawn frame of each ant
+  const frames = new WeakMap<AntV2, { x: number; y: number; ang: number }>() // last drawn frame of each ant
   const dbg = { ...newStats(), sim: (_sec: number) => ({}) as unknown, traceOn: false, trace: undefined as { i: number; x: number; y: number; tx: number; ty: number; ux: number; uy: number; rux: number; ruy: number }[] | undefined }
   ;(globalThis as unknown as { __antDbg: typeof dbg }).__antDbg = dbg
 
@@ -2293,7 +2219,9 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     const Heff = (S.antSize * a.u) / antV2Length()
     for (const na of a.ants) {
       const ant = na.ant
-      const q0 = na.surf.at(ant.x)
+      const sl = na.slip ?? [0, 0]
+      const onWall = (x: number) => { const p = na.surf.at(x); return { ...p, x: p.x + sl[0], y: p.y + sl[1] } }
+      const q0 = onWall(ant.x)
       const sx = a.x0 + (q0.x - a.vx) * a.z, sy = (q0.y - a.vy) * a.z
       if (sx < a.x0 - antL * 2 || sx > a.x0 + a.w + antL * 2 || sy < -antL * 2 || sy > H + antL * 2) continue
       if (antL < 12) {
@@ -2315,34 +2243,25 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
       // Only the feet sit exactly on the surface (blended by height: feet on it, body rigid).
       const yOff = (ANTV2.reach * ANTV2.legLength * Heff * ant.m.legs + ANTV2.bodySize * Heff * 0.3) * ant.m.size
       const half = ((S.antSize * a.u) / 2) * ant.m.size
-      const qc = na.surf.at(ant.x), qa = na.surf.at(ant.x - half), qb = na.surf.at(ant.x + half)
-      let tx = qb.x - qa.x, ty = qb.y - qa.y
-      const tl = Math.hypot(tx, ty)
-      if (tl < 1e-3) { tx = qc.tx; ty = qc.ty } else { tx /= tl; ty /= tl }
-      // "up" = across the line; its sign follows the LAST frame (in a narrow corridor the wall direction jumps
-      // between the two walls and the ant flipped up / down), then it eases to the new value
-      let ux = -ty, uy = tx
-      if (ux * qc.ux + uy * qc.uy < 0) { ux = -ux; uy = -uy } // what the wall says
+      const qc = onWall(ant.x), qa = onWall(ant.x - half), qb = onWall(ant.x + half)
+      // the direction = from the surface under its back to the surface under its front. On a sharp tip these two are nearly
+      // the same place: there the line's own direction counts. "Up" is always the same side of the line (see nestwall.ts),
+      // so the ant cannot flip to the other side of the floor.
+      const cdx = qb.x - qa.x, cdy = qb.y - qa.y, w0 = Math.max(0, 0.6 - Math.hypot(cdx, cdy) / Math.max(1e-6, 2 * half)) * 2 * half
+      const aim = Math.atan2(cdy + qc.ty * w0, cdx + qc.tx * w0)
       const fr = frames.get(ant)
-      let dis = 0
+      let ang = aim
       if (fr && Math.hypot(fr.x - qc.x, fr.y - qc.y) < antL * 3 / a.z) {
-        if (ux * fr.ux + uy * fr.uy < 0) {
-          // the wall says the other side. A short flicker (corridor middle, under 1 s) is ignored; if it lasts, the ant really
-          // stands on the other wall / the ceiling now: take it at once
-          dis = fr.dis + dt
-          if (dis < 1) { ux = -ux; uy = -uy } else dis = 0
-        }
-        if (dis > 0 || ux * fr.ux + uy * fr.uy >= 0) {
-          const k = 1 - Math.exp(-Math.min(0.1, dt) * 14)
-          ux = fr.ux + (ux - fr.ux) * k
-          uy = fr.uy + (uy - fr.uy) * k
-          const d = ux * tx + uy * ty
-          ux -= tx * d; uy -= ty * d
-          const l = Math.hypot(ux, uy) || 1
-          ux /= l; uy /= l
-        }
+        const d = Math.atan2(Math.sin(aim - fr.ang), Math.cos(aim - fr.ang)) // (turns the short way, never jumps)
+        ang = fr.ang + d * (1 - Math.exp(-Math.min(0.1, dt) * 14))
       }
-      frames.set(ant, { x: qc.x, y: qc.y, ux, uy, dis })
+      const tx = Math.cos(ang), ty = Math.sin(ang), ux = ty, uy = -tx
+      frames.set(ant, { x: qc.x, y: qc.y, ang })
+      // in a hollow (floor -> wall) the stiff body would cut into the soil: lift it until its whole length is over the line
+      let lift = 0
+      for (let k = -1.2; k <= 1.21; k += 0.4) { const p = onWall(ant.x + half * k); lift = Math.max(lift, (p.x - qc.x) * ux + (p.y - qc.y) * uy) }
+      lift = Math.min(lift, half)
+      const bx = qc.x + ux * lift, by = qc.y + uy * lift
       const bh = ANTV2.bodyHeight * ANTV2.legLength * Heff * ant.m.size * ant.m.legs
       const footLift = ANTV2.footLift * ANTV2.legLength * Heff * ant.m.size * ant.m.legs
       const pj: Proj = {
@@ -2350,14 +2269,13 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
         k: a.z,
         pt: (x, y, z) => {
           const up = z + (y + yOff) * ANTV2.sideTilt
-          const rx = qc.x + tx * (x - ant.x) + ux * up, ry = qc.y + ty * (x - ant.x) + uy * up
+          const rx = bx + tx * (x - ant.x) + ux * up, ry = by + ty * (x - ant.x) + uy * up
           const w = clamp01(z / Math.max(1e-6, bh * 0.7))
           let px = rx, py = ry
           if (w < 1) {
-            const q = na.surf.at(x)
-            // the wall's own "away" direction at this foot, unless it points the other way (corridor): then the body's
+            const q = onWall(x)
             let qx = q.ux, qy = q.uy
-            if (qx * ux + qy * uy < 0.3) { qx = ux; qy = uy }
+            if (qx * ux + qy * uy < 0.3) { qx = ux; qy = uy } // round a sharp corner: the body's direction
             const upF = up + footLift * (1 - w) // feet stand a little off the line: the letters never poke into the floor
             px = q.x + qx * upF + (rx - q.x - qx * upF) * w
             py = q.y + qy * upF + (ry - q.y - qy * upF) * w
@@ -2418,10 +2336,12 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
         for (const na of a.ants) {
           if (!na.route) continue
           ctx.beginPath()
-          na.route.pts.forEach((p, i) => {
+          const rs = na.ant.x, n = Math.ceil(Math.abs(na.route.end - rs) / 2)
+          for (let i = 0; i <= n; i++) {
+            const p = na.surf.at(rs + ((na.route.end - rs) * i) / Math.max(1, n))
             const x = a.x0 + (p.x - a.vx) * a.z, y = (p.y - a.vy) * a.z
             if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y)
-          })
+          }
           ctx.stroke()
         }
       }
@@ -2544,7 +2464,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     const grid = tw && tw.digging ? goalGridOf(tw) : null
     return {
       view: S.view, digOn: S.digOn, growth: +S.growth.toFixed(3), bites: dbg.bites, delivered: dbg.delivered, planned: dbg.planned, failed: dbg.failed, arrived: dbg.arrived,
-      maxJump: +dbg.maxJump.toFixed(1), maxGap: +dbg.maxGap.toFixed(1), pts: dbg.pts, air: dbg.air, soil: dbg.soil, soilBy: dbg.soilBy, acts: dbg.acts, why: dbg.why, fails: dbg.fails,
+      maxJump: +dbg.maxJump.toFixed(1), falls: dbg.falls, acts: dbg.acts, why: dbg.why,
       onRoute: ants.filter((n) => n.route).length, ants: ants.length,
       tiles: T ? { cols: T.cols, rows: T.rows, open: T.openCount(), water: T.waterCount(), soil: T.soilCount() } : null,
       dug: tw?.dugCells ?? 0, pellets: tw?.delivered ?? 0, goalsDone: tw?.goalsDone ?? 0,
@@ -2675,6 +2595,8 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     callQueen: () => { queenWanted = true },
     /** marketing reel: the running nest (camera, ants, world), a fresh start, the colony living without drawing */
     reel: {
+      /** a way through the open space for the camera (surface cells) */
+      path: (from: [number, number], to: [number, number]) => (anims[0]?.tw ? findPath(anims[0].tw.pg, from, to) : null),
       anim: () => anims[0],
       /** the living ants alone (clear background), as a camera at (vx, vy) with zoom z sees them */
       ants: (g: CanvasRenderingContext2D, v: { x: number; y: number; z: number }, t: number, dt: number) => {

@@ -163,29 +163,3 @@ export function tileDistances(t: OpenGrid): { dist: Float32Array; dIn: Float32Ar
   chamfer(dIn, open, cols, rows, cw, lh)
   return { dist, dIn }
 }
-
-/** The ants' distance field: a coarse grid with spacing `gr` px; d = px from that point to the nearest soil
- *  (0 in soil, 1e6 if nothing is soil). The open mask is smoothed first (bilinear sampling of the cell mask,
- *  threshold 0.43) so the wall lines are not stair-stepped. Same shape as openField() in antnest.ts. */
-export function fieldFromTiles(t: OpenGrid, gr: number): { gr: number; cols: number; rows: number; d: Float32Array } {
-  const W = t.cols * t.cw, H = t.rows * t.lh
-  const cols = Math.ceil(W / gr) + 1, rows = Math.ceil(H / gr) + 1
-  const d = new Float32Array(cols * rows)
-  const { open } = t
-  for (let y = 0; y < rows; y++) {
-    // position in cell units, cell centres sit at whole numbers; clamp so the edge cells repeat outwards
-    const v = Math.max(0, Math.min(t.rows - 1, (y * gr) / t.lh - 0.5))
-    const y0 = Math.min(t.rows - 2 < 0 ? 0 : t.rows - 2, Math.floor(v)), y1 = Math.min(t.rows - 1, y0 + 1)
-    const ty = v - y0
-    for (let x = 0; x < cols; x++) {
-      const u = Math.max(0, Math.min(t.cols - 1, (x * gr) / t.cw - 0.5))
-      const x0 = Math.min(t.cols - 2 < 0 ? 0 : t.cols - 2, Math.floor(u)), x1 = Math.min(t.cols - 1, x0 + 1)
-      const tx = u - x0
-      const a = open[y0 * t.cols + x0] * (1 - tx) + open[y0 * t.cols + x1] * tx
-      const b = open[y1 * t.cols + x0] * (1 - tx) + open[y1 * t.cols + x1] * tx
-      d[y * cols + x] = a * (1 - ty) + b * ty > 0.43 ? 1e6 : 0
-    }
-  }
-  chamfer(d, null, cols, rows, gr, gr)
-  return { gr, cols, rows, d }
-}

@@ -6,7 +6,7 @@
 
 import nestSrc from '../src/ascii/scenes/antnest.ts?raw'
 import brainSrc from '../src/ascii/scenes/antbrain.ts?raw'
-import pathSrc from '../src/ascii/scenes/nestpath.ts?raw'
+import wallSrc from '../src/ascii/scenes/nestwall.ts?raw'
 import antSrc from '../src/ascii/scenes/antv2.ts?raw'
 import { C, stripComments, tokenize, type Tok } from './codePanel'
 import { frameBox } from './vizPanels'
@@ -18,8 +18,8 @@ const SIZE = 22, LINE = 35, CH = SIZE * 0.6, NUM = 78
 const JUMP = 0.55 // seconds
 const GLIDE = 9 // lines
 
-type FileId = 'antnest.ts' | 'antbrain.ts' | 'nestpath.ts' | 'antv2.ts'
-const FILES = Object.fromEntries(([['antnest.ts', nestSrc], ['antbrain.ts', brainSrc], ['nestpath.ts', pathSrc], ['antv2.ts', antSrc]] as [FileId, string][])
+type FileId = 'antnest.ts' | 'antbrain.ts' | 'nestwall.ts' | 'antv2.ts'
+const FILES = Object.fromEntries(([['antnest.ts', nestSrc], ['antbrain.ts', brainSrc], ['nestwall.ts', wallSrc], ['antv2.ts', antSrc]] as [FileId, string][])
   .map(([f, src]) => { const code = stripComments(src); return [f, { lines: code.split('\n'), toks: tokenize(code) }] })) as Record<FileId, { lines: string[]; toks: Tok[][] }>
 
 /** at = the function's first line, from..to = the lines the cursor walks, call = the call that lights up, sec = share of time */
@@ -36,8 +36,8 @@ const STEPS: Step[] = [
   // it decides, finds its way
   { file: 'antbrain.ts', fn: 'stepBrain', at: /^export function stepBrain/, from: /if \(role === 'forager'\)/, to: /w\.queenWants\(\)/, sec: 2.3 },
   { file: 'antbrain.ts', fn: 'stepBrain', at: /^export function stepBrain/, from: /if \(!to\) undo\(\)/, to: /planTo\(w, na, to, st\) : null/, call: 'planTo', sec: 1.1 },
-  { file: 'antbrain.ts', fn: 'planTo', at: /^function planTo/, from: /^function planTo/, to: /w\.path\(/, call: 'path', sec: 1.2 },
-  { file: 'nestpath.ts', fn: 'findPath', at: /^export function findPath/, from: /while \(b\.hn > 0\)/, to: /heapPush\(b, ng/, call: 'heapPush', sec: 2.4 },
+  { file: 'antbrain.ts', fn: 'planTo', at: /^function planTo/, from: /^function planTo/, to: /w\.wall\.way\(a, b\)/, call: 'way', sec: 1.2 },
+  { file: 'nestwall.ts', fn: 'way', at: /^ {2}way\(from/, from: /let at = from/, to: /legs\.push\(\{ from: at, by: this\.along\(at\.loop, at\.s, to\.s\)/, call: 'along', sec: 2.4 },
   // it walks
   { file: 'antbrain.ts', fn: 'stepBrain', at: /^export function stepBrain/, from: /if \(na\.route\) \{/, to: /ant\.walkTo\(dt, Heff, rt\.end/, call: 'walkTo', sec: 1.5 },
   { file: 'antv2.ts', fn: 'walkTo', at: /^ {2}walkTo\(/, from: /const want = Math\.atan2/, to: /this\.stepLegs\(dt, H, v\)/, call: 'stepLegs', sec: 1.6 },
