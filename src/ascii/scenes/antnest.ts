@@ -86,6 +86,9 @@ export const ANTNEST = {
   idleMeet: 0.2, // ... that it goes to a mate in the same room and touches antennae
   // digging: the nest grows only from the ants' work (view 'one' / 'zoom')
   digOn: false,
+  surfaceStart: false, // dig mode: start with solid ground (nothing dug); the queen walks in from the surface, workers come out one by one
+  shaft: 1, // surfaceStart: how much of the entrance shaft is open at the start (0..1)
+  workerEvery: 8, // surfaceStart: seconds between new workers coming out of the ground (until `ants` of them)
   showLabel: true, // the small caption on top of the picture (the app turns it off)
   diggers: 0.4, // part of the ants that dig (each ant has ONE role: digger, forager, nurse or idle)
   foragers: 0.3, // part of the ants that fetch food from the ground and stack it in the nest
@@ -347,7 +350,8 @@ export function genNest(W: number, H: number, seed: number): Nest {
 }
 
 /** growth where the founding tunnel + room are dug: the ants start digging from here */
-const digStartOf = (n: Nest) => Math.max(n.tunnels[0].t1, n.rooms[0].t1) + 0.005
+// surfaceStart: only the first part of the entrance shaft is open (a place for the workers to start digging from)
+const digStartOf = (n: Nest) => (ANTNEST.surfaceStart ? n.tunnels[0].t0 + (n.tunnels[0].t1 - n.tunnels[0].t0) * ANTNEST.shaft : Math.max(n.tunnels[0].t1, n.rooms[0].t1) + 0.005)
 
 type View = { z: number; vx: number; vy: number }
 /** the nest seen through a camera: every position and size scaled to screen pixels */
@@ -1124,6 +1128,13 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     const cols = Math.floor(gw / cw), rows = Math.floor(ph / lh)
     let amount = 0
     const open = maskOf(cols, rows, gw, ph, (m) => { amount = drawDug(m, base, g) })
+    if (S.surfaceStart) {
+      // a small oval starting room under the shaft: the workers need a few cells of room to start digging from
+      const cc = Math.round(base.entX / cw), cr = Math.floor(base.top / lh) + 8, rx = 7, ry = 3.5
+      for (let y = Math.max(0, Math.floor(cr - ry)); y <= Math.min(rows - 1, Math.ceil(cr + ry)); y++)
+        for (let x = Math.max(0, cc - rx); x <= Math.min(cols - 1, cc + rx); x++)
+          if (((x - cc) / rx) ** 2 + ((y - cr) / ry) ** 2 <= 1) open[y * cols + x] = 1
+    }
     const stone = maskOf(cols, rows, gw, ph, (m) => { for (const st of base.stones) fillPoly(m, blobPoly(st, 0.9)) })
     const crys = new Uint8Array(cols * rows)
     for (const cl of base.crystals) for (const sh of cl.shards) {
@@ -1218,7 +1229,21 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     if (!tw || !tw.digging || !a.hold) return
     const want = Math.max(0, Math.round(S.ants))
     const workers = a.ants.filter((n) => !n.ant.queen)
-    if (S.breed) {
+    if (S.surfaceStart) {
+      // the colony starts on the ground: the queen (when called) stands at the entrance, then workers come out one by one
+      if (queenWanted && !a.ants.some((n) => n.ant.queen)) {
+        spawnWorker(a, tw)
+        const q = a.ants[a.ants.length - 1]
+        q.ant.queen = true
+        q.trip = 1e9
+        q.home = null
+        q.wait = 1
+        tw.spawnAt = tw.clock + 4
+      } else if (queenWanted && workers.length < want && tw.clock >= tw.spawnAt) {
+        spawnWorker(a, tw)
+        tw.spawnAt = tw.clock + Math.max(1, S.workerEvery)
+      }
+    } else if (S.breed) {
       // breeding: `ants` is only the starting number. New ants come from eggs; nothing is added or removed here.
     } else if (workers.length < want) {
       if (tw.clock >= tw.spawnAt) { spawnWorker(a, tw); tw.spawnAt = tw.clock + 0.6 }
@@ -1555,7 +1580,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         hold = { F: field }
         const Heff = (S.antSize * uW) / antV2Length()
         const world = mkWorld()
-        for (let k = 0; k < Math.round(S.ants); k++) {
+        for (let k = 0; !S.surfaceStart && k < Math.round(S.ants); k++) {
           // start on a surface spot the colony can reach (floor, wall, ceiling)
           const sp = world.idleSpot()
           if (!sp) break
@@ -1572,7 +1597,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         // the queen: on the floor of the deepest finished room, among her eggs
         let qi = -1
         ns.rooms.forEach((r, k) => { if (fin.has(r) && (qi < 0 || base.rooms[k].cy > base.rooms[qi].cy)) qi = k })
-        if (qi >= 0) {
+        if (qi >= 0 && !S.surfaceStart) {
           const r = base.rooms[qi]
           let x = r.cx, y = r.cy
           for (let i = 0; i < 400 && fieldAt(field, x, y) > field.gr; i++) y += field.gr * 0.5
@@ -2330,6 +2355,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       lastDraw = t
     }
   }
+  let queenWanted = false // surfaceStart: the farm has a queen
   let speedMul = 1 // the app's boost: everything in the nest runs this much faster
   // test helper (no animation frames needed): run the nest for `sec` seconds in 0.05 s steps
   let simT = 1000
@@ -2476,6 +2502,8 @@ export function startAntNest(canvas: HTMLCanvasElement) {
       tw.queen.egg = [p.x, p.y]
       return true
     },
+    /** surfaceStart: the queen comes in now (then the workers) */
+    callQueen: () => { queenWanted = true },
     setSpeed: (m: number) => { speedMul = Math.max(0.1, Math.min(4, m)) },
     play: () => {
       S.view = 'one'

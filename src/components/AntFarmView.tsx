@@ -29,20 +29,27 @@ export default function AntFarmView({ farm, others, onLeave }: Props) {
     return () => window.clearInterval(t)
   }, [farm.boostUntil])
 
-  // the nest starts when the queen is there
+  // the ground is there from the start (solid soil, nothing dug); the queen comes later
   useEffect(() => {
     const c = canvas.current
-    if (!c || !hasQueen) return
+    if (!c) return
     ANTNEST.showLabel = false
-    ANTNEST.ants = 6 // her first workers
+    ANTNEST.surfaceStart = true // the queen walks in from the surface, workers come out and dig
+    ANTNEST.ants = 6 // how many workers come out one by one
     const run = startAntNest(c)
     runRef.current = run
     run.digFromStart()
+    if (farmRef.current.queenAt > 0) run.callQueen()
     if (import.meta.env.DEV) (window as unknown as { __antRun?: typeof run }).__antRun = run
     return () => {
       runRef.current = null
       run.stop()
     }
+  }, [])
+
+  // the queen was bought: she comes in at the surface
+  useEffect(() => {
+    if (hasQueen) runRef.current?.callQueen()
   }, [hasQueen])
 
   // her first egg, and the food on the ground (each pile once, at its own spot); both wait until the nest world is ready
@@ -85,8 +92,10 @@ export default function AntFarmView({ farm, others, onLeave }: Props) {
           Leave
         </button>
       </div>
-      <div className="env-stage">{hasQueen && <canvas ref={canvas} className="env-canvas" />}</div>
-      {!hasQueen && <div className="env-note">the ant farm is empty · buy a queen in $ spend</div>}
+      <div className="env-stage">
+        <canvas ref={canvas} className="env-canvas" />
+      </div>
+      {!hasQueen && <div className="env-note">no ants yet · buy a queen in $ spend</div>}
     </div>
   )
 }

@@ -195,7 +195,7 @@ export default function Shop(p: Props) {
           </div>
           {(
             [
-              ['queen', af.queen, 'a queen: her first workers dig the nest, she lays eggs when fed (one egg waits next to her)'],
+              ['queen', af.queen, 'a queen: she comes in at the surface with one egg; workers come out one by one and dig the nest'],
               ['food', af.food, 'food: a pile appears at a random spot above the ground'],
               ['boost', af.boost, 'boost: everything in the nest runs 2x faster for 30 seconds'],
             ] as [string, AntItem, string][]
