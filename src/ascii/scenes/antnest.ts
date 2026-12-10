@@ -2019,7 +2019,7 @@ export function startAntNest(canvas: HTMLCanvasElement) {
     ctx.globalCompositeOperation = 'source-over'
   }
 
-  const frames = new WeakMap<AntV2, { x: number; y: number; ux: number; uy: number }>() // last drawn frame of each ant
+  const frames = new WeakMap<AntV2, { x: number; y: number; ux: number; uy: number; dis: number }>() // last drawn frame of each ant
   const dbg = { ...newStats(), sim: (_sec: number) => ({}) as unknown, traceOn: false, trace: undefined as { i: number; x: number; y: number; tx: number; ty: number; ux: number; uy: number; rux: number; ruy: number }[] | undefined }
   ;(globalThis as unknown as { __antDbg: typeof dbg }).__antDbg = dbg
 
@@ -2241,18 +2241,27 @@ export function startAntNest(canvas: HTMLCanvasElement) {
         // "up" = across the line; its sign follows the LAST frame (in a narrow corridor the wall direction jumps
         // between the two walls and the ant flipped up / down), then it eases to the new value
         let ux = -ty, uy = tx
+        if (ux * qc.ux + uy * qc.uy < 0) { ux = -ux; uy = -uy } // what the wall says
         const fr = frames.get(ant)
-        if (fr && Math.hypot(fr.x - qc.x, fr.y - qc.y) < antL * 3 / a.z + 40) {
-          if (ux * fr.ux + uy * fr.uy < 0) { ux = -ux; uy = -uy }
-          const k = 1 - Math.exp(-Math.min(0.1, dt) * 14)
-          ux = fr.ux + (ux - fr.ux) * k
-          uy = fr.uy + (uy - fr.uy) * k
-          const d = ux * tx + uy * ty
-          ux -= tx * d; uy -= ty * d
-          const l = Math.hypot(ux, uy) || 1
-          ux /= l; uy /= l
-        } else if (ux * qc.ux + uy * qc.uy < 0) { ux = -ux; uy = -uy }
-        frames.set(ant, { x: qc.x, y: qc.y, ux, uy })
+        let dis = 0
+        if (fr && Math.hypot(fr.x - qc.x, fr.y - qc.y) < antL * 3 / a.z) {
+          if (ux * fr.ux + uy * fr.uy < 0) {
+            // the wall says the other side. A short flicker (corridor middle, under 1 s) is ignored; if it lasts, the ant really
+            // stands on the other wall / the ceiling now: take it at once
+            dis = fr.dis + dt
+            if (dis < 1) { ux = -ux; uy = -uy } else dis = 0
+          }
+          if (dis > 0 || ux * fr.ux + uy * fr.uy >= 0) {
+            const k = 1 - Math.exp(-Math.min(0.1, dt) * 14)
+            ux = fr.ux + (ux - fr.ux) * k
+            uy = fr.uy + (uy - fr.uy) * k
+            const d = ux * tx + uy * ty
+            ux -= tx * d; uy -= ty * d
+            const l = Math.hypot(ux, uy) || 1
+            ux /= l; uy /= l
+          }
+        }
+        frames.set(ant, { x: qc.x, y: qc.y, ux, uy, dis })
         const bh = ANTV2.bodyHeight * ANTV2.legLength * Heff * ant.m.size * ant.m.legs
         const footLift = ANTV2.footLift * ANTV2.legLength * Heff * ant.m.size * ant.m.legs
         const pj: Proj = {
