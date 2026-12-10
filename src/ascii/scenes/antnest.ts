@@ -2282,6 +2282,115 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     drawClutch(ctx, L, X((nu.col + 0.5) * T.cw), Y((nu.row + 0.9) * T.lh), nu.eggs.length, (lc + 0.5) * T.cw * a.z, (rc + 0.5) * T.cw * a.z)
   }
 
+  /** the ants of one panel, seen through its camera (a.vx, a.vy, a.z), onto `ctx` */
+  const drawAnts = (ctx: CanvasRenderingContext2D, a: Anim, t: number, dt: number) => {
+    // ants (ant v2) clinging to the wall surfaces
+    ctx.shadowBlur = 0
+    const antColor = ANTV2.nestColor
+    const babyColor = babyTint(antColor, S.egg) // babies: warmer cream, so they read
+    const FL = foodLook(a, t)
+    const antL = S.antSize * a.u * a.z
+    const Heff = (S.antSize * a.u) / antV2Length()
+    for (const na of a.ants) {
+      const ant = na.ant
+      const q0 = na.surf.at(ant.x)
+      const sx = a.x0 + (q0.x - a.vx) * a.z, sy = (q0.y - a.vy) * a.z
+      if (sx < a.x0 - antL * 2 || sx > a.x0 + a.w + antL * 2 || sy < -antL * 2 || sy > H + antL * 2) continue
+      if (antL < 12) {
+        // far away: a bright dot with a soft glow (so it reads on the black)
+        const dc = ant.queen ? ANTV2.queenColor : na.baby ? babyColor : ANTV2.farColor
+        ctx.fillStyle = dc
+        ctx.shadowColor = dc
+        ctx.shadowBlur = ANTV2.farGlow
+        const fz = Math.round(S.fontSize * ANTV2.farSize)
+        ctx.font = `${fz}px ${font}`
+        ctx.fillText('o', sx - ctx.measureText('o').width / 2, sy - fz * 0.5)
+        ctx.font = `${S.fontSize}px ${font}`
+        ctx.shadowBlur = 0
+        continue
+      }
+      // side view on its wall: x = along the surface, y = into the glass, z = away from the wall.
+      // The body is RIGID: one frame at the surface point under the ant, tilted like the line
+      // between the surface under its back and its front (it tilts over corners, never stretches).
+      // Only the feet sit exactly on the surface (blended by height: feet on it, body rigid).
+      const yOff = (ANTV2.reach * ANTV2.legLength * Heff * ant.m.legs + ANTV2.bodySize * Heff * 0.3) * ant.m.size
+      const half = ((S.antSize * a.u) / 2) * ant.m.size
+      const qc = na.surf.at(ant.x), qa = na.surf.at(ant.x - half), qb = na.surf.at(ant.x + half)
+      let tx = qb.x - qa.x, ty = qb.y - qa.y
+      const tl = Math.hypot(tx, ty)
+      if (tl < 1e-3) { tx = qc.tx; ty = qc.ty } else { tx /= tl; ty /= tl }
+      // "up" = across the line; its sign follows the LAST frame (in a narrow corridor the wall direction jumps
+      // between the two walls and the ant flipped up / down), then it eases to the new value
+      let ux = -ty, uy = tx
+      if (ux * qc.ux + uy * qc.uy < 0) { ux = -ux; uy = -uy } // what the wall says
+      const fr = frames.get(ant)
+      let dis = 0
+      if (fr && Math.hypot(fr.x - qc.x, fr.y - qc.y) < antL * 3 / a.z) {
+        if (ux * fr.ux + uy * fr.uy < 0) {
+          // the wall says the other side. A short flicker (corridor middle, under 1 s) is ignored; if it lasts, the ant really
+          // stands on the other wall / the ceiling now: take it at once
+          dis = fr.dis + dt
+          if (dis < 1) { ux = -ux; uy = -uy } else dis = 0
+        }
+        if (dis > 0 || ux * fr.ux + uy * fr.uy >= 0) {
+          const k = 1 - Math.exp(-Math.min(0.1, dt) * 14)
+          ux = fr.ux + (ux - fr.ux) * k
+          uy = fr.uy + (uy - fr.uy) * k
+          const d = ux * tx + uy * ty
+          ux -= tx * d; uy -= ty * d
+          const l = Math.hypot(ux, uy) || 1
+          ux /= l; uy /= l
+        }
+      }
+      frames.set(ant, { x: qc.x, y: qc.y, ux, uy, dis })
+      const bh = ANTV2.bodyHeight * ANTV2.legLength * Heff * ant.m.size * ant.m.legs
+      const footLift = ANTV2.footLift * ANTV2.legLength * Heff * ant.m.size * ant.m.legs
+      const pj: Proj = {
+        side: true,
+        k: a.z,
+        pt: (x, y, z) => {
+          const up = z + (y + yOff) * ANTV2.sideTilt
+          const rx = qc.x + tx * (x - ant.x) + ux * up, ry = qc.y + ty * (x - ant.x) + uy * up
+          const w = clamp01(z / Math.max(1e-6, bh * 0.7))
+          let px = rx, py = ry
+          if (w < 1) {
+            const q = na.surf.at(x)
+            // the wall's own "away" direction at this foot, unless it points the other way (corridor): then the body's
+            let qx = q.ux, qy = q.uy
+            if (qx * ux + qy * uy < 0.3) { qx = ux; qy = uy }
+            const upF = up + footLift * (1 - w) // feet stand a little off the line: the letters never poke into the floor
+            px = q.x + qx * upF + (rx - q.x - qx * upF) * w
+            py = q.y + qy * upF + (ry - q.y - qy * upF) * w
+          }
+          return [a.x0 + (px - a.vx) * a.z, (py - a.vy) * a.z]
+        },
+        ang: () => Math.atan2(ty, tx),
+      }
+      if (dbg.traceOn) (dbg.trace ||= []).push({ i: a.ants.indexOf(na), x: qc.x, y: qc.y, tx, ty, ux, uy, rux: qc.ux, ruy: qc.uy })
+      if (na.baby) ANTV2.nestColor = babyColor // babies are drawn paler
+      drawAntV2At(ctx, ant, Heff, pj, sx, sy, antL * 1.8 * ant.m.size, font, a.x0, 0, [a.x0, 0, a.x0 + a.w, H])
+      ANTV2.nestColor = antColor
+      if (na.egg) {
+        // an egg in its jaws: bigger than a pellet, cream, with a glow
+        const [jx, jy] = ant.jaws(Heff, pj)
+        drawCarriedEgg(ctx, { ...FL, px: Math.max(3.5, antL * 0.2 * S.foodLetters) }, jx, jy)
+      }
+      if (na.carry) {
+        // the soil pellet in its jaws
+        const [jx, jy] = ant.jaws(Heff, pj)
+        ctx.fillStyle = S.pellet
+        ctx.fillText('o', jx - cw / 2, jy - lh / 2)
+      }
+      if (na.food) {
+        // one unit of food in its jaws: bigger and brighter than a soil pellet, with a glow
+        const [jx, jy] = ant.jaws(Heff, pj)
+        drawCarriedFood(ctx, { ...FL, px: Math.max(3.5, antL * 0.2 * S.foodLetters) }, jx, jy)
+      }
+      na.sparks?.draw(ctx, (x, y) => [a.x0 + (x - a.vx) * a.z, (y - a.vy) * a.z], font, Math.max(6, Math.round(ANTV2.sparkSize * (Heff * a.z) / 912)))
+      ctx.font = `${S.fontSize}px ${font}`
+    }
+  }
+
   /** still picture + crystal light + water + crystals + lamps + ants */
   const draw = (t: number, dt: number) => {
     ctx.fillStyle = '#000'
@@ -2390,111 +2499,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
           }
         }
       }
-      // ants (ant v2) clinging to the wall surfaces
-      ctx.shadowBlur = 0
-      const antColor = ANTV2.nestColor
-      const babyColor = babyTint(antColor, S.egg) // babies: warmer cream, so they read
-      const FL = foodLook(a, t)
-      const antL = S.antSize * a.u * a.z
-      const Heff = (S.antSize * a.u) / antV2Length()
-      for (const na of a.ants) {
-        const ant = na.ant
-        const q0 = na.surf.at(ant.x)
-        const sx = a.x0 + (q0.x - a.vx) * a.z, sy = (q0.y - a.vy) * a.z
-        if (sx < a.x0 - antL * 2 || sx > a.x0 + a.w + antL * 2 || sy < -antL * 2 || sy > H + antL * 2) continue
-        if (antL < 12) {
-          // far away: a bright dot with a soft glow (so it reads on the black)
-          const dc = ant.queen ? ANTV2.queenColor : na.baby ? babyColor : ANTV2.farColor
-          ctx.fillStyle = dc
-          ctx.shadowColor = dc
-          ctx.shadowBlur = ANTV2.farGlow
-          const fz = Math.round(S.fontSize * ANTV2.farSize)
-          ctx.font = `${fz}px ${font}`
-          ctx.fillText('o', sx - ctx.measureText('o').width / 2, sy - fz * 0.5)
-          ctx.font = `${S.fontSize}px ${font}`
-          ctx.shadowBlur = 0
-          continue
-        }
-        // side view on its wall: x = along the surface, y = into the glass, z = away from the wall.
-        // The body is RIGID: one frame at the surface point under the ant, tilted like the line
-        // between the surface under its back and its front (it tilts over corners, never stretches).
-        // Only the feet sit exactly on the surface (blended by height: feet on it, body rigid).
-        const yOff = (ANTV2.reach * ANTV2.legLength * Heff * ant.m.legs + ANTV2.bodySize * Heff * 0.3) * ant.m.size
-        const half = ((S.antSize * a.u) / 2) * ant.m.size
-        const qc = na.surf.at(ant.x), qa = na.surf.at(ant.x - half), qb = na.surf.at(ant.x + half)
-        let tx = qb.x - qa.x, ty = qb.y - qa.y
-        const tl = Math.hypot(tx, ty)
-        if (tl < 1e-3) { tx = qc.tx; ty = qc.ty } else { tx /= tl; ty /= tl }
-        // "up" = across the line; its sign follows the LAST frame (in a narrow corridor the wall direction jumps
-        // between the two walls and the ant flipped up / down), then it eases to the new value
-        let ux = -ty, uy = tx
-        if (ux * qc.ux + uy * qc.uy < 0) { ux = -ux; uy = -uy } // what the wall says
-        const fr = frames.get(ant)
-        let dis = 0
-        if (fr && Math.hypot(fr.x - qc.x, fr.y - qc.y) < antL * 3 / a.z) {
-          if (ux * fr.ux + uy * fr.uy < 0) {
-            // the wall says the other side. A short flicker (corridor middle, under 1 s) is ignored; if it lasts, the ant really
-            // stands on the other wall / the ceiling now: take it at once
-            dis = fr.dis + dt
-            if (dis < 1) { ux = -ux; uy = -uy } else dis = 0
-          }
-          if (dis > 0 || ux * fr.ux + uy * fr.uy >= 0) {
-            const k = 1 - Math.exp(-Math.min(0.1, dt) * 14)
-            ux = fr.ux + (ux - fr.ux) * k
-            uy = fr.uy + (uy - fr.uy) * k
-            const d = ux * tx + uy * ty
-            ux -= tx * d; uy -= ty * d
-            const l = Math.hypot(ux, uy) || 1
-            ux /= l; uy /= l
-          }
-        }
-        frames.set(ant, { x: qc.x, y: qc.y, ux, uy, dis })
-        const bh = ANTV2.bodyHeight * ANTV2.legLength * Heff * ant.m.size * ant.m.legs
-        const footLift = ANTV2.footLift * ANTV2.legLength * Heff * ant.m.size * ant.m.legs
-        const pj: Proj = {
-          side: true,
-          k: a.z,
-          pt: (x, y, z) => {
-            const up = z + (y + yOff) * ANTV2.sideTilt
-            const rx = qc.x + tx * (x - ant.x) + ux * up, ry = qc.y + ty * (x - ant.x) + uy * up
-            const w = clamp01(z / Math.max(1e-6, bh * 0.7))
-            let px = rx, py = ry
-            if (w < 1) {
-              const q = na.surf.at(x)
-              // the wall's own "away" direction at this foot, unless it points the other way (corridor): then the body's
-              let qx = q.ux, qy = q.uy
-              if (qx * ux + qy * uy < 0.3) { qx = ux; qy = uy }
-              const upF = up + footLift * (1 - w) // feet stand a little off the line: the letters never poke into the floor
-              px = q.x + qx * upF + (rx - q.x - qx * upF) * w
-              py = q.y + qy * upF + (ry - q.y - qy * upF) * w
-            }
-            return [a.x0 + (px - a.vx) * a.z, (py - a.vy) * a.z]
-          },
-          ang: () => Math.atan2(ty, tx),
-        }
-        if (dbg.traceOn) (dbg.trace ||= []).push({ i: a.ants.indexOf(na), x: qc.x, y: qc.y, tx, ty, ux, uy, rux: qc.ux, ruy: qc.uy })
-        if (na.baby) ANTV2.nestColor = babyColor // babies are drawn paler
-        drawAntV2At(ctx, ant, Heff, pj, sx, sy, antL * 1.8 * ant.m.size, font, a.x0, 0, [a.x0, 0, a.x0 + a.w, H])
-        ANTV2.nestColor = antColor
-        if (na.egg) {
-          // an egg in its jaws: bigger than a pellet, cream, with a glow
-          const [jx, jy] = ant.jaws(Heff, pj)
-          drawCarriedEgg(ctx, { ...FL, px: Math.max(3.5, antL * 0.2 * S.foodLetters) }, jx, jy)
-        }
-        if (na.carry) {
-          // the soil pellet in its jaws
-          const [jx, jy] = ant.jaws(Heff, pj)
-          ctx.fillStyle = S.pellet
-          ctx.fillText('o', jx - cw / 2, jy - lh / 2)
-        }
-        if (na.food) {
-          // one unit of food in its jaws: bigger and brighter than a soil pellet, with a glow
-          const [jx, jy] = ant.jaws(Heff, pj)
-          drawCarriedFood(ctx, { ...FL, px: Math.max(3.5, antL * 0.2 * S.foodLetters) }, jx, jy)
-        }
-        na.sparks?.draw(ctx, (x, y) => [a.x0 + (x - a.vx) * a.z, (y - a.vy) * a.z], font, Math.max(6, Math.round(ANTV2.sparkSize * (Heff * a.z) / 912)))
-        ctx.font = `${S.fontSize}px ${font}`
-      }
+      if (!reel) drawAnts(ctx, a, t, dt) // (the marketing reel puts the ants on their own layer)
       ctx.restore()
     }
   }
@@ -2671,6 +2676,16 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     /** marketing reel: the running nest (camera, ants, world), a fresh start, the colony living without drawing */
     reel: {
       anim: () => anims[0],
+      /** the living ants alone (clear background), as a camera at (vx, vy) with zoom z sees them */
+      ants: (g: CanvasRenderingContext2D, v: { x: number; y: number; z: number }, t: number, dt: number) => {
+        g.setTransform(1, 0, 0, 1, 0, 0)
+        g.clearRect(0, 0, g.canvas.width, g.canvas.height)
+        g.setTransform(dpr, 0, 0, dpr, 0, 0)
+        g.font = `${S.fontSize}px ${font}`
+        g.textBaseline = 'top'
+        const a = anims[0]
+        if (a) drawAnts(g, { ...a, vx: v.x, vy: v.y, z: v.z }, t, dt)
+      },
       restart: () => { digTW = null; antCache.clear(); lastKey = '' },
       /** the colony lives `sec` seconds, without drawing (fast) */
       sim: (sec: number) => {

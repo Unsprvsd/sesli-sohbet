@@ -90,7 +90,7 @@ Instead of the scrolling code, these scenes draw their own panel (`viz` on the s
   at 5 fixed zoom levels on a letter grid that sits still in the soil; levels fade over each other, so the
   letters never flicker. Brightness as in the app (`bright` on the scene: 1.4 made the soil dots too bright).
   Panel = the code jumps like "go to definition": the cursor walks to a call, the call lights up, the panel
-  jumps into that function (same file: code races past, other file: slides in), row of functions below.
+  jumps into that function (same file: code glides up or down, other file: slides in), row of functions below.
   Steps are found by regex in the real files; a changed line gives a clear error -> fix the step.
   Buttons: other nest / standard nest (seed 83: the queen's room is fully in view).
 - Scenes can drive the camera themselves (`camX`) and restart their script on record (`onRecord`).

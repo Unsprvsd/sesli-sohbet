@@ -5,6 +5,8 @@
 // Zoom: the nest draws letters of one size at any zoom. Drawing it anew for every camera position
 // makes the letters flicker, so it is drawn at a few fixed zoom LEVELS, on a grid that sits still in
 // the soil; the reel camera zooms and pans over that picture, and a new level fades in over the old one.
+// The ants are a layer of their own: during a fade they are drawn LIVE for both levels, at the same spot
+// (a frozen old picture of them looked like ants vanishing and appearing somewhere else).
 
 import { applyFinal } from '../src/ascii/tune'
 import { ANTNEST, startAntNest } from '../src/ascii/scenes/antnest'
@@ -67,6 +69,8 @@ function antFarmScene(): ReelScene {
       const g = canvas.getContext('2d')!
       const old = document.createElement('canvas') // the last picture of the level before (fades out)
       const og = old.getContext('2d')!
+      const layer = () => { const c = document.createElement('canvas'); return c.getContext('2d')! }
+      const antsNew = layer(), antsOld = layer()
       const oldView = { x: 0, y: 0, z: 1, at: -9 }
       const nest = startAntNest(nestCv, { dpr: 3, digStart: FULL })
       const R = nest.reel
@@ -231,13 +235,25 @@ function antFarmScene(): ReelScene {
         g.fillRect(0, 0, canvas.width, canvas.height)
         const put = (pic: HTMLCanvasElement, v: { x: number; y: number; z: number }) =>
           g.drawImage(pic, (v.x - c.left) * c.Z * K, (v.y - c.top) * c.Z * K, (W / v.z) * c.Z * K, (H / v.z) * c.Z * K)
-        put(nestCv, { x: a.vx, y: a.vy, z: a.z })
+        const view = { x: a.vx, y: a.vy, z: a.z }
+        put(nestCv, view)
         const f = 1 - (now / 1000 - oldView.at) / FADE
         if (f > 0) {
           g.globalAlpha = Math.min(1, f * f * (3 - 2 * f))
           put(old, oldView)
           g.globalAlpha = 1
         }
+        for (const l of [antsNew, antsOld]) if (l.canvas.width !== nestCv.width || l.canvas.height !== nestCv.height) { l.canvas.width = nestCv.width; l.canvas.height = nestCv.height }
+        R.ants(antsNew, view, now / 1000, dt)
+        const fs = f > 0 ? f * f * (3 - 2 * f) : 0
+        g.globalAlpha = Math.min(1, 2 * (1 - fs))
+        put(antsNew.canvas, view)
+        if (fs > 0) {
+          R.ants(antsOld, oldView, now / 1000, 0)
+          g.globalAlpha = Math.min(1, 2 * fs)
+          put(antsOld.canvas, oldView)
+        }
+        g.globalAlpha = 1
         // the picture for the next frame: a new level, or the same level moved on
         const n = camera(t + 0.1)
         let want = 0

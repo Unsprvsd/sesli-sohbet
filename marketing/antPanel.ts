@@ -1,6 +1,6 @@
 // CODE THAT JUMPS (ant farm reel): the real code, read the way you follow calls in an editor.
 // The cursor runs down a few lines, stops on a call, the call lights up, and the panel jumps into
-// that function: same file = the code races past, other file = the next file slides in.
+// that function: same file = the code glides up / down, other file = the next file slides in.
 // Under the code: the row of functions. The order follows what the video shows (the nest is
 // drawn -> camera -> an ant decides -> finds its way -> steps -> is drawn -> the queen lays).
 
@@ -15,7 +15,8 @@ import { SECONDS, antReel } from './antScene'
 const FONT = `'JetBrains Mono', monospace`
 const GLOW = '#9fd8ff'
 const SIZE = 22, LINE = 35, CH = SIZE * 0.6, NUM = 78
-const JUMP = 0.45 // seconds
+const JUMP = 0.55 // seconds
+const GLIDE = 9 // lines
 
 type FileId = 'antnest.ts' | 'antbrain.ts' | 'nestpath.ts' | 'antv2.ts'
 const FILES = Object.fromEntries(([['antnest.ts', nestSrc], ['antbrain.ts', brainSrc], ['nestpath.ts', pathSrc], ['antv2.ts', antSrc]] as [FileId, string][])
@@ -42,7 +43,7 @@ const STEPS: Step[] = [
   { file: 'antv2.ts', fn: 'walkTo', at: /^ {2}walkTo\(/, from: /const want = Math\.atan2/, to: /this\.stepLegs\(dt, H, v\)/, call: 'stepLegs', sec: 1.6 },
   { file: 'antv2.ts', fn: 'stepLegs', at: /^ {2}private stepLegs/, from: /if \(!group\.some/, to: /l\.t = 0/, sec: 2 },
   // it is drawn
-  { file: 'antnest.ts', fn: 'draw', at: /^ {2}const draw = \(t: number/, from: /ang: \(\) => Math\.atan2\(ty, tx\)/, to: /drawAntV2At\(ctx, ant/, call: 'drawAntV2At', sec: 1.4 },
+  { file: 'antnest.ts', fn: 'drawAnts', at: /^ {2}const drawAnts = /, from: /ang: \(\) => Math\.atan2\(ty, tx\)/, to: /drawAntV2At\(ctx, ant/, call: 'drawAntV2At', sec: 1.4 },
   { file: 'antv2.ts', fn: 'drawAntV2At', at: /^export function drawAntV2At/, from: /hctx\.fillRect\(0, 0, cols/, to: /ant\.draw\(hctx, H, proj\)/, call: 'draw', sec: 1.3 },
   { file: 'antv2.ts', fn: 'drawLeg', at: /^ {4}const drawLeg = /, from: /const along = /, to: /h\.stroke\(\)/, call: 'stroke', sec: 2.6 },
   { file: 'antv2.ts', fn: 'drawAntV2At', at: /^export function drawAntV2At/, from: /m\.convert\(hctx/, to: /ctx\.fillText\(line, gx/, call: 'fillText', sec: 1.8 },
@@ -130,12 +131,11 @@ export function drawAntFlow(g: CanvasRenderingContext2D, x: number, y: number, w
   let mid = by
   if (jump < 1 && prev) {
     if (same) {
-      // the code races past (faint copies = speed)
-      const p = prev.to + (s.from - prev.to) * e
-      const cut = jump < 0.5 ? prev.cut : s.cut
-      const v = Math.sin(jump * Math.PI)
-      for (const o of [-0.5, 0.5]) code(g, s.file, p + o * v, cut, bx, by, bw, bh, 0.3 * v, false)
-      mid = code(g, s.file, p, cut, bx, by, bw, bh, 1 - 0.55 * v, false)
+      // the code glides away and the new place glides in. Only a few lines each way: scrolling through
+      // the hundreds of lines between them changed every letter in every frame and looked like a stutter
+      const dir = s.from >= prev.to ? 1 : -1
+      code(g, s.file, prev.to + dir * GLIDE * e, prev.cut, bx, by, bw, bh, Math.max(0, 1 - 2 * e), false)
+      mid = code(g, s.file, s.from - dir * GLIDE * (1 - e), s.cut, bx, by, bw, bh, Math.max(0, 2 * e - 1), false)
     } else {
       code(g, prev.file, prev.to, prev.cut, bx - e * bw, by, bw, bh, 1 - e, false)
       mid = code(g, s.file, s.from, s.cut, bx + (1 - e) * bw, by, bw, bh, e, false)
