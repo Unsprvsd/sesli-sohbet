@@ -72,7 +72,7 @@ export const SPIDER = {
   webDense: 2, // cross threads closer together near the corner (1 = even)
   webGaps: 0.12, // chance a cross thread piece is missing
   webTangle: 20, // short tangled threads in the corner
-  webStrays: 3, // loose loops out of the edge (to a point in the air or on a wall, and back)
+  webStrays: 0, // loose loops out of the edge (to a point in the air or on a wall, and back); 0 = a clean outer edge (user, 2026-12-11: the pointed tips looked untidy)
   webInk: 0.5, // thread brightness 0..1
   webWidth: 1, // thread thickness (px on the hidden canvas)
   webSpeed: 0.025, // walking speed on the finished web (screen heights / s)
