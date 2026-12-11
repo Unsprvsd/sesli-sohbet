@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import DeckCardView, { deckCardSize } from './DeckCardView'
-import { BIG_BLIND, BUY_MAX, BUY_MIN, SMALL_BLIND, STREET_NAMES, madeCards, type Action, type Card, type PkView, type PlayerView } from '../games/poker'
+import { BIG_BLIND, BUY_MAX, BUY_MIN, SMALL_BLIND, STREET_NAMES, bestHand, describeScore, handLevel, madeCards, whyWins, type Action, type Card, type PkView, type PlayerView } from '../games/poker'
 import type { TableInfo } from './GameRoom'
+import ChipStack from './ChipStack'
 
 /** Poker table (Texas Hold'em): everyone around an oval table, the shared cards and the pot
  *  in the middle, my own two cards at the bottom with fold / check / call / raise next to them.
@@ -23,7 +24,7 @@ type Props = {
 }
 
 const BACK = { suit: 'spades', rank: 'back' } as const
-const BUY_CHIPS = [1, 5, 10, 20, 50]
+const BUY_CHIPS = [5, 10, 20, 50, 100]
 
 /** where a seat sits on the oval: me at the bottom, the others clockwise after me.
  *  dx / dy = where its bet lies: a little way from the seat, towards the middle (px) */
@@ -57,6 +58,37 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
   // me first, then the others in seat order (clockwise around the table)
   const ring = meIndex >= 0 ? [...players.slice(meIndex), ...players.slice(0, meIndex)] : players
 
+  // ---- short history (bottom right): every hand, who bet / raised / called / folded. Built from
+  // the changes between the views that arrive (a player's `last` changing = they just acted).
+  // Only the last 5 lines stay; a new line pushes the oldest one out.
+  type LogLine = { id: number; name: string; text: string }
+  const [log, setLog] = useState<LogLine[]>([])
+  const seen = useRef({ hand: '', id: 0, ended: '', last: new Map<string, string>() })
+  useEffect(() => {
+    if (!view) return
+    const s = seen.current
+    const add: LogLine[] = []
+    const who = (p: PlayerView) => (p.pid === pid ? 'you' : p.name)
+    if (view.hand !== s.hand) {
+      s.hand = view.hand
+      s.last = new Map()
+    }
+    for (const p of view.players) {
+      const prev = s.last.get(p.pid) ?? ''
+      s.last.set(p.pid, p.last)
+      if (!p.last || p.last === prev || p.last === 'left') continue
+      const num = p.last.match(/(\d+)$/)?.[1] ?? String(p.bet)
+      const verb = p.last.startsWith('small blind') ? 'small blind' : p.last.startsWith('big blind') ? 'big blind' : p.last.startsWith('fold') ? 'fold' : p.last.startsWith('check') ? 'check' : p.last.startsWith('call') ? 'call' : p.last.startsWith('raise') ? 'raise' : p.last.startsWith('bet') ? 'bet' : p.last.startsWith('all-in') ? 'all-in' : p.last
+      const text = verb === 'fold' || verb === 'check' ? verb : `${verb} ${num} point`
+      add.push({ id: ++s.id, name: who(p), text })
+    }
+    if (view.phase === 'end' && s.ended !== view.hand) {
+      s.ended = view.hand
+      for (const p of view.players.filter((x) => x.won > 0)) add.push({ id: ++s.id, name: who(p), text: `win ${p.won} point` })
+    }
+    if (add.length) setLog((l) => [...l, ...add].slice(-5))
+  }, [view, pid])
+
   // the countdown runs on this computer, from the moment the view arrived
   const [now, setNow] = useState(() => Date.now())
   const counting = !!view && view.waitMs > 0
@@ -70,7 +102,10 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
 
   // ---- my numbers for the buttons
   const owe = me && view ? Math.max(0, view.toCall - me.bet) : 0
-  const most = me ? me.bet + me.stack : 0
+  // the highest "raise to": never more than the poorest player in the hand can match
+  const myAll = me ? me.bet + me.stack : 0
+  const most = me && view ? Math.min(myAll, view.cap) : 0
+  const capped = most < myAll
   const allBets = players.reduce((n, p) => n + p.bet, 0)
   const potNow = (view?.pot ?? 0) + allBets
   const minTo = view ? Math.min(most, view.toCall + view.minRaise) : 0
@@ -132,12 +167,33 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
       ? made.uids.filter((u) => FIVE.includes(made.name) || rankOf.get(u) === rankOf.get(hoverUid))
       : [],
   )
+  // at the showdown: the cards that make each OTHER open hand get a red outline (mine stay yellow)
+  const showdownNow = phase === 'end' && !!view?.showdown
+  const board5 = view?.board ?? []
+  const theirs = new Set<number>()
+  // everyone's open hand, strongest first (for the "why" lines)
+  const open: { p: PlayerView; score: number; five: Card[]; made: Set<number> }[] = []
+  if (showdownNow) {
+    for (const p of players) {
+      const hole = p.cards.filter((c): c is Card => !!c)
+      if (!p.inHand || p.folded || hole.length < 2 || board5.length < 5) continue
+      const all = [...hole, ...board5]
+      const r = bestHand(all)
+      const madeUids = madeCards(hole, board5).uids
+      // the five cards of its best hand, the ones that make it first
+      const five = all.filter((c) => r.cards.includes(c.uid)).sort((a, b) => Number(madeUids.includes(b.uid)) - Number(madeUids.includes(a.uid)))
+      open.push({ p, score: r.score, five, made: new Set(madeUids) })
+      if (p.pid !== pid) madeUids.forEach((u) => theirs.add(u))
+    }
+    open.sort((a, b) => b.score - a.score)
+  }
   const cardClass = (uid: number, board = false) =>
     [
-      mine.has(uid) ? 'pk-mine' : '',
+      mine.has(uid) ? 'pk-mine' : theirs.has(uid) ? 'pk-theirs' : '',
       board && lifted.has(uid) ? 'pk-lift' : '',
-      best.size ? (best.has(uid) ? 'pk-best' : board ? 'pk-dim' : '') : '',
+      best.size ? (best.has(uid) ? 'pk-best' : board && !mine.has(uid) && !theirs.has(uid) ? 'pk-dim' : '') : '',
     ].join(' ')
+  const whyLine = open.length >= 2 ? whyWins(open[0].score, open[1].score) : ''
 
   // ---- the middle cards grow with the table: as big as fits (5 cards across ~60 % of its width)
   const tableRef = useRef<HTMLDivElement>(null)
@@ -197,9 +253,29 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
                     })}
                   </div>
                   <div className="pk-pot">
-                    pot <b className="bj-num">{potNow}</b> ~v~
+                    <ChipStack amount={view.pot} size={16} />
+                    <span>
+                      pot <b className="bj-num">{potNow}</b> ~v~
+                    </span>
                   </div>
                 </div>
+
+                {/* big winner reveal: shows for a few seconds when the hand ends, then fades */}
+                {phase === 'end' && winners.length > 0 && (
+                  <div className="pk-win" key={`win:${view.hand}`}>
+                    <div className="pk-win-pattern" />
+                    {winners.map((w) => (
+                      <div key={w.pid} className="pk-win-row">
+                        <div className="pk-win-name">
+                          {w.pid === pid ? 'you' : w.name} {w.pid === pid ? 'win' : 'wins'}
+                        </div>
+                        <div className="pk-win-pts">
+                          +{w.won} point{w.best ? ` · ${w.best}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {ring.map((p, k) => {
                   const spot = seatSpot(k, ring.length)
@@ -210,9 +286,19 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
                       {/* this round's bet, in front of the seat */}
                       {p.bet > 0 && (
                         <div className="pk-bet" style={{ transform: `translate(calc(-50% + ${spot.dx}px), calc(-50% + ${spot.dy}px))` }}>
-                          {p.bet}
-                          {view.sb === p.pid && view.street === 0 && p.last === 'small blind' ? ' · sb' : ''}
-                          {view.bb === p.pid && view.street === 0 && p.last === 'big blind' ? ' · bb' : ''}
+                          {/* the chips slide from the seat to their place towards the middle */}
+                          <div
+                            key={`${view.hand}:${view.street}:${p.bet}`}
+                            className="pk-bet-fly"
+                            style={{ ['--fx' as string]: `${-spot.dx}px`, ['--fy' as string]: `${-spot.dy}px` }}
+                          >
+                            <ChipStack amount={p.bet} size={16} />
+                            <span className="pk-bet-num">
+                              {p.bet}
+                              {view.sb === p.pid && view.street === 0 && p.last === 'small blind' ? ' · sb' : ''}
+                              {view.bb === p.pid && view.street === 0 && p.last === 'big blind' ? ' · bb' : ''}
+                            </span>
+                          </div>
                         </div>
                       )}
                       <div
@@ -255,13 +341,35 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
             </div>
 
             <div className="bj-message">{message}</div>
+            {showdownNow && open.length > 0 && (
+              <div className="pk-why">
+                {open.map(({ p, score, five, made }, i) => (
+                  <div key={p.pid} className="pk-why-item">
+                    {i > 0 && <div className="pk-why-gt">{open[i - 1].score === score ? '=' : '>'}</div>}
+                    <div className={`pk-why-row ${i === 0 ? 'top' : ''}`}>
+                      <span className="pk-why-name">{p.pid === pid ? 'you' : p.name}</span>
+                      <span className="pk-why-cards">
+                        {five.map((c) => (
+                          <DeckCardView key={c.uid} face={c} scale={0.4} sharp className={made.has(c.uid) ? (p.pid === pid ? 'pk-mine' : 'pk-theirs') : ''} />
+                        ))}
+                      </span>
+                      <span className="pk-why-hand">
+                        {describeScore(score)}
+                        <small className="muted"> · level {handLevel(score)}/9</small>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+                {whyLine && <div className="pk-why-line">{open[0].p.pid === pid ? 'you win' : `${open[0].p.name} wins`}: {whyLine}</div>}
+              </div>
+            )}
             </div>
 
             {/* me: my two cards + the buttons next to them */}
             {me ? (
               <div className={`pk-me ${myTurn ? 'turn' : ''}`}>
                 <div className="pk-hand">
-                  <div className="pk-hole">
+                  <div className={`pk-hole ${phase === 'play' && me.inHand && !me.folded && !me.allIn && !myTurn ? 'wait' : ''}`}>
                     {me.cards.length > 0 ? (
                       me.cards.map((c, i) =>
                         c ? (
@@ -317,9 +425,9 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
                             <button
                               className="btn"
                               disabled={!myTurn}
-                              onClick={() => onAction(raiseTo >= most ? { a: 'allin' } : { a: 'raise', to: raiseTo })}
+                              onClick={() => onAction(raiseTo >= most ? (capped ? { a: 'raise', to: most } : { a: 'allin' }) : { a: 'raise', to: raiseTo })}
                             >
-                              {raiseTo >= most ? `all-in ${most}` : `${betWord} ${raiseTo}`}
+                              {raiseTo >= most ? `${capped ? 'max' : 'all-in'} ${most}` : `${betWord} ${raiseTo}`}
                             </button>
                           )}
                         </div>
@@ -358,9 +466,10 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
                                 pot
                               </button>
                               <button className="btn ghost chip" disabled={!myTurn} onClick={() => setRaise(most)}>
-                                all-in
+                                {capped ? 'max' : 'all-in'}
                               </button>
                             </div>
+                            {capped && <small className="muted">max {most}: the poorest player has no more chips</small>}
                           </div>
                         )}
                       </>
@@ -437,6 +546,15 @@ export default function PokerRoom({ table, pid, view, viewAt, onAction, onLeave,
               </div>
             ) : (
               <small className="muted bj-full">this table is full: you are watching</small>
+            )}
+            {log.length > 0 && (
+              <div className="pk-log">
+                {log.map((l) => (
+                  <div key={l.id} className="pk-log-line">
+                    <b>{l.name}</b> {l.text}
+                  </div>
+                ))}
+              </div>
             )}
           </>
         )}

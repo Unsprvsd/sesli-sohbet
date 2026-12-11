@@ -18,7 +18,7 @@ export type { Card } from './blackjack'
 export const PK_MAX_PLAYERS = 6
 export const SMALL_BLIND = 1
 export const BIG_BLIND = 2
-export const BUY_MIN = 1
+export const BUY_MIN = 5
 export const BUY_MAX = 500
 /** a hand starts this long after two players are ready */
 export const START_MS = 3000
@@ -207,6 +207,61 @@ export function madeCards(hole: Card[], board: Card[]): { name: string; uids: nu
   const minePart = made.filter((g) => g.some((c) => mine.has(c.uid)))
   const label = name || (made.length ? 'pair' : '')
   return { name: made.length ? label : '', uids: minePart.flat().map((c) => c.uid), onBoard: made.length > 0 && !minePart.length }
+}
+
+// ---------------------------------------------------------------- why a hand wins
+
+const RANK_ONE: Record<number, string> = { 14: 'ace', 13: 'king', 12: 'queen', 11: 'jack', 10: 'ten', 9: 'nine', 8: 'eight', 7: 'seven', 6: 'six', 5: 'five', 4: 'four', 3: 'three', 2: 'two' }
+const RANK_MANY: Record<number, string> = { 14: 'aces', 13: 'kings', 12: 'queens', 11: 'jacks', 10: 'tens', 9: 'nines', 8: 'eights', 7: 'sevens', 6: 'sixes', 5: 'fives', 4: 'fours', 3: 'threes', 2: 'twos' }
+/** how many of the first numbers decide the hand's kind (the rest are side cards / kickers) */
+const MAIN_COUNT = [0, 1, 2, 1, 1, 0, 2, 1, 1]
+
+/** a score from bestHand split back into its kind (0 high card .. 8 straight flush) and tie-break numbers */
+export function splitScore(score: number): { cat: number; kick: number[] } {
+  const kick: number[] = []
+  let s = score
+  for (let i = 0; i < 5; i++) {
+    kick.unshift(s % 15)
+    s = Math.floor(s / 15)
+  }
+  return { cat: s, kick }
+}
+
+/** a hand in words: "pair of kings", "flush, ace high", "queens full of fives" */
+export function describeScore(score: number): string {
+  const { cat, kick: k } = splitScore(score)
+  switch (cat) {
+    case 0: return `${RANK_ONE[k[0]]} high`
+    case 1: return `pair of ${RANK_MANY[k[0]]}`
+    case 2: return `two pair, ${RANK_MANY[k[0]]} and ${RANK_MANY[k[1]]}`
+    case 3: return `three ${RANK_MANY[k[0]]}`
+    case 4: return `straight, ${RANK_ONE[k[0]]} high`
+    case 5: return `flush, ${RANK_ONE[k[0]]} high`
+    case 6: return `${RANK_MANY[k[0]]} full of ${RANK_MANY[k[1]]}`
+    case 7: return `four ${RANK_MANY[k[0]]}`
+    default: return k[0] === 14 ? 'royal flush' : `straight flush, ${RANK_ONE[k[0]]} high`
+  }
+}
+
+/** 1 (high card) .. 9 (royal flush): how strong the kind of hand is */
+export function handLevel(score: number): number {
+  const { cat, kick } = splitScore(score)
+  return cat === 8 && kick[0] === 14 ? 9 : cat + 1
+}
+
+/** why `win` beats `lose`, in one sentence */
+export function whyWins(win: number, lose: number): string {
+  const a = splitScore(win)
+  const b = splitScore(lose)
+  if (win === lose) return 'the same hand: the pot is split'
+  if (a.cat !== b.cat) return `${HAND_NAMES[a.cat]} beats ${HAND_NAMES[b.cat]}`
+  const main = MAIN_COUNT[a.cat]
+  for (let i = 0; i < 5; i++) {
+    if (a.kick[i] === b.kick[i]) continue
+    if (i < main) return `same kind of hand, but higher: ${describeScore(win)} beats ${describeScore(lose)}`
+    return `same ${HAND_NAMES[a.cat]}, better ${a.cat === 0 || a.cat === 5 ? 'card' : 'side card'}: ${RANK_ONE[a.kick[i]]} beats ${RANK_ONE[b.kick[i]]}`
+  }
+  return ''
 }
 
 // ---------------------------------------------------------------- seats
@@ -504,6 +559,14 @@ function toWait(s: PkState, now: number) {
 
 // ---------------------------------------------------------------- actions + clock
 
+/** nobody may raise to more than the poorest player still in the hand can match
+ *  (their bet + their chips). Never below the current bet, so a call always stays possible. */
+export function raiseCap(s: Pick<PkState, 'players' | 'toCall'>): number {
+  let cap = Infinity
+  for (const x of s.players) if (x.inHand && !x.folded) cap = Math.min(cap, x.bet + x.stack)
+  return Math.max(cap === Infinity ? 0 : cap, s.toCall)
+}
+
 /** a player does something. Returns true when the state changed. */
 export function act(s: PkState, pid: string, action: Action, now: number = Date.now(), rand: Rand = Math.random): boolean {
   const p = s.players.find((x) => x.pid === pid)
@@ -554,7 +617,7 @@ export function act(s: PkState, pid: string, action: Action, now: number = Date.
       break
     case 'raise':
     case 'allin': {
-      const most = p.bet + p.stack
+      const most = Math.min(p.bet + p.stack, raiseCap(s))
       let to = action.a === 'allin' ? most : Math.floor(Number(action.to) || 0)
       if (to >= most) to = most
       else if (to < s.toCall + s.minRaise) {
@@ -659,6 +722,8 @@ export type PkView = {
   turn: string | null
   toCall: number
   minRaise: number
+  /** the highest "raise to" allowed right now (the poorest player's bet + chips) */
+  cap: number
   showdown: boolean
   /** everyone is all-in: the board is coming street by street */
   runout: boolean
@@ -701,6 +766,7 @@ export function viewFor(s: PkState, me: string, now: number = Date.now()): PkVie
     turn: s.turn,
     toCall: s.toCall,
     minRaise: s.minRaise,
+    cap: raiseCap(s),
     showdown: s.showdown,
     runout: !!s.runout,
     pause: !!s.pause,

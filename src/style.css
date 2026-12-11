@@ -2568,6 +2568,53 @@ button.shop-item:disabled {
   background: #000;
   white-space: nowrap;
 }
+/* poker chips: round discs in columns */
+.chip-stack {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.chip-col {
+  position: relative;
+  display: inline-block;
+}
+.chip-pos {
+  position: absolute;
+  left: 0;
+  line-height: 0;
+}
+.pk-pot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pk-bet {
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+.pk-bet-fly {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  animation: pk-chip-fly 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.pk-bet-num {
+  font-size: 12px;
+  color: var(--strong);
+  background: #000;
+  padding: 0 4px;
+}
+@keyframes pk-chip-fly {
+  from {
+    transform: translate(var(--fx), var(--fy));
+    opacity: 0.2;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
 /* the winning five cards stay bright, the rest fade */
 .deck-card.pk-dim {
   opacity: 0.35;
@@ -2582,8 +2629,168 @@ button.shop-item:disabled {
   box-shadow: 0 0 0 1.5px #f2c94c, 0 0 12px rgba(242, 201, 76, 0.45);
   transition: box-shadow 0.3s ease;
 }
+/* the cards that make an OPPONENT's open hand: the same outline as mine, but red */
+.deck-card.pk-theirs {
+  border-radius: 5px;
+  box-shadow: 0 0 0 1.5px #e0584f, 0 0 12px rgba(224, 88, 79, 0.45);
+  transition: box-shadow 0.3s ease;
+}
+/* big winner reveal in the middle of the table (plays once, then fades away) */
+.pk-win {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 8;
+  width: min(86%, 620px);
+  padding: 22px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: pk-win 3.4s ease both;
+}
+/* patterns behind the text: crossing thin lines + dots, fading out at the edges */
+.pk-win-pattern {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.35) 1px, transparent 1.5px) 0 0 / 12px 12px,
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.12) 0 1px, transparent 1px 10px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 10px),
+    rgba(0, 0, 0, 0.88);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse at center, #000 55%, transparent 100%);
+}
+.pk-win-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.pk-win-name {
+  font-size: clamp(30px, 5.2vw, 64px);
+  font-weight: bold;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.55);
+  line-height: 1.1;
+}
+.pk-win-pts {
+  font-size: clamp(14px, 1.8vw, 22px);
+  color: var(--strong);
+  letter-spacing: 0.14em;
+}
+@keyframes pk-win {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  10% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.04);
+  }
+  16% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+/* hand history: the last 5 actions, plain lines in the bottom left corner (no frame) */
+.pk-board {
+  position: relative;
+}
+.pk-log {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  pointer-events: none;
+}
+.pk-log-line {
+  animation: pk-log-in 0.3s ease both;
+  white-space: nowrap;
+}
+.pk-log-line b {
+  color: #fff;
+}
+.pk-log-line:nth-last-child(n + 4) {
+  opacity: 0.6;
+}
+@keyframes pk-log-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* not my turn: my cards fade like the buttons */
+.pk-hole {
+  transition: opacity 0.25s ease;
+}
+.pk-hole.wait {
+  opacity: 0.45;
+}
+/* showdown: who had what, and why the winner won */
+.pk-why {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.pk-why-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.pk-why-gt {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--strong);
+  margin: 2px 0;
+}
+.pk-why-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+.pk-why-cards {
+  display: flex;
+  gap: 4px;
+}
+.pk-why-hand {
+  min-width: 170px;
+}
+.pk-why-row.top {
+  color: var(--strong);
+}
+.pk-why-name {
+  font-weight: bold;
+  min-width: 70px;
+  text-align: right;
+}
+.pk-why-line {
+  color: var(--strong);
+  margin-top: 2px;
+}
 .pk-hand {
   display: flex;
+  flex-direction: column;
+  gap: 0;
   flex-direction: column;
   align-items: center;
   gap: 8px;
