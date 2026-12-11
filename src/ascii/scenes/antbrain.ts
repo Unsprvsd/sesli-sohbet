@@ -120,6 +120,7 @@ export type BrainAnt = {
   digger?: boolean // this ant takes part in digging (the others only idle)
   forager?: boolean // this ant fetches food (never digs)
   nurse?: boolean // this ant carries food to the queen and eggs to the nursery
+  flex?: boolean // one of the first workers: does ALL three jobs in turn (digger -> forager -> nurse) so a colony of 2 can live
   baby?: boolean // a young ant: small, slow, eats at the stack and grows; never digs / carries
   fed?: boolean // baby: has eaten (it grows now)
   egg?: boolean // holds an egg
@@ -148,6 +149,16 @@ function roleOf(na: BrainAnt): 'baby' | 'digger' | 'forager' | 'nurse' | '' {
   const n = (na.digger ? 1 : 0) + (na.forager ? 1 : 0) + (na.nurse ? 1 : 0)
   if (n !== 1) return ''
   return na.digger ? 'digger' : na.forager ? 'forager' : 'nurse'
+}
+
+/** a flexible ant takes the next job: digger -> forager -> nurse -> digger ... (called when a job is done or there is nothing to do) */
+function nextRole(na: BrainAnt) {
+  if (!na.flex || na.baby) return
+  const r = na.digger ? 0 : na.forager ? 1 : 2
+  const n = (r + 1) % 3
+  na.digger = n === 0
+  na.forager = n === 1
+  na.nurse = n === 2
 }
 
 /** the spot at the mouth, 0.8 body lengths ahead (a baby is smaller) */
@@ -355,6 +366,8 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
         na.trip = 0.5 + Math.random() * 1.0
       }
       if (na.baby) na.trip = 1e9 // a baby makes no trips of its own
+      // a flexible ant: a delivery is done -> the next job in the row
+      if (na.flex && (na.job === 'haul' || na.job === 'toStore' || na.job === 'toQueen' || na.job === 'toNursery')) nextRole(na)
       na.job = ''
     }
     return
@@ -427,6 +440,7 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
       if (!to && idleTrip && role !== 'baby') {
         // a spot at least 6 body lengths away, if possible one it can walk to without dropping
         undo()
+        if (na.flex) { nextRole(na); na.poll = 0 } // nothing to do in this job: try the next one soon
         const me = na.surf.at(ant.x)
         for (let k = 0; k < 12; k++) {
           const s = w.idleSpot()

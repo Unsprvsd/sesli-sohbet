@@ -142,6 +142,8 @@ export const ANTNEST = {
   // digging: the nest grows only from the ants' work (view 'one' / 'zoom')
   digOn: false,
   surfaceStart: false, // dig mode: start with solid ground (nothing dug); the queen walks in from the surface, workers come out one by one
+  flexWorkers: false, // surfaceStart: the first workers do every job in turn (the app: 2 workers only, the rest are born)
+  pileLook: 1, // food piles are drawn as if they held this many times more units (the app: 1 bought food = 1 unit, drawn as a pile)
   workerEvery: 8, // surfaceStart: seconds between new workers coming out of the ground (until `ants` of them)
   showLabel: true, // the small caption on top of the picture (the app turns it off)
   diggers: 0.4, // part of the ants that dig (each ant has ONE role: digger, forager, nurse or idle)
@@ -542,6 +544,7 @@ type FoodPile = { id: number; x: number; n: number }
 type FoodStack = { col: number; row: number; n: number; rev: number; wrev: number; t: number; bad: boolean }
 const STACK_HALF = 2 // cells left / right of the stack middle that must be floor (room floors are a little curved: long flat runs are rare; the widest run is still preferred)
 const NARROW_HALF = 2 // the nursery and the queen need only 5 cells of flat floor (room floors are a little curved, long flat runs are rare)
+const FLOOR_UP = 4 // free rows a floor needs above it for the stack / nursery / queen (the first room is only 6 rows high)
 const STACK_SIDE = 6 // the ants stand about this many cells beside the middle (the nearest reachable surface cell there)
 const newTW = (tiles: NestTiles, crys: Uint8Array, entX: number, top: number, digging: boolean, key: string, A0: number): TW => {
   // walk mask: in dig mode the sky counts as open space, so the ground line is a wall the ants can walk on
@@ -635,11 +638,14 @@ function chooseFloor(tw: TW, ants: BrainAnt[], others: { col: number; row: numbe
   const deep: { col: number; row: number; w: number }[] = [] // queen: every good floor, the deepest few are compared at the end
   for (let y = T.skyRows + 9; y < T.rows - 1; y++) {
     for (let x = 0; x < T.cols;) {
-      if (!floorCell(T, x, y, 6)) { x++; continue }
+      if (!floorCell(T, x, y, FLOOR_UP)) { x++; continue }
       let x1 = x
-      while (x1 + 1 < T.cols && floorCell(T, x1 + 1, y, 6)) x1++
-      const w = x1 - x + 1, col = (x + x1) >> 1
-      if (w >= 2 * half + 1 && r.set.has(y * T.cols + col)) {
+      while (x1 + 1 < T.cols && floorCell(T, x1 + 1, y, FLOOR_UP)) x1++
+      const w = x1 - x + 1
+      // the middle of the floor, and (when it is wide) both ends: one small room can then hold the stack, the nursery and the queen
+      const cands = w >= 2 * half + 1 ? [(x + x1) >> 1, x + half, x1 - half] : []
+      for (const col of cands) {
+        if (!r.set.has(y * T.cols + col)) continue
         const near = (Math.abs(col - qc) < 10 && Math.abs(y - qr) < 8) || others.some((o) => Math.abs(col - o.col) < 10 && Math.abs(y - o.row) < 8)
         const overlap = others.some((o) => Math.abs(col - o.col) < 5 + half && Math.abs(y - o.row) < 4) // the two piles would lie on each other
         if (forQueen) { if (!near) deep.push({ col, row: y, w }) }
@@ -1204,7 +1210,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   }
   /** roles: ONE per ant, from its own random number: digger (first part), forager (next part), the rest only idle */
   const applyRole = (na: NestAnt) => {
-    if (na.ant.queen || na.rh === undefined || na.baby || na.route || na.act || na.carry || na.food || na.egg) return
+    if (na.ant.queen || na.flex || na.rh === undefined || na.baby || na.route || na.act || na.carry || na.food || na.egg) return
     roleFlags(na, true)
   }
   /** an egg hatched: a small pale baby stands at the nursery (it eats, grows, then gets a role: the brain does that) */
@@ -1245,7 +1251,15 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
       } else if (queenWanted && workers.length < want && tw.clock >= tw.spawnAt) {
         spawnWorker(a, tw)
         // the first workers get fixed roles (digger, forager, nurse, digger, forager, digger): by chance there could be no nurse, and then nobody feeds the queen
-        a.ants[a.ants.length - 1].rh = [0.1, 0.5, 0.8, 0.2, 0.6, 0.3][workers.length % 6]
+        const nw = a.ants[a.ants.length - 1]
+        nw.rh = [0.1, 0.5, 0.8, 0.2, 0.6, 0.3][workers.length % 6]
+        if (S.flexWorkers) {
+          // the first workers do every job in turn (digger -> forager -> nurse), so 2 ants are enough to start a colony
+          nw.flex = true
+          nw.digger = workers.length % 3 === 0
+          nw.forager = workers.length % 3 === 1
+          nw.nurse = workers.length % 3 === 2
+        }
         tw.spawnAt = tw.clock + Math.max(1, S.workerEvery)
       }
     } else if (S.breed) {
@@ -2177,7 +2191,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     const X = (wx: number) => a.x0 + (wx - a.vx) * a.z, Y = (wy: number) => (wy - a.vy) * a.z
     const L = foodLook(a, t)
     const gy = T.skyRows * T.lh - T.lh * 0.05 // food stands on the ground line
-    for (const p of tw.food) drawPile(ctx, L, X(p.x), Y(gy), p.n, p.id)
+    for (const p of tw.food) drawPile(ctx, L, X(p.x), Y(gy), Math.max(1, Math.round(p.n * S.pileLook)), p.id)
     // the stack: as high as the room above allows
     const st = tw.stack
     if (st && st.n > 0) {
@@ -2424,8 +2438,21 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     }
   }
 
+  let idle = false // not on screen: only the colony runs (no resize, no drawing)
+  let idleLast = 0
   const loop = (t: number) => {
     raf = requestAnimationFrame(loop)
+    if (idle) {
+      // ~20 steps / s, like the real thing, but nothing is drawn
+      if (t - idleLast < 50) return
+      const dt = Math.min(0.1, idleLast ? (t - idleLast) / 1000 : 0) * speedMul
+      idleLast = t
+      for (const a of anims) { tickDig(a, dt); for (const na of a.ants) stepAnt(a, na, dt) }
+      lastDraw = t
+      lastT = t
+      return
+    }
+    idleLast = 0
     if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize()
     if (playing) {
       const dt = lastT ? (t - lastT) / 1000 : 0
@@ -2499,6 +2526,22 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   ;(dbg as unknown as { digFromStart: () => void; S: typeof S; report: typeof report }).digFromStart = digFromStart
   ;(dbg as unknown as { S: typeof S }).S = S
   ;(dbg as unknown as { report: typeof report }).report = report
+  ;(dbg as unknown as { callQueen: () => void }).callQueen = () => { queenWanted = true } // (tests: the queen comes in)
+  ;(dbg as unknown as { floor: (half?: number) => unknown }).floor = (half = NARROW_HALF) => { // (tests: where would a nursery go?)
+    const a = anims[0], tw = a?.tw
+    if (!a || !tw) return null
+    const others = tw.stack && !tw.stack.bad ? [tw.stack] : []
+    const T = tw.tiles, r = reachOf(tw)
+    const runs: unknown[] = []
+    for (let y = T.skyRows + 9; y < T.rows - 1; y++) for (let x = 0; x < T.cols;) {
+      if (!floorCell(T, x, y, FLOOR_UP)) { x++; continue }
+      let x1 = x
+      while (x1 + 1 < T.cols && floorCell(T, x1 + 1, y, FLOOR_UP)) x1++
+      runs.push({ y, x, x1, reach: r.set.has(y * T.cols + ((x + x1) >> 1)) })
+      x = x1 + 1
+    }
+    return { chosen: chooseFloor(tw, a.ants, others, false, half), runs, reachSize: r.set.size }
+  }
   // more test helpers: the live dig world + its adapter (ask the world what the brain would be told)
   /** a pile of food on the ground at world x (random if missing), n units (the `foodPile` knob if missing) */
   const dropFood = (x?: number, n?: number) => {
@@ -2576,7 +2619,11 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     digFromStart,
     dropFood: () => { dropFood() },
     /** food at a spot along the ground (0..1 of the width); false if the dig world is not ready yet */
-    dropFoodFrac: (f: number) => { const tw = digTW; return tw ? !!dropFood(tw.tiles.cols * tw.tiles.cw * Math.max(0.05, Math.min(0.95, f))) : false },
+    dropFoodFrac: (f: number, n = 1) => { const tw = digTW; return tw ? !!dropFood(tw.tiles.cols * tw.tiles.cw * Math.max(0.05, Math.min(0.95, f)), n) : false },
+    /** the farm is not on screen: the colony keeps living (no drawing), so it is still there when the room opens again */
+    setIdle: (on: boolean) => { idle = on },
+    /** the numbers for the tests / the farm view (food on the ground, in the store, ants, babies ...) */
+    report,
     /** one egg next to the queen (the nurses carry it to the nursery like a laid one); false if there is no queen yet / an egg waits already */
     eggAtQueen: () => {
       const a = anims[0], tw = a?.tw

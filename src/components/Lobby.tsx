@@ -1396,6 +1396,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               env={env}
               tank={tank}
               farm={farm}
+              farmKey={srv}
               seed={shownSeed}
               adminOnline={adminOnline}
               others={users.filter((u) => u.env === env && u.id !== selfId).map((u) => u.name)}

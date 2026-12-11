@@ -31,6 +31,8 @@ type Props = {
   onLeave: () => void
   /** the shared ant farm (only used when env is 'antfarm') */
   farm: Farm
+  /** which server the farm belongs to (the running nest is kept per server) */
+  farmKey: string
   /** I hold food: the pointer is a pellet and a click drops it */
   holding: boolean
   onStopHolding: () => void
@@ -54,7 +56,7 @@ const SWIM_EVERY = 250
 /** my pointer pellet goes to the others at most this often (ms) */
 const LURE_EVERY = 100
 
-export default function Environment({ env, tank, seed, adminOnline, others, onLeave, farm, holding, onStopHolding, onDrop, onFed, onAte, onLoud, leader, sendAqua, onAqua }: Props) {
+export default function Environment({ env, tank, seed, adminOnline, others, onLeave, farm, farmKey, holding, onStopHolding, onDrop, onFed, onAte, onLoud, leader, sendAqua, onAqua }: Props) {
   const ateRef = useRef(onAte)
   ateRef.current = onAte
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -228,7 +230,7 @@ export default function Environment({ env, tank, seed, adminOnline, others, onLe
     runRef.current?.setFish((tank?.fish ?? []).map((f) => ({ id: f.id, kind: sheetKind(f.kind), lastFedAt: f.lastFedAt, bornAt: f.bornAt, feeds: f.feeds })))
   }, [tank])
 
-  if (env === 'antfarm') return <AntFarmView farm={farm} others={others} onLeave={onLeave} />
+  if (env === 'antfarm') return <AntFarmView farm={farm} farmKey={farmKey} others={others} onLeave={onLeave} />
 
   let note = ''
   if (!tank && !adminOnline) note = 'the aquarium opens when the admin is online'

@@ -4,6 +4,8 @@ import type { Farm } from '../antfarm/farm'
 
 type Props = {
   farm: Farm
+  /** the server: the nest is kept per server (NOT by farm.made, which changes when two farms merge) */
+  farmKey: string
   others: string[]
   onLeave: () => void
 }
@@ -11,10 +13,16 @@ type Props = {
 /** food older than this is not put on the ground again when the page opens */
 const FOOD_FRESH_MS = 5 * 60_000
 
+type Run = ReturnType<typeof startAntNest>
+/** the nest that lives on while nobody looks at it: leaving the room only hides the canvas (the colony keeps running
+ *  without drawing); coming back puts the same canvas back. One farm per page (the key = the server). */
+type Kept = { key: string; canvas: HTMLCanvasElement; run: Run; born: number; eggDone: boolean; fed: Set<string> }
+let keptNest: Kept | null = null
+
 /** Ant farm: empty until someone buys a queen. Then the nest is dug by her ants (src/ascii/scenes/antnest.ts, dig mode). */
-export default function AntFarmView({ farm, others, onLeave }: Props) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const runRef = useRef<ReturnType<typeof startAntNest> | null>(null)
+export default function AntFarmView({ farm, farmKey, others, onLeave }: Props) {
+  const stage = useRef<HTMLDivElement>(null)
+  const runRef = useRef<Run | null>(null)
   const farmRef = useRef(farm)
   farmRef.current = farm
   const hasQueen = farm.queenAt > 0
@@ -31,19 +39,40 @@ export default function AntFarmView({ farm, others, onLeave }: Props) {
 
   // the ground is there from the start (solid soil, nothing dug); the queen comes later
   useEffect(() => {
-    const c = canvas.current
-    if (!c) return
-    ANTNEST.showLabel = false
-    ANTNEST.surfaceStart = true // the queen walks in from the surface, workers come out and dig
-    ANTNEST.ants = 6 // how many workers come out one by one
-    const run = startAntNest(c)
-    runRef.current = run
-    run.digFromStart()
-    if (farmRef.current.queenAt > 0) run.callQueen()
-    if (import.meta.env.DEV) (window as unknown as { __antRun?: typeof run }).__antRun = run
+    const host = stage.current
+    if (!host) return
+    let k = keptNest
+    if (k && k.key !== farmKey) {
+      // another farm (another server): the old nest is gone
+      k.run.stop()
+      k = keptNest = null
+    }
+    if (k) {
+      // the same nest as before: put its canvas back and draw again
+      host.appendChild(k.canvas)
+      k.run.setIdle(false)
+    } else {
+      const c = document.createElement('canvas')
+      c.className = 'env-canvas'
+      host.appendChild(c)
+      ANTNEST.showLabel = false
+      ANTNEST.surfaceStart = true // the queen walks in from the surface, workers come out and dig
+      ANTNEST.ants = 2 // only 2 workers at the start (they do every job in turn); all the others are born from the queen's eggs
+      ANTNEST.flexWorkers = true
+      ANTNEST.pileLook = 8 // 1 bought food = 1 unit, drawn as a small pile
+      const run = startAntNest(c)
+      run.digFromStart()
+      if (farmRef.current.queenAt > 0) run.callQueen()
+      k = keptNest = { key: farmKey, canvas: c, run, born: Date.now(), eggDone: false, fed: new Set() }
+    }
+    runRef.current = k.run
+    if (import.meta.env.DEV) (window as unknown as { __antRun?: Run }).__antRun = k.run
+    const mine = k
     return () => {
       runRef.current = null
-      run.stop()
+      // leaving the room: the nest is NOT stopped, it only stops drawing (and its canvas leaves the page)
+      mine.run.setIdle(true)
+      mine.canvas.remove()
     }
   }, [])
 
@@ -52,22 +81,18 @@ export default function AntFarmView({ farm, others, onLeave }: Props) {
     if (hasQueen) runRef.current?.callQueen()
   }, [hasQueen])
 
-  // her first egg, and the food on the ground (each pile once, at its own spot); both wait until the nest world is ready
-  const eggDone = useRef(false)
-  const fed = useRef(new Set<string>())
+  // her first egg (free), and the food on the ground (each pile once, at its own spot); both wait until the nest world is ready
   useEffect(() => {
-    if (!hasQueen) {
-      eggDone.current = false
-      fed.current.clear()
-      return
-    }
+    if (!hasQueen) return
     const t = window.setInterval(() => {
       const run = runRef.current
-      if (!run) return
-      if (!eggDone.current && run.eggAtQueen()) eggDone.current = true
+      const k = keptNest
+      if (!run || !k) return
+      if (!k.eggDone && run.eggAtQueen()) k.eggDone = true // her first egg is free
+      // every bought food is ONE unit (drawn as a small pile); food bought while I was away is put down now
       for (const f of farmRef.current.foods) {
-        if (fed.current.has(f.id) || f.at < Date.now() - FOOD_FRESH_MS) continue
-        if (run.dropFoodFrac(f.x)) fed.current.add(f.id)
+        if (k.fed.has(f.id) || f.at < k.born - FOOD_FRESH_MS) continue
+        if (run.dropFoodFrac(f.x, 1)) k.fed.add(f.id)
         else break // not ready yet: try again next round
       }
     }, 700)
@@ -92,9 +117,7 @@ export default function AntFarmView({ farm, others, onLeave }: Props) {
           Leave
         </button>
       </div>
-      <div className="env-stage">
-        <canvas ref={canvas} className="env-canvas" />
-      </div>
+      <div className="env-stage" ref={stage} />
       {!hasQueen && <div className="env-note">no ants yet · buy a queen in $ spend</div>}
     </div>
   )
