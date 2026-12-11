@@ -506,6 +506,9 @@ export class AntV2Layer {
   private matcher: ShapeAscii | null = null
   private key = ''
   readonly font: string
+  /** optional: colour / opacity per creature (the fight arena shows hurt and dead ones) */
+  colorOf: ((ant: AntV2) => string | null) | null = null
+  alphaOf: ((ant: AntV2) => number) | null = null
   W = 0
   H = 0
   cols = 0
@@ -565,13 +568,15 @@ export class AntV2Layer {
       hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
       ant.draw(hctx, this.H)
       const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
-      ctx.fillStyle = ant.queen ? S.queenColor : S.color
+      ctx.fillStyle = this.colorOf?.(ant) ?? (ant.queen ? S.queenColor : S.color)
+      ctx.globalAlpha = this.alphaOf?.(ant) ?? 1
       ctx.shadowColor = glowRgba()
       ctx.shadowBlur = ant.queen ? S.queenGlow : 0
       m.convert(data, bw, bh).forEach((line, y) => {
         if (line.trim()) ctx.fillText(line, c0 * cellW, (r0 + y) * lineH)
       })
       ctx.shadowBlur = 0
+      ctx.globalAlpha = 1
     }
     this.sparks.draw(ctx, (x, y) => [x, y], this.font, S.sparkSize)
   }

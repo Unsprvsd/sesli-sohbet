@@ -62,6 +62,8 @@ import { DECK, startDeck } from '../ascii/scenes/deck'
 import { ANTNEST, startAntNest } from '../ascii/scenes/antnest'
 import { ANT, startAnt } from '../ascii/scenes/ant'
 import { ANTV2, startAntV2 } from '../ascii/scenes/antv2'
+import { FIGHT, startAntFight } from '../ascii/scenes/antfight'
+import { WAR, startAntWar } from '../ascii/scenes/antwar'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -1180,6 +1182,105 @@ export const SCENES: Scene[] = [
       stage.appendChild(form)
       const stop = startPlasma(canvas, { clearRect: () => form.getBoundingClientRect() })
       return { stop: () => { stop(); form.remove() } }
+    },
+  },
+  {
+    id: 'antfight',
+    name: 'ant fight (arena)',
+    where: 'not in the app yet: combat system step 1 (plan: vault/Research/Ant farm/Combat brainstorm)',
+    note: 'A beetle walks in from the right to eat the food pile on the left. The ants that see it raise the alarm (red ring), the alarm spreads, the others run to the bug and bite it from every side. Hurt ants run away, dead ones lie there. "new fight" starts again. Tune who wins with the numbers (ants, hp, bite, cooldown).',
+    settings: FIGHT,
+    knobs: [
+      ...grp('the fight',
+        n('ants', 'ants at the start', 1, 20, 1, 'press "new fight" to apply'),
+        n('food', 'food units', 0, 30, 1),
+        n('carcassFood', 'dead beetle = food units', 0, 30, 1, 'ants carry pieces of it to the pile; 0 = none'),
+        n('timeScale', 'time speed', 0.1, 8, 0.05, '0.25 = slow motion, to watch a fight'),
+        n('runMul', 'running speed (x walking)', 1, 4, 0.05),
+        n('corpseTime', 'dead bodies stay (s)', 0, 120, 1, '0 = forever'),
+        { key: 'autoRestart', label: 'start a new fight by itself', kind: 'bool' }),
+      ...grp('ants (fight rules)',
+        n('combat.antHp', 'ant health', 1, 20, 0.5),
+        n('combat.antBite', 'ant bite damage', 0.1, 5, 0.1),
+        n('combat.antCooldown', 'ant bite every (s)', 0.2, 4, 0.1),
+        n('combat.antReach', 'ant bite reach', 0.2, 2, 0.05, 'body lengths'),
+        n('combat.fleeAt', 'runs away below (part of health)', 0, 1, 0.05, '0 = never')),
+      ...grp('beetle (fight rules)',
+        n('combat.bugHp', 'beetle health', 1, 80, 1),
+        n('combat.bugBite', 'beetle bite damage', 0.1, 10, 0.1),
+        n('combat.bugCooldown', 'beetle bite every (s)', 0.3, 5, 0.1),
+        n('combat.bugReach', 'beetle bite reach', 0.2, 2, 0.05, 'body lengths'),
+        n('bugSpeed', 'beetle speed (x an ant)', 0.1, 1.5, 0.05),
+        n('eatEvery', 'eats a unit every (s)', 0.5, 10, 0.1)),
+      ...grp('alarm',
+        n('combat.sight', 'ants see the bug', 1, 12, 0.5, 'body lengths'),
+        n('combat.alarmRadius', 'alarm reaches', 2, 40, 1, 'body lengths'),
+        n('combat.alarmSpeed', 'alarm speed', 2, 60, 1, 'body lengths / s'),
+        n('combat.alertTime', 'stay alerted (s)', 2, 60, 1)),
+      ...grp('beetle look',
+        n('bugScale', 'beetle size (x an ant)', 1, 4, 0.05, 'press "new fight" to apply'),
+        n('bugLegs', 'leg length', 0.5, 1.6, 0.05),
+        color('bugColor', 'beetle colour')),
+      ...grp('fight look',
+        color('antColor', 'ant colour'),
+        color('hurtColor', 'bite flash colour'),
+        color('deadColor', 'dead body colour'),
+        n('hpDim', 'dimming when nearly dead', 0.1, 1, 0.05, '1 = none'),
+        color('biteColor', 'bite sparks'),
+        n('sparks', 'spark letters per bite', 0, 12, 1),
+        color('alarmColor', 'alarm ring colour'),
+        { key: 'alarmLetters', label: 'alarm ring letters', kind: 'text' },
+        color('foodColor', 'food colour'),
+        { key: 'showText', label: 'show the numbers', kind: 'bool' }),
+    ],
+    mount(canvas) {
+      const f = startAntFight(canvas)
+      return { stop: f.stop, actions: { 'new fight': f.newFight } }
+    },
+  },
+  {
+    id: 'antwar',
+    name: 'ant vs ant (arena)',
+    where: 'not in the app yet: combat system step 1b (colony against colony, plan: vault/Research/Ant farm/Combat brainstorm)',
+    note: 'Two colonies, blue on the left and red on the right, each with its own pile. A few scouts of each colony wander into the middle; when scouts of the two colonies see each other the alarm spreads through each colony and everybody runs at the nearest enemy. Same fight rules as the beetle arena, but its own copy of the numbers. "new war" starts again.',
+    settings: WAR,
+    knobs: [
+      ...grp('the war',
+        n('antsA', 'blue ants', 1, 20, 1, 'press "new war" to apply'),
+        n('antsB', 'red ants', 1, 20, 1, 'press "new war" to apply'),
+        n('scouts', 'scouts per colony', 0, 10, 1, 'wander into the middle field'),
+        n('timeScale', 'time speed', 0.1, 8, 0.05, '0.25 = slow motion'),
+        n('runMul', 'running speed (x walking)', 1, 4, 0.05),
+        n('endAfter', 'fight is over after quiet (s)', 2, 40, 1, 'nobody alerted for this long'),
+        n('corpseTime', 'dead bodies stay (s)', 0, 120, 1, '0 = forever'),
+        { key: 'autoRestart', label: 'start a new war by itself', kind: 'bool' }),
+      ...grp('ant rules (both colonies)',
+        n('combat.antHp', 'ant health', 1, 20, 0.5),
+        n('combat.antBite', 'bite damage', 0.1, 5, 0.1),
+        n('combat.antCooldown', 'bite every (s)', 0.2, 4, 0.1),
+        n('combat.antReach', 'bite reach', 0.2, 2, 0.05, 'body lengths'),
+        n('combat.fleeAt', 'runs away below (part of health)', 0, 1, 0.05, '0 = never')),
+      ...grp('alarm',
+        n('combat.sight', 'ants see an enemy', 1, 12, 0.5, 'body lengths'),
+        n('combat.alarmRadius', 'alarm reaches', 2, 40, 1, 'body lengths'),
+        n('combat.alarmSpeed', 'alarm speed', 2, 60, 1, 'body lengths / s'),
+        n('combat.alertTime', 'stay alerted (s)', 2, 60, 1)),
+      ...grp('look',
+        color('colorA', 'blue colony'),
+        color('colorB', 'red colony'),
+        color('hurtColor', 'bite flash colour'),
+        color('deadColor', 'dead body colour'),
+        n('hpDim', 'dimming when nearly dead', 0.1, 1, 0.05, '1 = none'),
+        color('biteColor', 'bite sparks'),
+        n('sparks', 'spark letters per bite', 0, 12, 1),
+        { key: 'alarmLetters', label: 'alarm ring letters', kind: 'text' },
+        n('food', 'food in each home pile', 0, 30, 1),
+        color('foodColor', 'food colour'),
+        { key: 'showText', label: 'show the numbers', kind: 'bool' }),
+    ],
+    mount(canvas) {
+      const f = startAntWar(canvas)
+      return { stop: f.stop, actions: { 'new war': f.newWar } }
     },
   },
 ]
