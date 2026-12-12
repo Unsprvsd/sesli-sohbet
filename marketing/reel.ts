@@ -134,6 +134,10 @@ function syncCam() {
   $<HTMLInputElement>('sway').value = String(reelOpts.sway)
   $<HTMLInputElement>('variety').value = String(reelOpts.variety)
   $('varietyVal').textContent = reelOpts.variety.toFixed(2)
+  $<HTMLInputElement>('glow').value = String(reelOpts.glow)
+  $('glowVal').textContent = reelOpts.glow.toFixed(2)
+  $<HTMLInputElement>('fade').value = String(reelOpts.fade)
+  $('fadeVal').textContent = reelOpts.fade.toFixed(1)
   $('swayVal').textContent = `${reelOpts.sway}×`
   sizeStage()
 }
@@ -172,6 +176,8 @@ function selectScene(s: Scene, keepCode = false) {
 $<HTMLSelectElement>('scene').onchange = (e) => selectScene(ALL.find((s) => s.id === (e.target as HTMLSelectElement).value) ?? ALL[0])
 // fish count: the scene adds / removes fish live; plant sway: read when the plant starts
 $<HTMLInputElement>('fishCount').oninput = (e) => { reelOpts.fish = Number((e.target as HTMLInputElement).value); syncCam(); save() }
+$<HTMLInputElement>('glow').oninput = (e) => { reelOpts.glow = Number((e.target as HTMLInputElement).value); syncCam(); save() }
+$<HTMLInputElement>('fade').oninput = (e) => { reelOpts.fade = Number((e.target as HTMLInputElement).value); syncCam(); save() }
 $<HTMLInputElement>('variety').oninput = (e) => { reelOpts.variety = Number((e.target as HTMLInputElement).value); syncCam(); save() }
 $<HTMLInputElement>('sway').oninput = (e) => { reelOpts.sway = Number((e.target as HTMLInputElement).value); syncCam(); restartSoon(); save() }
 $<HTMLInputElement>('follow').onchange = (e) => { cam.follow = (e.target as HTMLInputElement).checked; save() }
@@ -277,7 +283,9 @@ function draw(now: number) {
   for (const c of stage.querySelectorAll('canvas')) {
     if (!c.width || !c.height) continue
     const k = c.width / pw // canvas pixels per page pixel (= density)
+    sg.globalAlpha = c.style.opacity === '' ? 1 : Number(c.style.opacity) // a scene can fade a layer in
     sg.drawImage(c, left * k, top * k, vw * k, vh * k, dx, dy, dw, dh)
+    sg.globalAlpha = 1
   }
   g.filter = lookFilter()
   g.drawImage(sceneCv, 0, 0)
@@ -419,7 +427,7 @@ $('speedVal').textContent = String(panel.speed)
 if (was.handle !== undefined) $<HTMLInputElement>('handle').value = was.handle
 if (was.stats !== undefined) $<HTMLInputElement>('stats').value = was.stats
 if (was.cam) Object.assign(cam, was.cam)
-if (was.opts) Object.assign(reelOpts, { variety: 0.3 }, was.opts)
+if (was.opts) Object.assign(reelOpts, { variety: 0.3, fade: 6, glow: 2 }, was.opts)
 if (was.look2) Object.assign(look, was.look2) // (look2: older saved looks at 1 are ignored)
 // look sliders (live preview; recordings use them too)
 const syncLook = () => {

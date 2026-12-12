@@ -19,7 +19,7 @@ import { startTankReel } from './tankReel'
 export type Cam = { screen: string; zoom: number; x: number; x2: number; y: number; follow: boolean }
 
 /** reel options set by the reel page before a scene starts */
-export const reelOpts = { fish: 3, sway: 3, variety: 0.3 }
+export const reelOpts = { fish: 3, sway: 3, variety: 0.3, fade: 6, glow: 2 }
 
 /** pattern settings scaled by the "pattern variety" slider (0 = every fish the standard look,
  *  1 = as varied as in the app); each fish's pattern is rebuilt when they change */
@@ -124,7 +124,7 @@ function keepFish(run: FishRun, kinds: string[], everyFrame?: () => void) {
   return () => cancelAnimationFrame(raf)
 }
 
-function fishScene(which: 'clown' | 'angel' | 'rainbow', name: string): ReelScene {
+function fishScene(which: 'clown' | 'angel' | 'rainbow' | 'tang', name: string): ReelScene {
   return {
     ...base,
     id: `reel-fish-${which}`,
@@ -206,20 +206,47 @@ type Steer = { tx: number; ty: number; tz: number; restLeft: number }
 
 /** 3 clownfish: one near the front glass, two further back swimming round a flat ring
  *  (left-right + front-back, so we see them turn towards / away from us), on opposite sides */
-function circlesScene(which: 'clown' | 'angel', name: string): ReelScene {
+function circlesScene(which: 'clown' | 'angel' | 'tang', name: string, tank = false): ReelScene {
   return {
     ...base,
-    id: which === 'clown' ? 'reel-clown-circles' : `reel-${which}-circles`, // clown id kept (saved settings)
-    name: `3 ${name}: one in front, two circling behind`,
+    id: tank ? `reel-${which}-circles-tank` : which === 'clown' ? 'reel-clown-circles' : `reel-${which}-circles`, // clown id kept (saved settings)
+    name: tank ? `3 ${name}: one in front, two circling behind · black fades into the aquarium` : `3 ${name}: one in front, two circling behind`,
     note: `one ${name.replace(/fish$/, 'fish')} at the front glass; two further back swim circles (flat ring, opposite sides)`,
     code: 'ascii/scenes/fish3.ts',
     codeStart: /^ {6}for \(let y = 0; y < bh; y\+\+\) \{/, // the per-letter loop: letter, colour, eye, fin, sparkle
     cam: { zoom: 3.5, x: 0.5, x2: 0.5, y: 0.5, follow: false },
-    mount: (canvas) => {
+    mount: (canvas, stage) => {
       const vary = patternVariety() // close to the standard clownfish (user)
       vary.apply()
-      const run = startFish3(canvas, which)
+      // tank version: the real aquarium (water, light, plants) under the fish, faded in from black
+      let tankStop: (() => void) | null = null
+      let tankCvs: HTMLCanvasElement[] = []
+      let fishCv: HTMLCanvasElement | null = null
+      let runRef: FishRun | null = null
+      if (tank) {
+        tankStop = startTankReel(
+          canvas,
+          undefined,
+          (m) => { if (runRef) runRef.layer.occlusion = m },
+          () => (runRef ? fishNearOf(runRef.layer) : []),
+        )
+        tankCvs = [...stage.querySelectorAll('canvas')].filter((c) => c !== canvas)
+        fishCv = document.createElement('canvas')
+        stage.appendChild(fishCv) // on top of the tank canvases
+      }
+      const run = startFish3(fishCv ?? canvas, which)
+      runRef = run
       const wallHit = viewBox(run)
+      // the tank's 3D shape: without it fishNearOf() is empty (plants never bend) and the fish
+      // do not swim around stones / wood -> all aquarium laws on when the tank is shown
+      if (tank) run.layer.geoAt = () => (run.layer.W > 0 && run.layer.H > 0 ? tankGeo(run.layer.W, run.layer.H, FISH2.tankDepth * run.layer.H) : null)
+      let t0 = performance.now()
+      const fade = () => {
+        if (!tank) return
+        const x = Math.min(1, Math.max(0, (performance.now() - t0) / 1000 / Math.max(0.5, reelOpts.fade)))
+        const o = x * x * (3 - 2 * x) // smooth ease in / out
+        for (const c of tankCvs) c.style.opacity = String(o)
+      }
       const fl = run.layer
       // the circling fish must turn tighter + swim a bit faster (one round ~10 s); this
       // scene only, put back when it stops
@@ -279,17 +306,177 @@ function circlesScene(which: 'clown' | 'angel', name: string): ReelScene {
           f.speedMul = 1.5
         })
         if (fl.fish.length > 3) fl.fish.length = 3
+        // turn early: a fish that comes near an edge of the view gets a new goal on the inside,
+        // so it makes a wide turn long before the edge (never touches / slides along it)
+        const L = FISH2.size * fl.H
+        if (which === 'tang') fl.fish.forEach((f) => {
+          const st = f as unknown as Steer
+          const sc = f.scale()
+          const mx = L * 0.5 * sc + reelView.w * 0.1, my = L * 0.3 * sc + reelView.h * 0.12
+          const l = reelView.left + mx, r = reelView.left + reelView.w - mx
+          const t = reelView.top + my, b = reelView.top + reelView.h - my
+          st.tx = Math.min(r - mx * 0.3, Math.max(l + mx * 0.3, st.tx))
+          st.ty = Math.min(b, Math.max(t, st.ty))
+          if (f.x < l || f.x > r || f.y < t || f.y > b) {
+            st.tx = reelView.left + reelView.w / 2
+            st.ty = reelView.top + reelView.h * 0.5
+            st.restLeft = 0
+          }
+        })
       }
       raf = requestAnimationFrame(direct)
+      let rafFade = 0
+      const fadeLoop = () => { rafFade = requestAnimationFrame(fadeLoop); fade() }
+      fade()
+      rafFade = requestAnimationFrame(fadeLoop)
       return {
+        onRecord: () => { t0 = performance.now(); fade() },
         stop: () => {
           cancelAnimationFrame(raf)
+          cancelAnimationFrame(rafFade)
+          fishCv?.remove()
+          tankStop?.()
           run.stop()
           FISH2.turnRate = turnWas
           vary.restore()
         },
         actions: { 'new patterns': run.newPattern },
-        wallHit,
+        // blue tang: no wallHit (fish turn early, "clean part only" is not needed and would cut the fade)
+        ...(which === 'tang' ? {} : { wallHit }),
+      }
+    },
+  }
+}
+
+/** blue tang: ONE swims calmly up top at the front, ANOTHER passes BEHIND through the navy plants
+ *  (low, at the plants' depth: plant letters cover it, stems bend away). The real tank fades in
+ *  from black (reelOpts.fade). Fish turn early (edge steering), different height bands. */
+function tangPlantsScene(): ReelScene {
+  const which = 'tang'
+  return {
+    ...base,
+    id: 'reel-tang-plants-tank',
+    name: 'blue tang: one up top, one through the blue plants · black fades into the aquarium',
+    note: 'tang 1 wanders in the upper water at the front; tang 2 swims low and far back through the navy plants (depth map hides it, plants bend); black -> aquarium fade',
+    code: 'ascii/scenes/fish3.ts',
+    codeStart: /^ {6}for \(let y = 0; y < bh; y\+\+\) \{/,
+    cam: { zoom: 3.5, x: 0.5, x2: 0.5, y: 0.9, follow: false },
+    mount: (canvas, stage) => {
+      const vary = patternVariety()
+      vary.apply()
+      let runRef: FishRun | null = null
+      const stopTank = startTankReel(
+        canvas,
+        undefined,
+        (m) => { if (runRef) runRef.layer.occlusion = m },
+        () => (runRef ? fishNearOf(runRef.layer) : []),
+        { swayMul: 2, glowMul: reelOpts.glow }, // reel copy only: plants sway a bit more + glow stronger
+      )
+      const tankCvs = [...stage.querySelectorAll('canvas')].filter((c) => c !== canvas)
+      const fishCv = document.createElement('canvas')
+      stage.appendChild(fishCv)
+      const run = startFish3(fishCv, which)
+      runRef = run
+      viewBox(run)
+      const fl = run.layer
+      // the tank's 3D shape: plants bend away from the fish (fishNearOf), fish go around stones / wood
+      fl.geoAt = () => (fl.W > 0 && fl.H > 0 ? tankGeo(fl.W, fl.H, FISH2.tankDepth * fl.H) : null)
+      let t0 = performance.now()
+      const fade = () => {
+        const x = Math.min(1, Math.max(0, (performance.now() - t0) / 1000 / Math.max(0.5, reelOpts.fade)))
+        const o = x * x * (3 - 2 * x)
+        for (const c of tankCvs) c.style.opacity = String(o)
+      }
+      const D = () => FISH2.tankDepth * fl.H
+      // the navy plants of the standard tank (seed 0): their middle across the tank + the back depth
+      const navy = () => {
+        const n = currentDecor().filter((it) => it.kind === 'navy')
+        const t = n.length ? n.reduce((a, it) => a + it.t, 0) / n.length : 0.95
+        const u = n.length ? n.reduce((a, it) => a + it.u, 0) / n.length : 0.5
+        const b = tankBoxAt(fl.W, fl.H, t)
+        return { x: b.left + u * (b.right - b.left), floor: b.floor, top: b.top, t }
+      }
+      /** depth (0 front .. 1 back) of the navy plant nearest to screen x (fallback: the average) */
+      const navyDepthAt = (x: number, avg: number) => {
+        let best = avg, bd = Infinity
+        for (const it of currentDecor()) {
+          if (it.kind !== 'navy') continue
+          const bx = tankBoxAt(fl.W, fl.H, it.t)
+          const d = Math.abs(bx.left + it.u * (bx.right - bx.left) - x)
+          if (d < bd) { bd = d; best = it.t }
+        }
+        return best
+      }
+      let placed = false
+      let raf = 0
+      const direct = () => {
+        raf = requestAnimationFrame(direct)
+        vary.apply()
+        if (fl.fish.length < 1 || fl.W <= 0 || reelView.w <= 0) return
+        while (fl.fish.length < 2) {
+          const f = new Fish2(fl.W, fl.H, `${which}-video`)
+          f.sizeMul = fish3Size(`${which}-video`)
+          fl.fish.push(f)
+        }
+        if (fl.fish.length > 2) fl.fish.length = 2
+        const sec = (performance.now() - t0) / 1000
+        const N = navy()
+        const [a, b] = fl.fish
+        const A = a as unknown as Steer, B = b as unknown as Steer
+        const topY = reelView.top + reelView.h * (0.2 + 0.06 * Math.sin(sec * 0.23))
+        if (!placed) {
+          placed = true
+          a.zPos = 0.12 * D()
+          a.x = reelView.left + reelView.w * 0.3
+          a.y = topY
+          b.zPos = N.t * D() * 0.985
+          b.x = N.x - reelView.w * 0.3
+          b.y = N.floor - (N.floor - N.top) * 0.2
+          b.yaw = Math.PI / 2
+        }
+        // fish 1: calm wander, upper water, front
+        A.tx = reelView.left + reelView.w / 2 + Math.sin(sec * 0.3) * reelView.w * 0.22
+        A.ty = topY
+        A.tz = (0.12 + 0.05 * Math.sin(sec * 0.17)) * D()
+        A.restLeft = 0
+        // fish 2: back and forth across the navy plants, low, at their depth
+        B.tx = N.x + Math.sin(sec * 0.42) * reelView.w * 0.27
+        B.ty = N.floor - (N.floor - N.top) * (0.25 + 0.07 * Math.sin(sec * 0.9))
+        // depth of the navy plant it is passing (a plant only bends for a fish within +-0.12 depth)
+        B.tz = navyDepthAt(b.x, N.t) * D()
+        B.restLeft = 0
+        // turn early near the view edges
+        const L = FISH2.size * fl.H
+        fl.fish.forEach((f) => {
+          const st = f as unknown as Steer
+          const sc = f.scale()
+          const mx = L * 0.5 * sc + reelView.w * 0.1, my = L * 0.3 * sc + reelView.h * 0.08
+          const l = reelView.left + mx, r = reelView.left + reelView.w - mx
+          const t = reelView.top + my, bt = reelView.top + reelView.h - my
+          st.tx = Math.min(r - mx * 0.3, Math.max(l + mx * 0.3, st.tx))
+          st.ty = Math.min(bt, Math.max(t, st.ty))
+          if (f.x < l || f.x > r || f.y < t || f.y > bt) {
+            st.tx = reelView.left + reelView.w / 2
+            st.ty = reelView.top + reelView.h * 0.5
+          }
+        })
+      }
+      raf = requestAnimationFrame(direct)
+      let rafFade = 0
+      const fadeLoop = () => { rafFade = requestAnimationFrame(fadeLoop); fade() }
+      fade()
+      rafFade = requestAnimationFrame(fadeLoop)
+      return {
+        onRecord: () => { t0 = performance.now(); fade() },
+        stop: () => {
+          cancelAnimationFrame(raf)
+          cancelAnimationFrame(rafFade)
+          fishCv.remove()
+          stopTank()
+          run.stop()
+          vary.restore()
+        },
+        actions: { 'new patterns': run.newPattern },
       }
     },
   }
@@ -402,9 +589,13 @@ function walkthroughScene(): ReelScene {
 export const REEL_SCENES: ReelScene[] = [
   circlesScene('clown', 'clownfish'),
   circlesScene('angel', 'angelfish'),
+  circlesScene('tang', 'blue tangs'),
+  circlesScene('tang', 'blue tangs', true),
+  tangPlantsScene(),
   walkthroughScene(),
   fishScene('clown', 'clownfish'),
   fishScene('angel', 'angelfish'),
+  fishScene('tang', 'blue tang'),
   fishScene('rainbow', 'rainbowfish'),
   plantScene('green', 'green plant', { kind: 'plant', u: 0.5, t: 0.5, size: 0.62, seed: 12 }, { zoom: 3, y: 0.55 }),
   plantScene('red', 'red plant', { kind: 'red', u: 0.5, t: 0.5, size: 0.42, seed: 31 }, { zoom: 3.4, y: 0.7 }),

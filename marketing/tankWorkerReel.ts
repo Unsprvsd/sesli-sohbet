@@ -51,6 +51,11 @@ self.addEventListener('message', async (e: MessageEvent) => {
       DECOR.flutter *= Math.sqrt(m.swayMul)
       DECOR.anemWave *= Math.sqrt(m.swayMul)
     }
+    if (m.glowMul && m.glowMul !== 1) {
+      // reels: stronger plant glow in this worker's own copy (the app is unchanged)
+      DECOR.plantGlow *= m.glowMul
+      DECOR.navyGlow *= 1.4
+    }
     try {
       const face = new FontFace('JetBrains Mono', `url(${fontUrl})`, { weight: '400' })
       await face.load()

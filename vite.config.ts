@@ -103,8 +103,18 @@ function marketingSave(): Plugin {
           const part = count > 0 ? ['-frames:v', String(count)] : []
           const args = ['-y', '-framerate', String(fps), '-start_number', String(start), '-i', resolve(frames, '%05d.jpg'),
             ...part, '-vf', STD_COLOUR, '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', ...STD_TAGS, '-movflags', '+faststart', mp4]
-          execFile('ffmpeg', args, (err) => {
-            if (err) { fail(`ffmpeg failed (frames kept in out/.frames-${name}): ${err}`); return }
+          // big stderr limit (long takes print a lot of progress); on failure show ffmpeg's own last words
+          // windowsHide: started from the background dev server, ffmpeg sometimes could not even start
+          // (exit 0xC0000142 "DLL init failed", no output) when Windows tried to give it a console window
+          execFile('ffmpeg', args, { maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, _out, errText) => {
+            if (err) {
+              const tail = String(errText ?? '').trim().split(/\r?\n|\r/).slice(-4).join(' | ')
+              const log = `[marketing] ffmpeg failed for ${name}: ${err}\ncode ${(err as { code?: unknown }).code} signal ${(err as { signal?: unknown }).signal}\n${String(errText ?? '').slice(-4000)}`
+              console.error(log)
+              try { writeFileSync(resolve(dir, `.ffmpeg-error-${name}.txt`), log) } catch { /* only a debug aid */ }
+              fail(`ffmpeg failed (frames kept in out/.frames-${name}): ${tail || err}`)
+              return
+            }
             rmSync(frames, { recursive: true, force: true })
             res.end(`saved marketing/out/${name}.mp4 (1080 x 1920, ${fps} fps, for Instagram)`)
           })
@@ -119,7 +129,7 @@ function marketingSave(): Plugin {
           const filter = `[0:v]split[all][top];[top]crop=iw:${h}:0:0,lutrgb=r='${ch}':g='${ch}':b='${ch}',hue=s=${s}[t];[all][t]overlay=0:0,${STD_COLOUR}`
           const args = ['-y', '-i', src, '-filter_complex', filter, '-c:v', 'libx264', '-preset', 'slow', '-crf', '17',
             ...STD_TAGS, '-movflags', '+faststart', out]
-          execFile('ffmpeg', args, (err) => {
+          execFile('ffmpeg', args, { maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err) => {
             if (err) { fail(`ffmpeg failed: ${String(err).slice(0, 300)}`); return }
             res.end(`saved marketing/out/${name}-look.mp4 (brightness ${b}, contrast ${c}, colour ${s}; scene area only)`)
           })
