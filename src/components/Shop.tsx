@@ -43,6 +43,7 @@ const AQUARIUM_ITEMS: { kind: FishKind; label: string }[] = [
   { kind: 'rainbow', label: 'rainbowfish' },
   { kind: 'angel', label: 'angelfish' },
   { kind: 'clown', label: 'clownfish' },
+  { kind: 'tang', label: 'blue tang' },
 ]
 
 /**

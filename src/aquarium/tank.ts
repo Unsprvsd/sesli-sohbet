@@ -4,7 +4,7 @@
 
 import { signText, verifyText } from '../server'
 
-export type FishKind = 'rainbow' | 'angel' | 'clown'
+export type FishKind = 'rainbow' | 'angel' | 'clown' | 'tang'
 
 export type TankFish = {
   id: string
@@ -36,7 +36,7 @@ export const LOOK_PRICE = 10
 /** Price of the next fish: 15 x (fish in the tank + 1). */
 export const fishPrice = (tank: Tank) => 15 * (tank.fish.length + 1)
 
-const KINDS:FishKind[] = ['rainbow', 'angel', 'clown']
+const KINDS:FishKind[] = ['rainbow', 'angel', 'clown', 'tang']
 
 export const emptyTank = (): Tank => ({ fish: [], ts: 0 })
 

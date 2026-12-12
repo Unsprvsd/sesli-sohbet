@@ -38,7 +38,7 @@ export type FedEvent = { reqId: string; x: number; y: number; fishId: string; mi
 /** nobody reported a first bite after this long: the hungriest fish gets the meal */
 const BITE_TIMEOUT_MS = 30000
 
-const KINDS: FishKind[] = ['rainbow', 'angel', 'clown']
+const KINDS: FishKind[] = ['rainbow', 'angel', 'clown', 'tang']
 
 declare global {
   interface Window {
