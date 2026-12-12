@@ -22,6 +22,8 @@ export const kindName = (k: string | null) => (k ?? 'fish').replace('-video', ''
 
 /** "side by side": every fish's mouth this close to its meeting place (part of the page height) */
 const TOGETHER = 0.09
+/** open water: seconds after the wave until a fish that left the picture swims back */
+const COME_BACK = 2.6
 /** seconds after the wave until the scared fish turn back */
 const BACK_AFTER = 1.5
 /** one round of the script (seconds); u / v = place in the camera view (0..1) */
@@ -47,6 +49,8 @@ type Plan = {
   /** water width in camera views: 1 = the fish never leave the picture, the camera stands still;
    *  1.5 = the camera follows the food / wave around */
   views: number
+  /** no walls: fish swim out of the picture (and off the page) and are gone; the camera follows */
+  open?: boolean
   /** after the food is eaten: each fish's place next to the food spot (x, y = part of the
    *  camera view); they swim there side by side, then the "together" wave comes */
   meet?: { x: number; y: number }[]
@@ -73,9 +77,9 @@ const TRIO: Plan = {
   ],
   spots: [{ u: 0.2, v: 0.3, z: 0.15 }, { u: 0.82, v: 0.3, z: 0.25 }, { u: 0.42, v: 0.72, z: 0.15 }],
   meet: [{ x: -0.23, y: -0.05 }, { x: 0.21, y: -0.01 }, { x: -0.01, y: 0.1 }], // angel, tang, clown
-  home: [{ x: 0.7, y: 0.3 }, { x: 0.28, y: 0.45 }, { x: 0.52, y: 0.6 }], // angel goes right, tang left
   fade: true,
   views: 1,
+  open: true,
 }
 
 const FIRST: Plan = {
@@ -101,7 +105,7 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
     code: 'ascii/scenes/aquarium.ts',
     viz,
     seconds: CYCLE,
-    cam: { zoom: 2.4, x: 0.5, x2: 0.5, y: 0.6, follow: plan.views > 1 }, // camera glides to the food / wave
+    cam: { zoom: 2.4, x: 0.5, x2: 0.5, y: 0.6, follow: plan.views > 1 || !!plan.open }, // camera glides to the food / wave
     mount: (canvas, stage) => {
       const vary = patternVariety() // near-standard patterns (user)
       vary.apply()
@@ -153,6 +157,7 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
       // the water box = the tank box cut to that area
       layer.boxAt = (z) => {
         const b = tankBoxAt(layer.W, layer.H, z)
+        if (plan.open) return { top: b.top, floor: b.floor, left: -0.4 * layer.W, right: 1.4 * layer.W }
         if (reelView.w <= 0) return b
         const A = area()
         const m = reelView.w * 0.06
@@ -196,6 +201,8 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
       const moveFish = layer.update.bind(layer)
       // after the scare: they turn back towards the middle (a goal turns twice as fast)
       let back = false
+      let waved = false
+      const home = new Map<Fish2, number>() // fish coming back in: which way it swims
       const turnWas = FISH2.turnRate
       layer.update = (dt: number) => {
         // wrong way round: chase the place (turns twice as fast); then just swim there, side on
@@ -215,6 +222,28 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
             st.restLeft = 0
           }
         })
+        // after the scare: straight on until out of the picture (gone); later it swims back in
+        // from outside (it turns where nobody sees it)
+        if (plan.open && waved) {
+          const mid = reelView.left + reelView.w / 2
+          for (const f of layer.fish) {
+            const out = Math.abs(f.x - mid) > reelView.w * 0.5 + 130
+            if (out && !home.has(f) && performance.now() - waveAt > COME_BACK * 1000) {
+              home.set(f, f.x < mid ? 1 : -1)
+              f.yaw = f.x < mid ? 0 : Math.PI
+            }
+            const way = home.get(f)
+            if (way) {
+              f.goal = { x: f.x + way * reelView.w, y: f.y }
+              f.boost = 2
+            } else {
+              const st = f as unknown as { tx: number; ty: number; restLeft: number }
+              st.tx = f.x + Math.sign(Math.cos(f.yaw)) * layer.W * 0.3
+              st.ty = f.y
+              st.restLeft = 0
+            }
+          }
+        }
         if (meetAt) layer.fish.forEach((f, i) => {
           if (f.goal) return
           f.goal = meetSpot(i)
@@ -280,7 +309,7 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
           if (layer.fish.every(near)) st.at = s + 0.9
         })
         const eaten = foodN > 0 && !food.size
-        const waved = script.some((st, i) => st.what === 'wave' && fired.has(i))
+        waved = script.some((st, i) => st.what === 'wave' && fired.has(i))
         const spotFood = script.find((st) => st.what === 'food')!
         meetAt = plan.meet && eaten && !waved ? spot(spotFood) : null
         back = !!plan.home && waved && now - waveAt > BACK_AFTER * 1000
@@ -307,7 +336,7 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
         drawPointer(now)
 
         // still camera: a fish near the edge of the picture turns back early (never hugs it)
-        if (plan.views === 1 && !back) {
+        if (plan.views === 1 && !plan.open && !back) {
           for (const f of layer.fish) {
             if (f.goal || (f as unknown as Priv).flee.left > 0.6) continue
             const mx = reelView.w * 0.2, my = reelView.h * 0.16
@@ -419,6 +448,13 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
          *  food while it is in the water, else the middle of the fish */
         focus: () => {
           if (reelView.w <= 0) return null
+          // open water: behind the fish (x only); after the scare behind the second one (the tang)
+          if (plan.open && layer.fish.length > 1) {
+            // only a gentle pan: never as far as the tank's glass, so the edges never look like walls
+            const mid = reelView.left + reelView.w / 2
+            const x = Math.min(mid + reelView.w * 0.22, Math.max(mid - reelView.w * 0.22, waved ? layer.fish[1].x : fishMiddle().x))
+            return { x, y: reelView.top + reelView.h / 2 }
+          }
           const s = (performance.now() - start) / 1000
           const next = script.find((st, i) => !fired.has(i) && st.at - s < 1.6)
           if (next) return spot(next)
@@ -436,6 +472,8 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
           foodN = 0
           meetAt = null
           back = false
+          waved = false
+          home.clear()
           spread()
           lastSpot = null
           start = performance.now()
