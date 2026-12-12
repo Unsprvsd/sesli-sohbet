@@ -427,20 +427,29 @@ function tangPlantsScene(): ReelScene {
         if (!placed) {
           placed = true
           a.zPos = 0.12 * D()
-          a.x = reelView.left + reelView.w * 0.3
+          a.x = reelView.left + reelView.w * 0.72 // right side, its first goal is to the left
           a.y = topY
+          a.yaw = Math.PI // facing left (yaw 0 = right, PI = left)
           b.zPos = N.t * D() * 0.985
           b.x = N.x - reelView.w * 0.3
           b.y = N.floor - (N.floor - N.top) * 0.2
-          b.yaw = Math.PI / 2
+          b.yaw = 0 // facing right
         }
         // fish 1: calm wander, upper water, front
-        A.tx = reelView.left + reelView.w / 2 + Math.sin(sec * 0.3) * reelView.w * 0.22
+        // own rhythm (two waves, uneven) and it starts going LEFT, while fish 2 starts going right:
+        // the two must not swim the same way at the same time (user)
+        const off = (s: number) => Math.cos(s * 0.4) * 0.75 + Math.sin(s * 0.95 + 1.3) * 0.25 // -1 .. 1
+        const offA = off(sec)
+        // fish 2 always heads for the END of the plant group OPPOSITE to where fish 1 is going,
+        // told 1 s early (a mirrored path lagged 1.5-3 s and its goal sat beyond the edge limit:
+        // measured) -> the two turn at about the same moment, opposite ways
+        const goingRight = off(sec + 2.55) > off(sec + 2.5) // fish 1's goal moves right (2.5 s ahead: a turn takes time)
+        A.tx = reelView.left + reelView.w / 2 + offA * reelView.w * 0.22
         A.ty = topY
         A.tz = (0.12 + 0.05 * Math.sin(sec * 0.17)) * D()
         A.restLeft = 0
-        // fish 2: back and forth across the navy plants, low, at their depth
-        B.tx = N.x + Math.sin(sec * 0.42) * reelView.w * 0.27
+        // fish 2: back and forth across the navy plants, low, at their depth, opposite to fish 1
+        B.tx = N.x + (goingRight ? -1 : 1) * reelView.w * 0.2 + Math.sin(sec * 1.3 + 0.7) * reelView.w * 0.025
         B.ty = N.floor - (N.floor - N.top) * (0.25 + 0.07 * Math.sin(sec * 0.9))
         // depth of the navy plant it is passing (a plant only bends for a fish within +-0.12 depth)
         B.tz = navyDepthAt(b.x, N.t) * D()
