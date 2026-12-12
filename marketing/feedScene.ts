@@ -9,7 +9,7 @@ import { FISH2, Fish2 } from '../src/ascii/scenes/fish2'
 import { tankBoxAt } from '../src/ascii/scenes/tankview'
 import { waveRadius } from '../src/ascii/scenes/decor'
 import { startTankReel } from './tankReel'
-import { patternVariety, reelView, type ReelScene } from './reelScenes'
+import { patternVariety, reelOpts, reelView, type ReelScene } from './reelScenes'
 import { emit, resetTrace, trace } from './trace'
 
 /** who swims in the tank (fixed ids = the same patterns every time) */
@@ -20,33 +20,94 @@ export const CAST = [
 ] // no rainbowfish (user)
 export const kindName = (k: string | null) => (k ?? 'fish').replace('-video', '')
 
+/** "side by side": every fish's mouth this close to its meeting place (part of the page height) */
+const TOGETHER = 0.09
+/** seconds after the wave until the scared fish turn back */
+const BACK_AFTER = 1.5
 /** one round of the script (seconds); u / v = place in the camera view (0..1) */
 const CYCLE = 15
-type Step = { at: number; what: 'food' | 'wave'; u?: number; v?: number }
+/** together: the wave comes as soon as the fish are side by side (`at` = the latest time) */
+type Step = { at: number; what: 'food' | 'wave'; u?: number; v?: number; together?: boolean }
 const SCRIPT: Step[] = [
   { at: 1.2, what: 'food', u: 0.3, v: 0.24 },
   { at: 5.2, what: 'food', u: 0.7, v: 0.2 },
   { at: 10, what: 'wave' },
 ]
 
+type Plan = {
+  id: string
+  name: string
+  note: string
+  cast: { id: string; kind: string }[]
+  script: Step[]
+  /** where the fish start (u / v = place in the 1.5 views wide area, z = depth) */
+  spots: { u: number; v: number; z: number }[]
+  /** the tank fades in from black (reelOpts.fade), fish on top */
+  fade?: boolean
+  /** water width in camera views: 1 = the fish never leave the picture, the camera stands still;
+   *  1.5 = the camera follows the food / wave around */
+  views: number
+  /** after the food is eaten: each fish's place next to the food spot (x, y = part of the
+   *  camera view); they swim there side by side, then the "together" wave comes */
+  meet?: { x: number; y: number }[]
+  /** after the scare: where each fish swims to, across the picture (part of the view) */
+  home?: { x: number; y: number }[]
+}
+
+/** fish far apart: left / right / middle of the area, at different heights and depths */
+const SPOTS = [{ u: 0.22, v: 0.42, z: 0.15 }, { u: 0.78, v: 0.6, z: 0.35 }, { u: 0.5, v: 0.78, z: 0.6 }]
+
+/** angelfish, blue tang, clownfish: one food far from all, one wave when they meet */
+const TRIO: Plan = {
+  id: 'reel-feed-trio',
+  name: 'feed + scare · angel, tang, clown · 15 s',
+  note: 'angelfish, blue tang and clownfish start far apart; food is dropped, they meet at it, one double-click scares them; panel = functions running',
+  cast: [
+    { id: 'reel-angel-1', kind: 'angel-video' },
+    { id: 'reel-tang-1', kind: 'tang-video' },
+    { id: 'reel-clown-1', kind: 'clown-video' },
+  ],
+  script: [
+    { at: 1.4, what: 'food', u: 0.5, v: 0.4 },
+    { at: 11, what: 'wave', together: true },
+  ],
+  spots: [{ u: 0.2, v: 0.3, z: 0.15 }, { u: 0.82, v: 0.3, z: 0.25 }, { u: 0.42, v: 0.72, z: 0.15 }],
+  meet: [{ x: -0.23, y: -0.05 }, { x: 0.21, y: -0.01 }, { x: -0.01, y: 0.1 }], // angel, tang, clown
+  home: [{ x: 0.7, y: 0.3 }, { x: 0.28, y: 0.45 }, { x: 0.52, y: 0.6 }], // angel goes right, tang left
+  fade: true,
+  views: 1,
+}
+
+const FIRST: Plan = {
+  id: 'reel-feed-graph',
+  name: 'feed + scare · function graph',
+  note: 'the real aquarium: food dropped twice, fish eat it, a double-click wave scares them; panel = functions running',
+  cast: CAST,
+  script: SCRIPT,
+  spots: SPOTS,
+  views: 1.5,
+}
+
 type Priv = { flee: { left: number }; speedNow: number }
 
-function feedScene(viz: 'graph', label: string): ReelScene {
+function feedScene(viz: 'graph', plan: Plan): ReelScene {
   return {
     where: 'reel only',
     settings: {},
     knobs: [],
-    id: `reel-feed-${viz}`,
-    name: `feed + scare · ${label}`,
-    note: 'the real aquarium: food dropped twice, fish eat it, a double-click wave scares them; panel = functions running',
+    id: plan.id,
+    name: plan.name,
+    note: plan.note,
     code: 'ascii/scenes/aquarium.ts',
     viz,
-    cam: { zoom: 2.4, x: 0.5, x2: 0.5, y: 0.6, follow: true }, // camera glides to the food / wave
+    seconds: CYCLE,
+    cam: { zoom: 2.4, x: 0.5, x2: 0.5, y: 0.6, follow: plan.views > 1 }, // camera glides to the food / wave
     mount: (canvas, stage) => {
       const vary = patternVariety() // near-standard patterns (user)
       vary.apply()
       resetTrace()
       trace.on = true
+      let script = plan.script.map((x) => ({ ...x })) // a "together" step moves its own time
       let aq: ReturnType<typeof startAquarium> | null = null
       const stopTank = startTankReel(
         canvas,
@@ -54,6 +115,7 @@ function feedScene(viz: 'graph', label: string): ReelScene {
         (m) => aq?.setOcclusion(m),
         () => (aq ? aq.fishNear() : []),
       )
+      const tankCvs = [...stage.querySelectorAll('canvas')].filter((c) => c !== canvas)
       const fishCv = document.createElement('canvas')
       stage.appendChild(fishCv) // over the tank
       const curCv = document.createElement('canvas')
@@ -79,11 +141,12 @@ function feedScene(viz: 'graph', label: string): ReelScene {
       })
       const t = Date.now()
       // half full (they want food, not sad), grown up
-      aq.setFish(CAST.map((c) => ({ ...c, lastFedAt: t - 30 * 60e3, bornAt: t - 30 * 864e5, feeds: 99 })))
+      const cast = plan.cast.map((c) => ({ ...c, lastFedAt: t - 30 * 60e3, bornAt: t - 30 * 864e5, feeds: 99 }))
+      aq.setFish(cast)
       const layer = aq.layer
-      /** the part of the tank where it all happens: 1.5 camera views wide (the camera pans in it) */
+      /** the part of the tank where it all happens: plan.views camera views wide */
       const area = () => {
-        const w = reelView.w * 1.5
+        const w = reelView.w * plan.views
         const cx = reelView.left + reelView.w / 2
         return { left: cx - w / 2, w, top: reelView.top, h: reelView.h }
       }
@@ -123,6 +186,44 @@ function feedScene(viz: 'graph', label: string): ReelScene {
       const spot = (s: Step) =>
         s.what === 'wave' ? fishMiddle() : { x: area().left + (s.u ?? 0.5) * area().w, y: area().top + (s.v ?? 0.3) * area().h }
 
+      // the meeting: food eaten, wave not yet there -> each fish swims to its place beside the spot
+      // (the same chase as for food, set just before the fish move)
+      let meetAt: { x: number; y: number } | null = null
+      const meetSpot = (i: number) => {
+        const m = plan.meet![i % plan.meet!.length]
+        return { x: meetAt!.x + m.x * reelView.w, y: meetAt!.y + m.y * reelView.h }
+      }
+      const moveFish = layer.update.bind(layer)
+      // after the scare: they turn back towards the middle (a goal turns twice as fast)
+      let back = false
+      const turnWas = FISH2.turnRate
+      layer.update = (dt: number) => {
+        // wrong way round: chase the place (turns twice as fast); then just swim there, side on
+        if (back) layer.fish.forEach((f, i) => {
+          const h = plan.home![i % plan.home!.length]
+          const st = f as unknown as Priv & { tx: number; ty: number; tz: number; restLeft: number }
+          const x = reelView.left + reelView.w * h.x, y = reelView.top + reelView.h * h.y
+          st.flee.left = 0
+          if (Math.cos(f.yaw) * Math.sign(x - f.x) < 0.6 && Math.abs(x - f.x) > reelView.w * 0.12) {
+            f.goal = { x, y }
+            f.boost = 1.3
+          } else {
+            f.goal = null
+            st.tx = x + Math.sign(Math.cos(f.yaw)) * reelView.w * 0.08 // never "arrived": stays side on
+            st.ty = y
+            st.tz = f.zPos
+            st.restLeft = 0
+          }
+        })
+        if (meetAt) layer.fish.forEach((f, i) => {
+          if (f.goal) return
+          f.goal = meetSpot(i)
+          f.boost = 1.8
+        })
+        FISH2.turnRate = turnWas * (back ? 1.8 : 1) // a quicker turn home
+        moveFish(dt)
+      }
+
       // the pointer: glides to the next spot, clicks (one ring) or double-clicks (two rings)
       const cur = { x: 0, y: 0, ok: false }
       const clicks: { x: number; y: number; at: number }[] = []
@@ -131,21 +232,21 @@ function feedScene(viz: 'graph', label: string): ReelScene {
       const placed = new WeakSet<Fish2>()
       let last = performance.now()
       let raf = 0
-      /** fish far apart: left / right / middle of the area, at different heights and depths;
-       *  each first swims a little on from its own spot (outwards, not to the others) */
-      const SPOTS = [{ u: 0.22, v: 0.42, z: 0.15 }, { u: 0.78, v: 0.6, z: 0.35 }, { u: 0.5, v: 0.78, z: 0.6 }]
+      /** each fish first swims a little on from its own spot: outwards (not to the others);
+       *  with a still camera inwards, so nobody starts towards the edge of the picture */
       const spread = () => {
         const A = area()
         const D = FISH2.tankDepth * layer.H
         layer.fish.forEach((f, i) => {
           placed.add(f)
-          const p = SPOTS[i % SPOTS.length]
+          const p = plan.spots[i % plan.spots.length]
           f.x = A.left + p.u * A.w
           f.y = A.top + p.v * A.h
           f.zPos = p.z * D
-          f.yaw = p.u < 0.5 ? Math.PI : 0 // facing outwards
+          const way = (p.u < 0.5 ? -1 : 1) * (plan.views > 1 ? 1 : -0.5)
+          f.yaw = way < 0 ? Math.PI : 0 // yaw 0 = facing right
           const st = f as unknown as { tx: number; ty: number; tz: number }
-          st.tx = f.x + (p.u < 0.5 ? -1 : 1) * A.w * 0.06
+          st.tx = f.x + way * A.w * 0.06
           st.ty = f.y
           st.tz = f.zPos
         })
@@ -163,8 +264,27 @@ function feedScene(viz: 'graph', label: string): ReelScene {
         if (layer.fish.length && layer.fish.some((f) => !placed.has(f))) spread()
         // the script
         let s = (now - start) / 1000
-        if (s > CYCLE) { start += CYCLE * 1000; fired.clear(); s -= CYCLE }
-        SCRIPT.forEach((st, i) => {
+        if (s > CYCLE + 0.3) { /* +0.3: the last recorded frame is not the next round, still black */ start += CYCLE * 1000; fired.clear(); s -= CYCLE; script = plan.script.map((x) => ({ ...x })) }
+        if (plan.fade) {
+          const x = Math.min(1, Math.max(0, (now - start) / 1000 / Math.max(0.5, reelOpts.fade)))
+          for (const c of tankCvs) c.style.opacity = String(x * x * (3 - 2 * x))
+        }
+        // side by side (all close to their middle): the wave comes now (the pointer needs 0.9 s)
+        script.forEach((st, i) => {
+          if (!st.together || fired.has(i) || st.at - s <= 0.9 || s < 3.5 || layer.fish.length < 2) return
+          if (!meetAt) return
+          const near = (f: Fish2, i: number) => {
+            const m = f.mouth(layer.H), p = meetSpot(i)
+            return Math.hypot(m.x - p.x, m.y - p.y) < layer.H * TOGETHER
+          }
+          if (layer.fish.every(near)) st.at = s + 0.9
+        })
+        const eaten = foodN > 0 && !food.size
+        const waved = script.some((st, i) => st.what === 'wave' && fired.has(i))
+        const spotFood = script.find((st) => st.what === 'food')!
+        meetAt = plan.meet && eaten && !waved ? spot(spotFood) : null
+        back = !!plan.home && waved && now - waveAt > BACK_AFTER * 1000
+        script.forEach((st, i) => {
           if (fired.has(i) || s < st.at) return
           fired.add(i)
           const p = spot(st)
@@ -173,9 +293,9 @@ function feedScene(viz: 'graph', label: string): ReelScene {
           else { makeWave(p.x, p.y); clicks.push({ x: p.x, y: p.y, at: now - 180 }, { x: p.x, y: p.y, at: now }) }
         })
         // pointer target: the next step's spot from 1.4 s before it; else rest at the side
-        const next = SCRIPT.find((st, i) => !fired.has(i) && st.at - s < 1.4)
+        const next = script.find((st, i) => !fired.has(i) && st.at - s < 1.4)
         const rest = { x: reelView.left + reelView.w * 0.86, y: reelView.top + reelView.h * 0.82 }
-        const lastAt = fired.size ? Math.max(...[...fired].map((i) => SCRIPT[i].at)) : -Infinity
+        const lastAt = fired.size ? Math.max(...[...fired].map((i) => script[i].at)) : -Infinity
         if (!cur.ok) { cur.x = rest.x; cur.y = rest.y; cur.ok = true }
         // after a click the pointer stays a moment, then goes back to the side
         const aim = next ? spot(next) : s - lastAt > 1 ? rest : null
@@ -185,6 +305,19 @@ function feedScene(viz: 'graph', label: string): ReelScene {
           cur.y += (aim.y - cur.y) * k
         }
         drawPointer(now)
+
+        // still camera: a fish near the edge of the picture turns back early (never hugs it)
+        if (plan.views === 1 && !back) {
+          for (const f of layer.fish) {
+            if (f.goal || (f as unknown as Priv).flee.left > 0.6) continue
+            const mx = reelView.w * 0.2, my = reelView.h * 0.16
+            if (f.x > reelView.left + mx && f.x < reelView.left + reelView.w - mx && f.y > reelView.top + my && f.y < reelView.top + reelView.h - my) continue
+            const st = f as unknown as { tx: number; ty: number; restLeft: number }
+            st.tx = reelView.left + reelView.w / 2
+            st.ty = reelView.top + reelView.h / 2
+            st.restLeft = 0
+          }
+        }
 
         // live numbers for the panel
         const H = layer.H
@@ -256,12 +389,20 @@ function feedScene(viz: 'graph', label: string): ReelScene {
         g.restore()
       }
       raf = requestAnimationFrame(frame)
+      // dev checks: where the fish are and when the clicks come
+      ;(window as unknown as Record<string, unknown>).__reelFeed = () => ({
+        s: (performance.now() - start) / 1000,
+        fish: layer.fish.map((f) => [Math.round(((f.x - reelView.left) / reelView.w) * 100), Math.round(((f.y - reelView.top) / reelView.h) * 100)]),
+        food: food.size,
+        wave: script.find((x) => x.what === 'wave')!.at,
+      })
 
       return {
         stop: () => {
           cancelAnimationFrame(raf)
           P.scare = scareWas
           P.puff = puffWas
+          FISH2.turnRate = turnWas
           aq?.stop()
           stopTank()
           fishCv.remove()
@@ -272,23 +413,35 @@ function feedScene(viz: 'graph', label: string): ReelScene {
         actions: {
           'drop food': () => { const p = fishMiddle(); dropFood(p.x, reelView.top + reelView.h * 0.2) },
           wave: () => { const p = fishMiddle(); makeWave(p.x, p.y) },
-          'restart script': () => { start = performance.now(); fired.clear() },
+          'restart script': () => { start = performance.now(); fired.clear(); script = plan.script.map((x) => ({ ...x })) },
         },
         /** where the camera looks: the next click spot (as the pointer goes there), then that
          *  food while it is in the water, else the middle of the fish */
         focus: () => {
           if (reelView.w <= 0) return null
           const s = (performance.now() - start) / 1000
-          const next = SCRIPT.find((st, i) => !fired.has(i) && st.at - s < 1.6)
+          const next = script.find((st, i) => !fired.has(i) && st.at - s < 1.6)
           if (next) return spot(next)
           if (lastSpot && food.size) return lastSpot
           return fishMiddle()
         },
         onRecord: () => {
+          // nothing left over from the preview: no old food, no fish still fleeing
+          food.forEach((id) => aq!.removePellet(id))
+          food.clear()
+          clicks.length = 0
+          waveAt = NaN
+          aq!.setFish([]) // brand new fish: no old speed, heading or fright
+          aq!.setFish(cast)
+          foodN = 0
+          meetAt = null
+          back = false
           spread()
           lastSpot = null
           start = performance.now()
           fired.clear()
+          script = plan.script.map((x) => ({ ...x }))
+          if (plan.fade) for (const c of tankCvs) c.style.opacity = '0'
           resetTrace()
         },
       }
@@ -296,4 +449,4 @@ function feedScene(viz: 'graph', label: string): ReelScene {
   }
 }
 
-export const FEED_SCENES: ReelScene[] = [feedScene('graph', 'function graph')]
+export const FEED_SCENES: ReelScene[] = [feedScene('graph', TRIO), feedScene('graph', FIRST)]

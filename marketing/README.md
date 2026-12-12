@@ -73,6 +73,10 @@ Instead of the scrolling code, these scenes draw their own panel (`viz` on the s
   (fish race, the first mouth eats: puff), then double-clicks a wave (fish flee). Camera follows
   the food / wave; fish start apart. Real calls (addPellet, puff, onAte, waves.add, scare) are
   written to the trace; the panel is a call graph with pulses + the running function's lines.
+- **feed + scare · angel, tang, clown · 15 s** (`feedScene.ts`, plan `TRIO`): the fish start far
+  apart, one food drop; after it is eaten they swim side by side, the double-click comes when they
+  meet, then they turn back across the picture. Still camera, water = the picture (fish never leave
+  it), tank fades in from black. `out/trio-feed-scare.mp4`.
 - **procedural generation** (`seedScene.ts`, `seedPanel.ts`): tank seeds, 4 s each (5 = 20 s),
   camera flies left -> right per tank. Buttons: new random tank / keep it / remove last / clear
   list / play kept (kept list in localStorage `reel-maker:seeds`; recording plays the kept ones).
