@@ -44,6 +44,14 @@ import angelUvUrl from '../fish/angel3du.webp'
 import angelUvMeta from '../fish/angel3du.json'
 import rainbowUvUrl from '../fish/rainbow3du.webp'
 import rainbowUvMeta from '../fish/rainbow3du.json'
+import tangVideoUrl from '../fish/tang3dv.webp'
+import tangVideoMeta from '../fish/tang3dv.json'
+import tangPartsUrl from '../fish/tang3dp.webp'
+import tangPartsMeta from '../fish/tang3dp.json'
+import tangParts2Url from '../fish/tang3dq.webp'
+import tangParts2Meta from '../fish/tang3dq.json'
+import tangUvUrl from '../fish/tang3du.webp'
+import tangUvMeta from '../fish/tang3du.json'
 
 type P2 = [number, number]
 
@@ -71,13 +79,19 @@ const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
   'clown-uv': { url: clownUvUrl, meta: clownUvMeta },
   'angel-uv': { url: angelUvUrl, meta: angelUvMeta },
   'rainbow-uv': { url: rainbowUvUrl, meta: rainbowUvMeta },
+  // blue tang ("Dory", Pexels 11403624, 2.5-7.5 s), cut out by colour (--color blue, --rotate -6),
+  // video skin, --fins core --thick 0.35 --veil 0.9, drawn side fin, vacuum mouth, painted eye
+  'tang-video': { url: tangVideoUrl, meta: tangVideoMeta },
+  'tang-parts': { url: tangPartsUrl, meta: tangPartsMeta },
+  'tang-parts2': { url: tangParts2Url, meta: tangParts2Meta },
+  'tang-uv': { url: tangUvUrl, meta: tangUvMeta },
 }
 
 export const BLOCKS = ' ░▒▓█'
 
 /** where the tail root is in each kind's pictures (part of the picture width from the left,
  *  side view, head right), measured from the outline: the narrow point before the tail fin */
-const TAIL_ROOT: Record<string, number> = { clown: 0.25, rainbow: 0.23, angel: 0.29 }
+const TAIL_ROOT: Record<string, number> = { clown: 0.25, rainbow: 0.23, angel: 0.29, tang: 0.24 }
 
 export const FISH2 = {
   kind: 'rainbow-video', // skin: 'rainbow-video' (video mockup, chosen) or 'rainbow' (stylized)

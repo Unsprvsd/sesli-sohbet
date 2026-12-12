@@ -42,8 +42,9 @@ def parse():
     p.add_argument('--loop', type=str, default='48,96', help='loop length range in frames')
     p.add_argument('--fps', type=float, default=0, help='output fps (0 = video fps)')
     p.add_argument('--fade', type=int, default=8, help='cross-fade frames at the loop seam')
-    p.add_argument('--color', choices=['', 'orange'], default='',
-                   help='find the fish by colour, not brightness (busy background): orange = clownfish')
+    p.add_argument('--color', choices=['', 'orange', 'blue'], default='',
+                   help='find the fish by colour, not brightness (busy background): orange = clownfish, '
+                        'blue = blue tang (royal blue body + yellow tail)')
     p.add_argument('--rotate', type=float, default=0,
                    help='turn every frame by this many degrees first (minus = clockwise; levels a nose-up fish)')
     p.add_argument('--flip', action='store_true', help='mirror (we want the head on the RIGHT)')
@@ -75,7 +76,11 @@ def read_frames(a):
             sh, sw = small.shape[:2]
             R = cv2.getRotationMatrix2D((sw / 2, sh / 2), a.rotate, 1.0)
             small = cv2.warpAffine(small, R, (sw, sh), flags=cv2.INTER_LINEAR)
-        g = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+        if a.color == 'blue':
+            # grey = brightest channel: the royal blue body would be dark in normal grey
+            g = small.max(axis=2)
+        else:
+            g = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
         frames.append(g)
         if a.color:
             cmasks.append(color_mask(small, a.color))
@@ -87,6 +92,14 @@ def color_mask(bgr, kind):
     piece (the thin black stripe edges, eye and fin rims are closed over)."""
     hsv = cv2.cvtColor(cv2.GaussianBlur(bgr, (5, 5), 0), cv2.COLOR_BGR2HSV)
     hh, ss, vv = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    if kind == 'blue':
+        # blue tang: very saturated royal blue (bg rocks are purple-grey, S ~110) + yellow tail;
+        # the black band is closed over (bigger kernel: it is wide)
+        blue = (hh >= 100) & (hh <= 122) & (ss > 170) & (vv > 90)
+        yellow = (hh >= 18) & (hh <= 42) & (ss > 70) & (vv > 140)  # pale green-yellow tail
+        m = (blue | yellow).astype(np.uint8)
+        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        return cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21)))
     orange = (hh <= 22) & (ss > 140) & (vv > 110)
     white = (ss < 70) & (vv > 185)
     m = (orange | white).astype(np.uint8)
@@ -126,8 +139,38 @@ def find_fish(frames, a, cmasks=None):
         x, y, w, h = st[best, :4]
         prev = cen[best]
         piece = lab == best
+        if cmasks and a.color == 'blue':
+            # the yellow tail is cut off by the wide black tail stalk: join pieces on the TAIL
+            # side (head = right in the video, left with --flip) close to the body, then the dark
+            # pixels inside the outline of body + tail (= the black stalk / band) are fish too
+            bx, by, bw_, bh_ = st[best, :4]
+            near = cv2.dilate(piece.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (181, 181))) > 0
+            for k in range(1, n):
+                if k == best or st[k, cv2.CC_STAT_AREA] < 30 or not near[lab == k].any():
+                    continue
+                kx = cen[k][0]
+                tail_side = kx > bx + bw_ * 0.7 if a.flip else kx < bx + bw_ * 0.3
+                small_enough = st[k, cv2.CC_STAT_AREA] < st[best, cv2.CC_STAT_AREA] * 0.35
+                if tail_side and small_enough and by + bh_ * 0.25 < cen[k][1] < by + bh_ * 0.95:
+                    piece |= lab == k
+            pts = cv2.findNonZero(piece.astype(np.uint8))
+            hull = np.zeros_like(g, np.uint8)
+            cv2.fillConvexPoly(hull, cv2.convexHull(pts), 1)
+            close_by = cv2.dilate(piece.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (45, 45))) > 0
+            piece |= (hull > 0) & (g < 90) & close_by
+            piece = cv2.morphologyEx(piece.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+            piece = cv2.morphologyEx(piece, cv2.MORPH_CLOSE,
+                                     cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21))) > 0
+            n2, lab2, st2, _ = cv2.connectedComponentsWithStats(piece.astype(np.uint8))
+            if n2 > 2:  # keep the biggest piece only (loose dark specks in the hull)
+                piece = lab2 == 1 + int(np.argmax(st2[1:, cv2.CC_STAT_AREA]))
         if cmasks:
             piece = fill_holes(piece)
+        if cmasks and a.color == 'blue':  # body + joined tail: measure the whole piece
+            ys, xs = np.nonzero(piece)
+            found.append((float(xs.mean()), float(ys.mean()),
+                          float(max(xs.max() - xs.min(), ys.max() - ys.min())), piece))
+            continue
         found.append((float(cen[best][0]), float(cen[best][1]), float(max(w, h)), piece))
     return found, thr
 
@@ -237,7 +280,11 @@ def main():
         out.append(c)
         # dark water inside the soft mask edge must be fully clear: when the fish turns, many
         # slices lie on top of each other and faint edges would add up to a grey box
-        mk = (mk.astype(np.float32) * np.clip((r.astype(np.float32) - 22) / 28, 0, 1)).astype(np.uint8)
+        clear = np.clip((r.astype(np.float32) - 22) / 28, 0, 1)
+        if a.color == 'blue':
+            # blue tang: the wide black band is fish, not water -> the solid inside stays solid
+            clear = np.maximum(clear, np.clip((mk.astype(np.float32) / 255 - 0.9) / 0.1, 0, 1))
+        mk = (mk.astype(np.float32) * clear).astype(np.uint8)
         r = np.where(mk > 0, r, 0).astype(np.uint8)  # nothing under fully clear parts (smaller file)
         outa.append(np.dstack([r, r, r, mk]))
     cols = int(np.ceil(np.sqrt(len(out) * fh / fw)))

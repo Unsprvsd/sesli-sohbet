@@ -11,7 +11,7 @@ import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
-import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, startFish3 } from '../ascii/scenes/fish3'
+import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, FISH3_TANG, startFish3 } from '../ascii/scenes/fish3'
 import { TANKVIEW, startTankView, tankBoxAt, tankGeo, tankSurfaceY } from '../ascii/scenes/tankview'
 import { fishNearOf } from '../ascii/scenes/aquarium'
 import { DECOR } from '../ascii/scenes/decor'
@@ -88,7 +88,7 @@ const color = (key: string, label: string, hint?: string): Knob => ({ key, label
 const grp = (group: string, ...knobs: Knob[]): Knob[] => knobs.map((k) => ({ ...k, group }))
 
 /** tank view + fish v3 (the new clownfish) in front of it */
-function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clown' | 'angel' | 'rainbow'): Mounted {
+function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clown' | 'angel' | 'rainbow' | 'tang'): Mounted {
   let fish: ReturnType<typeof startFish3> | null = null
   let wv: ReturnType<typeof studioWaves> | null = null
   const stopTank = tankHook.start(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? [...fishNearOf(fish.layer), ...(wv?.near() ?? [])] : []))
@@ -546,6 +546,15 @@ export const SCENES: Scene[] = [
     settings: FISH3_RAINBOW,
     knobs: FISH3_KNOBS,
     mount: (canvas, stage) => mountTankV3(canvas, stage, 'rainbow'),
+  },
+  {
+    id: 'fish3tang',
+    name: 'fish v3 (blue tang "Dory", video shape + decor colours)',
+    where: 'studio only (new fish: blue tang, not in the aquarium yet)',
+    note: 'Same as fish v3 clownfish, for the blue tang (Dory): video Pexels 11403624, cut out by colour (tools/fish_sprite.py --color blue), 3D sheet tang3dv + parts sheets tang3dp / tang3dq. Royal blue body, black band = dark parts, short change to a yellow tail fin (tail colour knobs: tail starts at / tail change length), pale cyan flashes, glow, drawn side fin, painted eye. Click the water = food.',
+    settings: FISH3_TANG,
+    knobs: FISH3_KNOBS,
+    mount: (canvas, stage) => mountTankV3(canvas, stage, 'tang'),
   },
   {
     id: 'fish2',

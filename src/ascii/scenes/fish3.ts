@@ -20,6 +20,7 @@ import { makeFishLook, type FishLook } from './fishPattern'
 import clownUvMeta from '../fish/clown3du.json'
 import angelUvMeta from '../fish/angel3du.json'
 import rainbowUvMeta from '../fish/rainbow3du.json'
+import tangUvMeta from '../fish/tang3du.json'
 
 const base = () => ({
   fontSize: 5, // letter size (5 = the same as the decor / plants)
@@ -140,12 +141,37 @@ export const FISH3_RAINBOW: Fish3Settings = {
   tailVary: 0.3,
 }
 applyFinal(FISH3_RAINBOW, 'fish3rainbow')
+// blue tang ("Dory"): built on the ANGELFISH (user, 2026-12-12: "take the angelfish as the
+// example") = its tuned values (letter size, size, brightness, light, fin, patterns ...),
+// only the colours are Dory's own: royal blue body (deep navy -> royal blue -> sky blue), the
+// black "palette" band = dark parts, brightest spots pale sky blue, a short sharp change to a
+// yellow tail fin (tailBlend), pale cyan flashes; parts sheets tang3dp / tang3dq
+export const FISH3_TANG: Fish3Settings = {
+  ...FISH3_ANGEL,
+  orangeDark: '#0a2694', // main colour in the shadow
+  orange: '#1e5cff', // royal blue
+  orangeLight: '#8cc4ff', // main colour in the light
+  white: '#e6f6ff',
+  whiteShade: '#7fb2e6',
+  edge: '#18245c', // the black band: dark navy (near-black vanished into the black tank = a hole)
+  tailBlend: 1,
+  tailDark: '#a88a00',
+  tailColor: '#ffd319',
+  tailLight: '#fff59a',
+  tailFrom: -0.58, // yellow only on the tail fin (-1 tail .. +1 head)
+  tailSoft: 0.1,
+  lightColor: '#d6f4ff', // pale cyan flashes
+  finLine: '#0a1238',
+  eyeRing: '#eef6ff',
+}
+applyFinal(FISH3_TANG, 'fish3tang')
 
 /** sheets of each fish: video (shape + motion) and the two parts sheets */
 export const FISH3_KINDS = {
   clown: { video: 'clown-video', parts: 'clown-parts', parts2: 'clown-parts2', uv: 'clown-uv', hu: clownUvMeta.heightUnits },
   angel: { video: 'angel-video', parts: 'angel-parts', parts2: 'angel-parts2', uv: 'angel-uv', hu: angelUvMeta.heightUnits },
   rainbow: { video: 'rainbow-video', parts: 'rainbow-parts', parts2: 'rainbow-parts2', uv: 'rainbow-uv', hu: rainbowUvMeta.heightUnits },
+  tang: { video: 'tang-video', parts: 'tang-parts', parts2: 'tang-parts2', uv: 'tang-uv', hu: tangUvMeta.heightUnits },
 }
 type Kinds3 = (typeof FISH3_KINDS)['clown']
 
@@ -154,6 +180,7 @@ export const FISH3_BY_VIDEO: Record<string, { S: Fish3Settings; kinds: Kinds3 }>
   'clown-video': { S: FISH3, kinds: FISH3_KINDS.clown },
   'angel-video': { S: FISH3_ANGEL, kinds: FISH3_KINDS.angel },
   'rainbow-video': { S: FISH3_RAINBOW, kinds: FISH3_KINDS.rainbow },
+  'tang-video': { S: FISH3_TANG, kinds: FISH3_KINDS.tang },
 }
 /** extra size of a fish kind in v3 (angelfish 0.65), on top of growing */
 export const fish3Size = (videoKind: string) => FISH3_BY_VIDEO[videoKind]?.S.sizeMul ?? 1
@@ -657,7 +684,7 @@ export class Fish3Layer {
 // ============================ studio runner ==============================
 
 export function startFish3(canvas: HTMLCanvasElement, which: keyof typeof FISH3_KINDS = 'clown') {
-  const settings = { clown: FISH3, angel: FISH3_ANGEL, rainbow: FISH3_RAINBOW }[which]
+  const settings = { clown: FISH3, angel: FISH3_ANGEL, rainbow: FISH3_RAINBOW, tang: FISH3_TANG }[which]
   const layer = new Fish3Layer(canvas, settings, FISH3_KINDS[which])
   if (import.meta.env.DEV) (window as unknown as { __studioFish3: Fish3Layer }).__studioFish3 = layer
   let raf = 0, last = performance.now(), wait = 0.3
