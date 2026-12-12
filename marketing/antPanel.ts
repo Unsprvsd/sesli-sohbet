@@ -41,7 +41,7 @@ const STEPS: Step[] = [
   // it walks
   { file: 'antbrain.ts', fn: 'stepBrain', at: /^export function stepBrain/, from: /if \(na\.route\) \{/, to: /ant\.walkTo\(dt, Heff, rt\.end/, call: 'walkTo', sec: 1.5 },
   { file: 'antv2.ts', fn: 'walkTo', at: /^ {2}walkTo\(/, from: /const want = Math\.atan2/, to: /this\.stepLegs\(dt, H, v\)/, call: 'stepLegs', sec: 1.6 },
-  { file: 'antv2.ts', fn: 'stepLegs', at: /^ {2}private stepLegs/, from: /if \(!group\.some/, to: /l\.t = 0/, sec: 2 },
+  { file: 'antv2.ts', fn: 'stepLegs', at: /^ {2}protected stepLegs/, from: /if \(!group\.some/, to: /l\.t = 0/, sec: 2 },
   // it is drawn
   { file: 'antnest.ts', fn: 'drawAnts', at: /^ {2}const drawAnts = /, from: /ang: \(\) => Math\.atan2\(ty, tx\)/, to: /drawAntV2At\(ctx, ant/, call: 'drawAntV2At', sec: 1.4 },
   { file: 'antv2.ts', fn: 'drawAntV2At', at: /^export function drawAntV2At/, from: /hctx\.fillRect\(0, 0, cols/, to: /ant\.draw\(hctx, H, proj\)/, call: 'draw', sec: 1.3 },

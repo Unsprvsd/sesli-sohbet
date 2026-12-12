@@ -67,6 +67,8 @@ export type ReelScene = Scene & {
   seconds?: number
   /** x the brightness slider (the reel default 1.4 is too much for some scenes) */
   bright?: number
+  /** contrast of the scene picture (x the contrast slider) */
+  contrast?: number
   mount: (canvas: HTMLCanvasElement, stage: HTMLElement) => ReelMounted
 }
 

@@ -84,6 +84,11 @@ Instead of the scrolling code, these scenes draw their own panel (`viz` on the s
   water + floor shown. The plants worker reports every stem / leaf push + spring
   (`decorProbe` in decor.ts, off in the app -> `tankProbe`); panel = call graph page -> worker
   -> fishPush -> spring with live d / goal / p.
+- **ant farm · one room -> full nest (15 s time-lapse)** (`antGrowScene.ts`): a small room right under
+  the ground, ants already digging. The ANTS dig everything (user: the nest must never open by
+  itself): `reel.digPlan()` gives them the full nest as a plan, they bite it from all ends and carry
+  the soil out; only the colony's clock speeds up, a bit more all the time (to 900x). Camera pulls out
+  as the dug box grows. Brighter + more contrast than the app (user: dark on a phone). `out/ant-dig.mp4`.
 - **ant farm v1 · overview, zoom in, travel to the queen** (`antScene.ts`, `antPanel.ts`, 30 s): the full
   nest (no growth, no food: user), slow zoom + travel through the real tunnels (the ants' own path finder)
   to a bigger queen with 5 eggs beside her. Page size 760 × 811 (fills the scene area). The nest is drawn

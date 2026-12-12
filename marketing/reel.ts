@@ -14,6 +14,7 @@ import { drawCollision } from './collisionPanels'
 import { drawSeedMap } from './seedPanel'
 import { drawViz } from './vizPanels'
 import { ANT_PAGE, ANT_SCENES } from './antScene'
+import { ANT_GROW_SCENES } from './antGrowScene'
 import { drawAntFlow } from './antPanel'
 import { drawCodePanel, firstGoodLine, stripComments, tokenize, type PanelState } from './codePanel'
 
@@ -48,7 +49,7 @@ const CODE_FOR: Record<string, string> = {
 const codeFileFor = (s: Scene) => ('code' in s ? `/src/${(s as ReelScene).code}` : null) ?? fileNames.find((f) => f.endsWith('/' + (CODE_FOR[s.id] ?? s.id + '.ts'))) ?? fileNames[0]
 
 /** reel scenes (one asset alone) first, then every studio scene */
-const ALL: Scene[] = [...ANT_SCENES, ...COLLISION_SCENES, ...SEED_SCENES, ...FEED_SCENES, ...REEL_SCENES, ...SCENES]
+const ALL: Scene[] = [...ANT_GROW_SCENES, ...ANT_SCENES, ...COLLISION_SCENES, ...SEED_SCENES, ...FEED_SCENES, ...REEL_SCENES, ...SCENES]
 
 const reel = $<HTMLCanvasElement>('reel')
 const g = reel.getContext('2d')!
@@ -64,7 +65,7 @@ const pageSize = () => cam.screen.split('x').map(Number) as [number, number]
 const panel: PanelState = { file: '', lines: [], startLine: 1, speed: 1.6, fps: 30 }
 
 // ---------------- controls ----------------
-for (const [label, list] of [['reel: ant farm', ANT_SCENES], ['reel: collision', COLLISION_SCENES], ['reel: procedural generation', SEED_SCENES], ['reel: functions running', FEED_SCENES], ['reel: one asset alone', REEL_SCENES], ['studio scenes', SCENES]] as const) {
+for (const [label, list] of [['reel: ant farm', [...ANT_GROW_SCENES, ...ANT_SCENES]], ['reel: collision', COLLISION_SCENES], ['reel: procedural generation', SEED_SCENES], ['reel: functions running', FEED_SCENES], ['reel: one asset alone', REEL_SCENES], ['studio scenes', SCENES]] as const) {
   const grp = document.createElement('optgroup')
   grp.label = label
   for (const s of list) grp.appendChild(new Option(s.name, s.id))
@@ -204,9 +205,10 @@ document.querySelectorAll<HTMLButtonElement>('#lengths button').forEach((b) => {
 const LOOK_DEFAULT = { brightness: 1.4, contrast: 1, saturate: 1 }
 const look = { ...LOOK_DEFAULT }
 const bright = () => look.brightness * ((scene as ReelScene).bright ?? 1)
-const lookFilter = () => Math.abs(bright() - 1) < 0.001 && look.contrast === 1 && look.saturate === 1
+const contrast = () => look.contrast * ((scene as ReelScene).contrast ?? 1)
+const lookFilter = () => Math.abs(bright() - 1) < 0.001 && contrast() === 1 && look.saturate === 1
   ? 'none'
-  : `brightness(${bright()}) contrast(${look.contrast}) saturate(${look.saturate})`
+  : `brightness(${bright()}) contrast(${contrast()}) saturate(${look.saturate})`
 const sceneCv = document.createElement('canvas') // the scene layers put together
 const sg = sceneCv.getContext('2d')!
 const follow = { x: 0, y: 0 } // smoothed camera centre in follow mode

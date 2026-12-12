@@ -75,8 +75,8 @@ export const makeFighter = (id: number, team: Team, x: number, y: number, r: num
 const dist = (a: Fighter, b: Fighter) => Math.hypot(a.x - b.x, a.y - b.y)
 
 /** the spot an alerted ant walks to: on its own side of the bug, just outside the body */
-export function clinchSpot(ant: Fighter, bug: Fighter, unit: number): [number, number] {
-  const d = bug.r + COMBAT.antReach * unit * 0.45
+export function clinchSpot(ant: Fighter, bug: Fighter, unit: number, C: typeof COMBAT = COMBAT): [number, number] {
+  const d = bug.r + C.antReach * unit * 0.45
   return [bug.x + Math.cos(ant.slot) * d, bug.y + Math.sin(ant.slot) * d]
 }
 
@@ -87,8 +87,7 @@ export function fleeSpot(ant: Fighter, bug: Fighter, unit: number): [number, num
 }
 
 /** one tick of the fight. `unit` = one ant body length in px. Returns what happened. */
-export function stepCombat(fs: Fighter[], dt: number, unit: number, rand: () => number = Math.random): FightEvent[] {
-  const C = COMBAT
+export function stepCombat(fs: Fighter[], dt: number, unit: number, rand: () => number = Math.random, C: typeof COMBAT = COMBAT): FightEvent[] {
   const ev: FightEvent[] = []
   const bugs = fs.filter((f) => f.team === 'bug' && f.alive)
   const ants = fs.filter((f) => f.team === 'ant' && f.alive)
@@ -174,12 +173,12 @@ export function stepCombat(fs: Fighter[], dt: number, unit: number, rand: () => 
 }
 
 /** is any ant in the bug's reach right now (the bug stops to fight instead of walking on) */
-export function bugBusy(bug: Fighter, fs: Fighter[], unit: number): Fighter | null {
+export function bugBusy(bug: Fighter, fs: Fighter[], unit: number, C: typeof COMBAT = COMBAT): Fighter | null {
   let best: Fighter | null = null, bd = Infinity
   for (const a of fs) {
     if (a.team !== 'ant' || !a.alive) continue
     const d = dist(a, bug) - bug.r
-    if (d < COMBAT.bugReach * unit * 1.4 && d < bd) { bd = d; best = a }
+    if (d < C.bugReach * unit * 1.4 && d < bd) { bd = d; best = a }
   }
   return best
 }

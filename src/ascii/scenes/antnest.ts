@@ -14,6 +14,8 @@ import { makeBeamFossils, setBeamFossilFx, drawBeamSparkles, type BeamFossilFx }
 import { brickWall, drawLanterns, drawSilhouette, type DetailOpts } from './antlook_details'
 import { ANTV2, AntV2, Sparks, antV2Font, antV2Length, drawAntV2At, type Proj } from './antv2'
 import { newStats, newWall, stepBrain, type BrainAnt, type NestWorld } from './antbrain'
+import { BugV2 } from './antbug'
+import { COMBAT, bugBusy, makeFighter, stepCombat, type Fighter } from './antcombat'
 import { NestWall, WallLine } from './nestwall'
 import { NestTiles, tileDistances } from './nesttiles'
 import { WaterSim } from './nestwater'
@@ -144,6 +146,22 @@ export const ANTNEST = {
   surfaceStart: false, // dig mode: start with solid ground (nothing dug); the queen walks in from the surface, workers come out one by one
   flexWorkers: false, // surfaceStart: the first workers do every job in turn (the app: 2 workers only, the rest are born)
   pileLook: 1, // food piles are drawn as if they held this many times more units (the app: 1 bought food = 1 unit, drawn as a pile)
+  // ---- hostile visitor: a beetle comes in, eats the food stack, the ants fight it (studio: "send beetle") ----
+  bugEatTime: 2.5, // seconds the visitor needs to eat one unit of food at the stack
+  bugScale: ANTV2.queenSize, // its size x an ant's (= the queen's size, so its letters are as big as hers)
+  bugSpeed: 0.45, // its walking speed x an ant's
+  bugLegs: 1, // its leg length
+  carcassFood: 8, // the dead visitor is worth this many units of food (the foragers carry pieces to the stack)
+  corpseTime: 40, // seconds a dead ant lies there
+  knockback: 7, // a bite of the (bigger) beetle throws the ant back this fast (body lengths / s; it slows down quickly: about 1 body length in all)
+  fightSparks: 4, // spark letters per bite
+  bugColor: '#e2b783',
+  hurtColor: '#ff5a4a', // flash after a bite
+  deadColor: '#7a7a7a',
+  hpDim: 0.4, // brightness of a nearly dead creature (1 = no dimming)
+  biteColor: '#ffd9a0',
+  alarmColor: '#ff6a5a',
+  combat: { ...COMBAT }, // the fight rules (antcombat.ts): health, bites, alarm
   workerEvery: 8, // surfaceStart: seconds between new workers coming out of the ground (until `ants` of them)
   showLabel: true, // the small caption on top of the picture (the app turns it off)
   diggers: 0.4, // part of the ants that dig (each ant has ONE role: digger, forager, nurse or idle)
@@ -484,6 +502,11 @@ const hex = (h: string): [number, number, number] => {
   const v = parseInt(h.replace('#', ''), 16)
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
 }
+/** a colour between two hex colours (t = how much of b), darkened by k (1 = not) */
+const mixHex = (a: string, b: string, t: number, k = 1) => {
+  const A = hex(a), B = hex(b)
+  return `rgb(${Math.round((A[0] + (B[0] - A[0]) * t) * k)},${Math.round((A[1] + (B[1] - A[1]) * t) * k)},${Math.round((A[2] + (B[2] - A[2]) * t) * k)})`
+}
 const mix = (a: [number, number, number], b: [number, number, number], t: number) =>
   [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] as [number, number, number]
 
@@ -495,7 +518,7 @@ const lineChar = (dx: number, dy: number) =>
   Math.abs(dx) > 2 * Math.abs(dy) ? '-' : Math.abs(dy) > 2 * Math.abs(dx) ? '|' : dx * dy > 0 ? '\\' : '/'
 
 /** an ant in the nest = the brain's ant (antbrain.ts) + the queen's sparkles, which are only looks */
-type NestAnt = BrainAnt & { sparks?: Sparks; rh?: number; wasBaby?: boolean; ate?: boolean } // rh = the ant's own random number (0..1): its role comes from it
+type NestAnt = BrainAnt & { sparks?: Sparks; rh?: number; wasBaby?: boolean; ate?: boolean; fighter?: Fighter; bugMode?: 'eat' | 'search' | 'leave' | 'hunt'; searched?: number; leaveX?: number; huntLast?: [number, number]; huntN?: number; noHuntUntil?: number; alpha?: number; dead?: boolean; knock?: number; knockDir?: 1 | -1 } // rh = the ant's own random number (0..1): its role comes from it
 /** the tile world of one panel: the grid the ants walk on, the water, and (in dig mode) what the colony digs now */
 type TW = {
   tiles: NestTiles
@@ -527,7 +550,10 @@ type TW = {
   queen: QueenState // the queen's eating / laying timer, the egg that waits next to her, the reservations
   nursery: Nursery | null // where the eggs lie
   carriedEggs: number // eggs in a nurse's jaws
-  cnt: { dropped: number; fedQueen: number; eaten: number; eggsLaid: number; hatched: number; born: number } // counters (tests + food conservation)
+  cnt: { dropped: number; fedQueen: number; eaten: number; eggsLaid: number; hatched: number; born: number; antDeaths: number; bugKills: number; bugAte: number; bugLeft: number } // counters (tests + food conservation)
+  plan?: { cells: Uint8Array; total: number; left: number; faces: [number, number][]; t: number } // marketing reel: the nest the ants have to dig
+  bugs: NestAnt[]; corpses: { na: NestAnt; t: number; pile: FoodPile | null; gone: boolean }[]; fx: NFx[] // hostile visitors, dead bodies, fight effects
+  pendingBugs: number; fightSeq: number // visitors waiting to come in / ids for the fighters
   qGoal: { pt: [number, number]; t0: number } | null // the floor spot the queen walks to (a deeper room); null = she stays
   qCheckAt: number // next time (sim clock) to look for a deeper room for her
   qWant: boolean // a deeper room exists: no new feeding jobs until she is idle and has walked there
@@ -539,7 +565,9 @@ type QueenState = { mode: '' | 'eat' | 'lay'; t: number; eggs: number; egg: [num
 /** the nursery: a floor spot like the stack's, with the eggs lying in it (hatchAt = clock time) */
 type Nursery = { col: number; row: number; eggs: { hatchAt: number }[]; rev: number; wrev: number; t: number; bad: boolean }
 /** a pile of food on the ground: x = world px, n = units left */
-type FoodPile = { id: number; x: number; n: number }
+type FoodPile = { id: number; x: number; n: number; at?: [number, number]; total?: number } // `at` = a pile inside the nest (a dead visitor's body), `total` = its size at the start
+/** a spark / ring / cross of the fight (world px) */
+type NFx = { x: number; y: number; t: number; life: number; kind: 'spark' | 'ring' | 'x'; ch: string; vx: number; vy: number; r: number }
 /** the stored food: stands on the floor cell (col, row) of the nest, n units; `bad` = its floor was dug / flooded and no new place exists */
 type FoodStack = { col: number; row: number; n: number; rev: number; wrev: number; t: number; bad: boolean }
 const STACK_HALF = 2 // cells left / right of the stack middle that must be floor (room floors are a little curved: long flat runs are rare; the widest run is still preferred)
@@ -556,7 +584,8 @@ const newTW = (tiles: NestTiles, crys: Uint8Array, entX: number, top: number, di
   delivered: 0, dugCells: 0, A0, stillKey: '', fieldRev: 0, fieldW: 0, fieldT: -1, grid: null, reach: null, face: null,
   antSeq: 0, spawnAt: 0, food: [], foodSeq: 1, stack: null, stored: 0,
   queen: { mode: '', t: 0, eggs: 0, egg: null, feedReserved: false, eggReserved: false }, nursery: null, carriedEggs: 0,
-  cnt: { dropped: 0, fedQueen: 0, eaten: 0, eggsLaid: 0, hatched: 0, born: 0 },
+  cnt: { dropped: 0, fedQueen: 0, eaten: 0, eggsLaid: 0, hatched: 0, born: 0, antDeaths: 0, bugKills: 0, bugAte: 0, bugLeft: 0 },
+  bugs: [], corpses: [], fx: [], pendingBugs: 0, fightSeq: 1,
   qGoal: null, qCheckAt: 5, qWant: false, noFaceSince: -1, queenMoves: 0,
   }
 }
@@ -768,7 +797,7 @@ function groundCell(tw: TW, x: number): number {
 function dropFoodAt(tw: TW, x: number, n: number): FoodPile {
   const T = tw.tiles
   x = Math.min(T.cols * T.cw - 4 * T.cw, Math.max(4 * T.cw, x))
-  const near = tw.food.find((p) => Math.abs(p.x - x) < 8 * T.cw)
+  const near = tw.food.find((p) => !p.at && Math.abs(p.x - x) < 8 * T.cw)
   if (near) { near.n += n; tw.cnt.dropped += n; return near }
   const p = { id: tw.foodSeq++, x, n }
   tw.cnt.dropped += n
@@ -806,6 +835,43 @@ const wallFrom = (tw: TW) => {
   // (dig mode: the ground line outside belongs to it, the ants walk there too)
   return new NestWall({ cols: T.cols, rows: T.rows, cw: T.cw, lh: T.lh, open: tw.walk, water: T.water, minY: tw.digging ? (T.skyRows - 2) * T.lh : (T.skyRows + 1) * T.lh })
 }
+/** the visitor leaves (it reached the entrance) */
+function bugLeave(tw: TW, na: NestAnt) {
+  const i = tw.bugs.indexOf(na)
+  if (i >= 0) tw.bugs.splice(i, 1)
+  tw.cnt.bugLeft++
+}
+/** reel dig plan: is soil cell i planned and next to open (dry) space? returns that open neighbour, or -1 */
+function planOpenBy(tw: TW, i: number): number {
+  const T = tw.tiles
+  if (!tw.plan?.cells[i] || !T.isSoil(i)) return -1
+  for (const j of T.neighbours4(i)) if ((T.open[j] || j < T.skyRows * T.cols) && !T.water[j]) return j
+  return -1
+}
+/** a random spot the ants can reach where the plan can be dug (the list is renewed every second) */
+function planFace(tw: TW): [number, number] | null {
+  const P = tw.plan!, T = tw.tiles
+  if (tw.clock - P.t >= 1 || !P.faces.length) {
+    P.t = tw.clock
+    P.faces = []
+    const r = reachOf(tw)
+    for (let i = T.skyRows * T.cols; i < T.open.length; i++) {
+      const j = planOpenBy(tw, i)
+      if (j >= 0 && r.set.has(j)) P.faces.push(T.centre(j))
+    }
+  }
+  return P.faces.length ? P.faces[Math.floor(tw.rand2() * P.faces.length)] : null
+}
+/** the planned cell nearest to (qx, qy) within `reach` cells that can be bitten now, -1 = none */
+function planCell(tw: TW, qx: number, qy: number, reach: number): number {
+  const T = tw.tiles, r = Math.ceil(reach) + 1
+  let best = -1, bd = (reach + 1) ** 2
+  for (let y = Math.round(qy) - r; y <= Math.round(qy) + r; y++) for (let x = Math.round(qx) - r; x <= Math.round(qx) + r; x++) {
+    const i = T.idx(x, y), d = (x - qx) ** 2 + (y - qy) ** 2
+    if (i >= 0 && d < bd && planOpenBy(tw, i) >= 0) { best = i; bd = d }
+  }
+  return best
+}
 function worldOf(h: WallHold, u: number, tw: TW, ants: () => BrainAnt[], digOn: boolean): NestWorld {
   const T = tw.tiles
   return {
@@ -826,6 +892,7 @@ function worldOf(h: WallHold, u: number, tw: TW, ants: () => BrainAnt[], digOn: 
     entrance: () => entranceOf(tw),
     // the open surface cell next to the soil cell the colony digs next
     face: () => {
+      if (digOn && tw.plan) return planFace(tw)
       if (!digOn || !tw.goal) return null
       const r = reachOf(tw)
       const f = tw.face
@@ -855,9 +922,9 @@ function worldOf(h: WallHold, u: number, tw: TW, ants: () => BrainAnt[], digOn: 
       return pt
     },
     dig: (x, y, reach) => {
-      if (!digOn || !tw.goal) return false
+      if (!digOn || (!tw.goal && !tw.plan)) return false
       const rc = reach / Math.sqrt(T.cw * T.lh)
-      const i = goalFrontier(tw.goal, goalGridOf(tw), x / T.cw - 0.5, y / T.lh - 0.5, rc)
+      const i = tw.plan ? planCell(tw, x / T.cw - 0.5, y / T.lh - 0.5, rc) : goalFrontier(tw.goal!, goalGridOf(tw), x / T.cw - 0.5, y / T.lh - 0.5, rc)
       if (i < 0 || !T.dig(i)) return false
       tw.walk[i] = 1
       tw.sim?.wakeAround(i)
@@ -886,6 +953,13 @@ function worldOf(h: WallHold, u: number, tw: TW, ants: () => BrainAnt[], digOn: 
       if (!digOn || !tw.food.length) return null
       let p = tw.food[0]
       for (const q of tw.food) if (Math.abs(q.x - tw.entX) < Math.abs(p.x - tw.entX)) p = q
+      if (p.at) {
+        // a dead visitor's body inside the nest: the surface spot next to it
+        const b = h.wall.near(p.at[0], p.at[1], [0, -1])
+        if (!b) return null
+        const q = NestWall.at(b.loop, b.s)
+        return [q.x, q.y]
+      }
       const i = groundCell(tw, p.x)
       return i >= 0 && reachOf(tw).set.has(i) ? T.centre(i) : null
     },
@@ -893,7 +967,7 @@ function worldOf(h: WallHold, u: number, tw: TW, ants: () => BrainAnt[], digOn: 
     takeFood: (x, y, reach) => {
       let p: FoodPile | null = null, bd = Infinity
       const gy = (T.skyRows - 0.5) * T.lh
-      for (const q of tw.food) { const d = Math.hypot(q.x - x, (y - gy) * 0.5); if (d < bd) { bd = d; p = q } }
+      for (const q of tw.food) { const d = q.at ? Math.hypot(q.at[0] - x, q.at[1] - y) : Math.hypot(q.x - x, (y - gy) * 0.5); if (d < bd) { bd = d; p = q } }
       if (!p || bd > reach) return false
       if (--p.n <= 0) tw.food.splice(tw.food.indexOf(p), 1)
       return true
@@ -973,6 +1047,80 @@ function worldOf(h: WallHold, u: number, tw: TW, ants: () => BrainAnt[], digOn: 
     },
     // a baby has grown up: it gets the role its own random number gives
     grown: (na) => grownUp(tw, na as NestAnt),
+    // ---- hostile visitor ----
+    // while there is food on the stack the visitor goes to it, else it leaves through the entrance
+    bugGoal: (na) => {
+      // an ant close by: go for it (the visitor does not just stand there while it is bitten)
+      const me = (na as NestAnt).fighter
+      if (me) {
+        const bl = ANTNEST.antSize * u
+        let best: NestAnt | null = null, bd = Infinity
+        for (const o of ants() as NestAnt[]) {
+          if (o.ant.queen || o.baby) continue
+          const p = o.surf.at(o.ant.x), d = Math.hypot(p.x - me.x, p.y - me.y)
+          if (d < bd) { bd = d; best = o }
+        }
+        const nb = na as NestAnt
+        if (best && bd < ANTNEST.combat.sight * bl * 1.5 && tw.clock >= (nb.noHuntUntil ?? 0)) {
+          // (an ant that is close in a straight line may be far (or not reachable) along the wall: if the hunt gets nowhere
+          // for a few looks, the visitor gives it up for a while and goes on with its own business)
+          const q = me
+          if (nb.huntLast && Math.hypot(q.x - nb.huntLast[0], q.y - nb.huntLast[1]) < 0.3 * bl) nb.huntN = (nb.huntN ?? 0) + 1
+          else nb.huntN = 0
+          nb.huntLast = [q.x, q.y]
+          if ((nb.huntN ?? 0) >= 3) { nb.noHuntUntil = tw.clock + 10; nb.huntN = 0 }
+          else {
+            const p = best.surf.at(best.ant.x)
+            nb.bugMode = 'hunt'
+            na.poll = 0.5
+            return [p.x, p.y]
+          }
+        }
+      }
+      const st = tw.stack
+      if (st && !st.bad && st.n > 0) {
+        const sp = storeStand(tw, ants())
+        if (sp) { (na as NestAnt).bugMode = 'eat'; return sp }
+      }
+      // no food to eat: look around inside the nest (two places), then leave along the ground the way it came (it never
+      // vanishes at the entrance)
+      const nb = na as NestAnt
+      if ((nb.searched ?? 0) < 2) {
+        const list = reachOf(tw).nest
+        if (list.length) { nb.bugMode = 'search'; return T.centre(list[Math.floor(tw.rand2() * list.length)]) }
+      }
+      nb.bugMode = 'leave'
+      const gi = nb.leaveX !== undefined ? groundCell(tw, nb.leaveX) : -1
+      return gi >= 0 && reachOf(tw).set.has(gi) ? T.centre(gi) : entranceOf(tw)
+    },
+    bugArrived: (na) => {
+      const nb = na as NestAnt
+      if (nb.bugMode === 'hunt') { na.poll = 0.3; return }
+      if (nb.bugMode === 'eat') { na.act = 'bugEat'; na.actT = ANTNEST.bugEatTime; na.trip = 1e9; na.wait = 0 }
+      else if (nb.bugMode === 'search') { nb.searched = (nb.searched ?? 0) + 1; na.wait = 1.5 + Math.random() * 2; na.poll = 1 } // (sniffs around, then the next place)
+      else bugLeave(tw, nb)
+    },
+    bugEat: (na) => {
+      const st = tw.stack
+      if (!st || st.n <= 0) return false
+      st.n--
+      tw.cnt.bugAte++
+      ;(na as NestAnt).searched = 99 // (it has eaten: when the food is gone it just leaves)
+      return st.n > 0
+    },
+    // a spot right next to the nearest visitor, on this ant's side of it
+    fightSpot: (na) => {
+      const live = tw.bugs.filter((b) => b.fighter?.alive)
+      if (!live.length) return null
+      const me = na.surf.at(na.ant.x)
+      let best = live[0], bd = Infinity
+      for (const b of live) { const p = b.surf.at(b.ant.x); const d = Math.hypot(p.x - me.x, p.y - me.y); if (d < bd) { bd = d; best = b } }
+      const bp = best.surf.at(best.ant.x), f = best.fighter!
+      const bl = ANTNEST.antSize * u
+      const dx = me.x - bp.x, dy = me.y - bp.y, d = Math.hypot(dx, dy) || 1
+      const R = f.r + 0.45 * bl
+      return [bp.x + (dx / d) * R, bp.y + (dy / d) * R]
+    },
   }
 }
 /** roles: ONE per ant, from its own random number: digger (first part), forager (next), nurse (next), the rest only idle */
@@ -1058,7 +1206,7 @@ function glowCells(a: Anim, sx: number, sy: number, r: number): [number, number]
 
 /** Runs the nest study on a canvas (sized by CSS). */
 /** `reel` = only the marketing reel: its own pixel density, the growth the dig world starts at, and a picture every frame */
-export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; digStart: number }) {
+export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; digStart?: number; oneRoom?: boolean }) {
   reelDigStart = reel?.digStart ?? null
   const ctx = canvas.getContext('2d')!
   const S = ANTNEST
@@ -1181,12 +1329,21 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     }
     return tw
   }
+  /** marketing reel: only a short shaft and one small room right under the ground (u = 1 % of the nest) */
+  const shallowStart = (base: Nest, u: number): Nest => {
+    const shaft = base.tunnels[0], cy = base.top + 5.5 * u
+    const pts = shaft.pts.filter((p) => p.y <= cy)
+    const end = pts[pts.length - 1] ?? shaft.pts[0]
+    const room: Room = { ...base.rooms[0], cx: end.x, cy, a: 4.6 * u, b: 2.6 * u, tilt: 0, ex: end.x, ey: end.y, t0: 0, t1: 0.001 }
+    return { ...base, tunnels: [{ ...shaft, pts, t0: 0, t1: 0.001 }], rooms: [room] }
+  }
   /** the dig world: starts as the founding tunnel + room (growth digStartOf), then only the ants' work changes it */
   let digTW: TW | null = null
   const ensureDig = (base: Nest, gw: number, ph: number) => {
     const key = `${nestKey}|${S.fontSize}`
     if (digTW && digTW.key === key) return digTW
-    const r = tilesOf(base, digStartOf(base), gw, ph)
+    const first = reel?.oneRoom ? shallowStart(base, Math.min(gw, ph) / 100) : base // reel: one small room just under the ground
+    const r = tilesOf(first, digStartOf(base), gw, ph)
     const tw = newTW(r.tiles, r.crys, base.entX, base.top, true, key, r.amount)
     tw.sim = new WaterSim(r.tiles.cols, r.tiles.rows, r.tiles.open, r.tiles.water, S.seed * 17 + 3)
     return (digTW = tw)
@@ -1278,6 +1435,157 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     for (const n of a.ants) applyRole(n)
   }
 
+  // ---------------------------------------------------------------- hostile visitor (a beetle) + the fight
+  /** a beetle comes in: it stands on the ground a good way from the entrance and walks in (the brain gives it its goals) */
+  const spawnBug = (a: Anim, tw: TW): boolean => {
+    const wall = a.hold!.wall
+    const uW = a.u, Heff = (S.antSize * uW) / antV2Length()
+    const side = tw.rand2() < 0.5 ? -1 : 1
+    const x = Math.min(tw.tiles.cols * tw.tiles.cw - 4 * tw.tiles.cw, Math.max(4 * tw.tiles.cw, tw.entX + side * uW * 30))
+    const y = (tw.tiles.skyRows - 0.5) * tw.tiles.lh
+    const spot = wall.near(x, y, [0, -1])
+    if (!spot) return false
+    const bug = new BugV2()
+    bug.scale = S.bugScale
+    bug.speedMul = S.bugSpeed
+    bug.legMul = S.bugLegs
+    const dir: 1 | -1 = side > 0 ? -1 : 1 // facing the entrance
+    bug.place(0, 0, dir > 0 ? 0 : Math.PI, Heff)
+    const p = NestWall.at(spot.loop, spot.s)
+    const na: NestAnt = { ant: bug, surf: new WallLine(spot, 0), target: 0, dir, wait: 0, home: null, route: null, trip: 0, anchor: 0, px: 0, py: 0, bug: true, poll: 0, leaveX: p.x }
+    na.fighter = makeFighter(tw.fightSeq++, 'bug', p.x, p.y, S.antSize * uW * S.bugScale * 0.36, S.combat.bugHp)
+    tw.bugs.push(na)
+    return true
+  }
+  /** an ant died: it leaves the colony and lies there as a body (nobody carries it out yet) */
+  const killAnt = (a: Anim, tw: TW, na: NestAnt) => {
+    const i = a.ants.indexOf(na)
+    if (i >= 0) a.ants.splice(i, 1)
+    for (const o of a.ants) if (o.partner === na) { o.partner = null; o.act = ''; o.touch = false }
+    // what it was doing for the colony is given back (an egg it carried is lost, a reserved job is free again)
+    if (na.egg) tw.carriedEggs = Math.max(0, tw.carriedEggs - 1)
+    if (na.nurse && (na.food || na.job === 'toStoreTake' || na.job === 'toQueen')) tw.queen.feedReserved = false
+    if (na.nurse && (na.job === 'toEgg' || na.act === 'pickEgg')) tw.queen.eggReserved = false
+    na.route = null
+    na.act = ''
+    na.alert = 0
+    na.dead = true
+    tw.corpses.push({ na, t: 0, pile: null, gone: false })
+    tw.cnt.antDeaths++
+  }
+  /** the visitor died: its body lies there and is FOOD (`carcassFood` units the foragers carry to the stack) */
+  const killBug = (tw: TW, na: NestAnt) => {
+    const i = tw.bugs.indexOf(na)
+    if (i >= 0) tw.bugs.splice(i, 1)
+    na.route = null
+    na.act = ''
+    na.dead = true
+    let pile: FoodPile | null = null
+    const n = Math.max(0, Math.round(S.carcassFood))
+    if (n > 0) {
+      const p = na.surf.at(na.ant.x)
+      pile = { id: tw.foodSeq++, x: p.x, n, at: [p.x, p.y], total: n }
+      tw.food.push(pile)
+    }
+    tw.corpses.push({ na, t: 0, pile, gone: !pile })
+    tw.cnt.bugKills++
+  }
+  /** one tick of the fight world: visitors come in, alarm + bites + deaths (antcombat.ts), bodies fade, effects age */
+  const fightTick = (a: Anim, dt: number) => {
+    const tw = a.tw
+    if (!tw || !tw.digging || !a.hold || !a.world) return
+    const C = S.combat
+    const u = S.antSize * a.u // one ant body length (px)
+    for (const p of tw.fx) p.t += dt
+    tw.fx = tw.fx.filter((p) => p.t < p.life)
+    for (const c of tw.corpses) {
+      c.t += dt
+      if (c.pile && !tw.food.includes(c.pile)) { c.pile = null; c.gone = true; c.t = Math.max(c.t, S.corpseTime - 4) } // eaten up: the body fades
+      c.na.alpha = c.pile ? 0.2 + 0.5 * (c.pile.n / Math.max(1, c.pile.total ?? 1)) : S.corpseTime > 0 ? Math.max(0, Math.min(0.5, (S.corpseTime - c.t) / 4) * (c.gone ? 1 : 1)) : 0.5
+    }
+    tw.corpses = tw.corpses.filter((c) => c.pile || S.corpseTime <= 0 || c.t < S.corpseTime)
+    while (tw.pendingBugs > 0 && spawnBug(a, tw)) tw.pendingBugs--
+    const live = tw.bugs.filter((b) => b.fighter?.alive)
+    if (!live.length) { for (const na of a.ants) if (na.alert) na.alert = 0; return }
+    const fs: Fighter[] = []
+    const byId = new Map<number, NestAnt>()
+    for (const na of a.ants) {
+      if (na.ant.queen || na.baby) { na.alert = 0; continue } // (the queen and the babies do not fight)
+      const f = (na.fighter ??= makeFighter(tw.fightSeq++, 'ant', 0, 0, 0, C.antHp))
+      const p = na.surf.at(na.ant.x)
+      f.x = p.x
+      f.y = p.y
+      fs.push(f)
+      byId.set(f.id, na)
+    }
+    for (const b of live) {
+      const f = b.fighter!
+      const p = b.surf.at(b.ant.x)
+      f.x = p.x
+      f.y = p.y
+      fs.push(f)
+      byId.set(f.id, b)
+    }
+    for (const e of stepCombat(fs, dt, u, Math.random, C)) {
+      if (e.kind === 'bite') {
+        const biter = byId.get(e.from)
+        if (biter?.bug) {
+          (biter.ant as BugV2).lunge = 1 // the beetle leaps at what it bites
+          // ... and the ant it hit is thrown back along its wall line, away from the beetle
+          const hit = byId.get(e.to)
+          if (hit && !hit.bug && S.knockback > 0) {
+            const bf = biter.fighter!, af = hit.fighter!, q = hit.surf.at(hit.ant.x)
+            hit.knockDir = (af.x - bf.x) * q.tx + (af.y - bf.y) * q.ty >= 0 ? 1 : -1
+            hit.knock = (hit.knock ?? 0) + S.knockback * u
+            hit.route = null // (thrown off its feet: it plans again in a moment)
+            hit.act = ''
+            hit.poll = 0.4
+          }
+        }
+        for (let i = 0; i < Math.round(S.fightSparks); i++) {
+          const ang = Math.random() * Math.PI * 2
+          tw.fx.push({ x: e.x, y: e.y, t: 0, life: 0.35 + Math.random() * 0.3, kind: 'spark', ch: "*+'`.x"[Math.floor(Math.random() * 6)], vx: Math.cos(ang) * u * 1.2, vy: Math.sin(ang) * u * 1.2, r: 0 })
+        }
+      } else if (e.kind === 'alarm') {
+        tw.fx.push({ x: e.x, y: e.y, t: 0, life: 0.9, kind: 'ring', ch: '', vx: 0, vy: 0, r: C.alarmRadius * u * 0.5 })
+      } else {
+        tw.fx.push({ x: e.x, y: e.y, t: 0, life: 0.9, kind: 'x', ch: 'x', vx: 0, vy: -u * 0.3, r: 0 })
+        const na = byId.get(e.id)
+        if (na) { if (na.bug) killBug(tw, na); else killAnt(a, tw, na) }
+      }
+    }
+    for (const na of a.ants) if (na.fighter) na.alert = na.fighter.alert // (the brain sends alerted ants to the fight)
+    // thrown-back ants slide along their wall line and slow down quickly (not into water / a wall: `free` stops them)
+    for (const na of a.ants) {
+      if (!na.knock) continue
+      const d = (na.knockDir ?? 1) * na.knock * dt
+      na.ant.x += na.surf.free(na.ant.x, d)
+      na.knock *= Math.exp(-dt * 6)
+      if (na.knock < 0.4 * u) na.knock = 0
+    }
+    for (const b of tw.bugs) {
+      const f = b.fighter!
+      const bug = b.ant as BugV2
+      bug.chomp = f.chomp
+      bug.lunge = Math.max(0, bug.lunge - dt * 5)
+      if (!f.alive) continue
+      const foe = bugBusy(f, fs, u, C)
+      if (foe) {
+        // an ant is in reach: it stops, turns to it, snaps its pincers and bites
+        b.route = null
+        b.act = 'fight'
+        b.actT = 0.4
+        b.wait = 0
+        const q = b.surf.at(b.ant.x)
+        const want = (foe.x - q.x) * q.tx + (foe.y - q.y) * q.ty >= 0 ? 0 : Math.PI
+        const dh = Math.atan2(Math.sin(want - bug.heading), Math.cos(want - bug.heading))
+        bug.heading += Math.max(-7 * dt, Math.min(7 * dt, dh))
+        bug.chomp = Math.max(bug.chomp, 0.5 + 0.5 * Math.sin(tw.clock * 12))
+      }
+    }
+    for (const b of tw.bugs.slice()) stepAnt(a, b, dt) // (the visitor's own walking: goals come from the brain)
+  }
+
   /** every baby that has eaten (its `fed` flag is on) used one unit of the stack: count each baby once */
   const countEaten = (a: Anim) => {
     const tw = a.tw
@@ -1344,6 +1652,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     a.repaint?.(tw.tiles.takeDirty()) // only the letters around the dug cells are repainted
     syncAnts(a)
     lifeTick(a, dt)
+    fightTick(a, dt)
     checkStack(tw, a.ants)
     const grid = goalGridOf(tw)
     if (tw.goal && goalDone(tw.goal, grid)) { tw.goal = null; tw.goalsDone++ }
@@ -1367,6 +1676,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
       tw.fieldT = tw.clock
       hold.wall = wallFrom(tw)
       for (const na of a.ants) newWall(a.world!, na, dbg)
+      for (const b of tw.bugs) newWall(a.world!, b, dbg)
     }
   }
 
@@ -2191,7 +2501,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     const X = (wx: number) => a.x0 + (wx - a.vx) * a.z, Y = (wy: number) => (wy - a.vy) * a.z
     const L = foodLook(a, t)
     const gy = T.skyRows * T.lh - T.lh * 0.05 // food stands on the ground line
-    for (const p of tw.food) drawPile(ctx, L, X(p.x), Y(gy), Math.max(1, Math.round(p.n * S.pileLook)), p.id)
+    for (const p of tw.food) if (!p.at) drawPile(ctx, L, X(p.x), Y(gy), Math.max(1, Math.round(p.n * S.pileLook)), p.id)
     // the stack: as high as the room above allows
     const st = tw.stack
     if (st && st.n > 0) {
@@ -2231,7 +2541,17 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     const FL = foodLook(a, t)
     const antL = S.antSize * a.u * a.z
     const Heff = (S.antSize * a.u) / antV2Length()
-    for (const na of a.ants) {
+    // the colony, the visitors and the dead bodies (a body is drawn grey and fainter)
+    const everyone = a.tw && (a.tw.bugs.length || a.tw.corpses.length) ? [...a.ants, ...a.tw.bugs, ...a.tw.corpses.map((c) => c.na)] : a.ants
+    /** the colour of one creature: hurt ones flash and dim, dead ones are grey, babies are warm (null = the normal colour) */
+    const tintOf = (na: NestAnt): string | null => {
+      if (na.dead) return na.bug ? S.food : S.deadColor // (the beetle's body is food: food colour)
+      const f = na.fighter
+      const base = na.bug ? S.bugColor : na.baby ? babyColor : antColor
+      if (f && (na.bug || f.hurt > 0.02 || f.hp < f.maxHp)) return mixHex(base, S.hurtColor, Math.min(1, f.hurt), S.hpDim + (1 - S.hpDim) * (f.hp / f.maxHp))
+      return na.bug ? S.bugColor : na.baby ? babyColor : null
+    }
+    for (const na of everyone) {
       const ant = na.ant
       const sl = na.slip ?? [0, 0]
       const onWall = (x: number) => { const p = na.surf.at(x); return { ...p, x: p.x + sl[0], y: p.y + sl[1] } }
@@ -2240,7 +2560,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
       if (sx < a.x0 - antL * 2 || sx > a.x0 + a.w + antL * 2 || sy < -antL * 2 || sy > H + antL * 2) continue
       if (antL < 12) {
         // far away: a bright dot with a soft glow (so it reads on the black)
-        const dc = ant.queen ? ANTV2.queenColor : na.baby ? babyColor : ANTV2.farColor
+        const dc = ant.queen ? ANTV2.queenColor : (tintOf(na) ?? (na.baby ? babyColor : ANTV2.farColor))
         ctx.fillStyle = dc
         ctx.shadowColor = dc
         ctx.shadowBlur = ANTV2.farGlow
@@ -2299,9 +2619,12 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
         ang: () => Math.atan2(ty, tx),
       }
       if (dbg.traceOn) (dbg.trace ||= []).push({ i: a.ants.indexOf(na), x: qc.x, y: qc.y, tx, ty, ux, uy, rux: qc.ux, ruy: qc.uy })
-      if (na.baby) ANTV2.nestColor = babyColor // babies are drawn paler
+      const tint = tintOf(na)
+      if (tint) ANTV2.nestColor = tint // babies are drawn paler, hurt ones flash, dead ones are grey
+      if (na.alpha !== undefined) ctx.globalAlpha = na.alpha
       drawAntV2At(ctx, ant, Heff, pj, sx, sy, antL * 1.8 * ant.m.size, font, a.x0, 0, [a.x0, 0, a.x0 + a.w, H])
       ANTV2.nestColor = antColor
+      ctx.globalAlpha = 1
       if (na.egg) {
         // an egg in its jaws: bigger than a pellet, cream, with a glow
         const [jx, jy] = ant.jaws(Heff, pj)
@@ -2319,6 +2642,30 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
         drawCarriedFood(ctx, { ...FL, px: Math.max(3.5, antL * 0.2 * S.foodLetters) }, jx, jy)
       }
       na.sparks?.draw(ctx, (x, y) => [a.x0 + (x - a.vx) * a.z, (y - a.vy) * a.z], font, Math.max(6, Math.round(ANTV2.sparkSize * (Heff * a.z) / 912)))
+      ctx.font = `${S.fontSize}px ${font}`
+    }
+    // the fight: bite sparks, a cross where something died, the red ring of an alarm
+    if (a.tw && a.tw.fx.length) {
+      const fz = Math.max(6, Math.round(antL * 0.3))
+      ctx.font = `${fz}px ${font}`
+      ctx.textBaseline = 'middle'
+      for (const p of a.tw.fx) {
+        const k = p.t / p.life
+        const X = (wx: number) => a.x0 + (wx - a.vx) * a.z, Y = (wy: number) => (wy - a.vy) * a.z
+        if (p.kind === 'ring') {
+          const r = p.r * (1 - Math.pow(1 - k, 2)) * a.z
+          const n = Math.max(12, Math.round(r / (fz * 0.8)))
+          ctx.globalAlpha = (1 - k) * 0.8
+          ctx.fillStyle = S.alarmColor
+          for (let i = 0; i < n; i++) { const an = (i / n) * Math.PI * 2; ctx.fillText('·.:o'[i % 4], X(p.x) + Math.cos(an) * r, Y(p.y) + Math.sin(an) * r * 0.9) }
+        } else {
+          ctx.globalAlpha = 1 - k
+          ctx.fillStyle = p.kind === 'x' ? S.hurtColor : S.biteColor
+          ctx.fillText(p.ch, X(p.x + p.vx * p.t), Y(p.y + p.vy * p.t))
+        }
+      }
+      ctx.globalAlpha = 1
+      ctx.textBaseline = 'top'
       ctx.font = `${S.fontSize}px ${font}`
     }
   }
@@ -2499,6 +2846,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
       waterSettled: tw?.sim ? tw.sim.settled() : null,
       antsAlive: ants.length, openTarget: Math.round(ants.length * S.cellsPerAnt), open: T ? T.openCount() : 0,
       foodOnGround: tw ? tw.food.reduce((s, p) => s + p.n, 0) : 0, foodStored: tw?.stack?.n ?? 0,
+      bugs: tw?.bugs.length ?? 0, bugHp: tw?.bugs[0]?.fighter ? +tw.bugs[0].fighter.hp.toFixed(1) : 0, antDeaths: tw?.cnt.antDeaths ?? 0, bugKills: tw?.cnt.bugKills ?? 0, bugAte: tw?.cnt.bugAte ?? 0, bugLeft: tw?.cnt.bugLeft ?? 0, corpses: tw?.corpses.length ?? 0, alerted: ants.filter((n) => (n.alert ?? 0) > 0).length,
       foragers: ants.filter((n) => n.forager).length, diggers: ants.filter((n) => n.digger).length,
       picked: dbg.picked, stored: dbg.stored,
       // life cycle (food -> queen -> egg -> nursery -> baby -> adult)
@@ -2526,6 +2874,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   ;(dbg as unknown as { digFromStart: () => void; S: typeof S; report: typeof report }).digFromStart = digFromStart
   ;(dbg as unknown as { S: typeof S }).S = S
   ;(dbg as unknown as { report: typeof report }).report = report
+  ;(dbg as unknown as { sendBeetle: () => void }).sendBeetle = () => { if (digTW) digTW.pendingBugs++ } // (tests)
   ;(dbg as unknown as { callQueen: () => void }).callQueen = () => { queenWanted = true } // (tests: the queen comes in)
   ;(dbg as unknown as { floor: (half?: number) => unknown }).floor = (half = NARROW_HALF) => { // (tests: where would a nursery go?)
     const a = anims[0], tw = a?.tw
@@ -2619,6 +2968,8 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     digFromStart,
     dropFood: () => { dropFood() },
     /** food at a spot along the ground (0..1 of the width); false if the dig world is not ready yet */
+    /** studio: a beetle comes to eat the food stack (needs the dig mode); false if the dig world is not ready */
+    sendBeetle: () => { const tw = digTW; if (!tw) return false; tw.pendingBugs++; return true },
     dropFoodFrac: (f: number, n = 1) => { const tw = digTW; return tw ? !!dropFood(tw.tiles.cols * tw.tiles.cw * Math.max(0.05, Math.min(0.95, f)), n) : false },
     /** the farm is not on screen: the colony keeps living (no drawing), so it is still there when the room opens again */
     setIdle: (on: boolean) => { idle = on },
@@ -2656,6 +3007,57 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
         if (a) drawAnts(g, { ...a, vx: v.x, vy: v.y, z: v.z }, t, dt)
       },
       restart: () => { digTW = null; antCache.clear(); lastKey = '' },
+      /** marketing reel: the workers dig the FULL nest themselves (growth g): they get it as a plan and dig at
+       *  every end of it at once; nothing opens without an ant biting it */
+      digPlan: (g: number) => {
+        const a = anims[0], tw = a?.tw
+        if (!a || !tw || !nest) return
+        const full = tilesOf(nest, g, a.w, H).tiles, T = tw.tiles
+        const plan = new Uint8Array(T.open.length)
+        for (let i = 0; i < plan.length; i++) {
+          if (!full.open[i] || T.open[i] || Math.floor(i / T.cols) < T.skyRows) continue
+          plan[i] = 1
+          T.stone[i] = 0
+          tw.crys[i] = 0
+        }
+        tw.plan = { cells: plan, total: plan.reduce((n, v) => n + v, 0), left: 0, faces: [], t: -1e9 }
+      },
+      /** how far the plan is dug (0..1) and the box around everything open under the ground (nest px) */
+      dug: () => {
+        const tw = anims[0]?.tw
+        if (!tw?.plan) return null
+        const T = tw.tiles
+        let left = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1
+        for (let i = T.skyRows * T.cols; i < T.open.length; i++) {
+          if (tw.plan.cells[i] && !T.open[i]) left++
+          if (!T.open[i] || T.water[i]) continue
+          const x = i % T.cols, y = (i - x) / T.cols
+          if (tw.plan.cells[i] || y < T.skyRows + 14) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
+        }
+        return { p: 1 - left / Math.max(1, tw.plan.total), x0: x0 * T.cw, x1: (x1 + 1) * T.cw, y0: y0 * T.lh, y1: (y1 + 1) * T.lh }
+      },
+      /** the middle of the start room (nest px) */
+      startRoom: () => {
+        const a = anims[0]
+        if (!a?.tw || !nest) return null
+        const T = a.tw.tiles, r = shallowStart(nest, Math.min(T.cols * T.cw, T.rows * T.lh) / 100).rooms[0]
+        return { x: r.cx, y: r.cy, top: nest.top }
+      },
+      /** one more worker, somewhere in the open nest */
+      addAnt: () => {
+        const a = anims[0], tw = a?.tw
+        if (!a || !tw || !a.hold || !a.world) return
+        const sp = a.world.idleSpot()
+        const spot = sp && a.hold.wall.near(sp[0], sp[1])
+        if (!spot) return
+        const k = tw.antSeq++
+        const ant = new AntV2()
+        const dir: 1 | -1 = hash(k, 6) < 0.5 ? 1 : -1
+        ant.place(0, 0, dir > 0 ? 0 : Math.PI, (S.antSize * a.u) / antV2Length())
+        const na: NestAnt = { ant, surf: new WallLine(spot, 0), target: 0, dir, wait: hash(k, 7), home: null, route: null, trip: 0.3 + hash(k, 8) * 2, anchor: 0, px: 0, py: 0, rh: hash(k, 11) }
+        roleFlags(na, true)
+        a.ants.push(na)
+      },
       /** the colony lives `sec` seconds, without drawing (fast) */
       sim: (sec: number) => {
         if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize()

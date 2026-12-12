@@ -145,7 +145,7 @@ export class Sparks {
   }
 }
 
-type Leg = { side: -1 | 1; i: number; angle: number; group: 0 | 1; foot: P2; from: P2; to: P2; t: number }
+export type Leg = { side: -1 | 1; i: number; angle: number; group: 0 | 1; foot: P2; from: P2; to: P2; t: number }
 
 const DEG = Math.PI / 180
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -182,15 +182,15 @@ export class AntV2 {
       ? { size: S.queenSize * g, gaster: S.queenGaster, thorax: S.queenThorax, thoraxH: S.queenThoraxH, legs: S.queenLegs, speed: S.queenSpeed * sp, wings: S.queenWings }
       : { size: g, gaster: 1, thorax: 1, thoraxH: 1, legs: 1, speed: sp, wings: false }
   }
-  private L(H: number) { return ANTV2.legLength * H * this.m.size * this.m.legs }
-  private br(H: number) { return ANTV2.bodySize * H * this.m.size }
+  protected L(H: number) { return ANTV2.legLength * H * this.m.size * this.m.legs }
+  protected br(H: number) { return ANTV2.bodySize * H * this.m.size }
   /** hip of leg i (0 front .. 2 hind) along the thorax */
   private hip(leg: Leg, H: number): P2 {
     const br = this.br(H), f = [0.75, 0.38, 0.02][leg.i] * br * (ANTV2.thorax / 0.75) * this.m.thorax
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading)
     return [this.x + fx * f - fy * leg.side * br * 0.28, this.y + fy * f + fx * leg.side * br * 0.28]
   }
-  private restFoot(leg: Leg, H: number): P2 {
+  protected restFoot(leg: Leg, H: number): P2 {
     const R = ANTV2.reach * this.L(H)
     const a = this.heading + leg.side * leg.angle
     const [hx, hy] = this.hip(leg, H)
@@ -210,7 +210,7 @@ export class AntV2 {
     }
   }
   /** the spider's stepping: feet move only while stepping; the group that waited longest goes */
-  private stepLegs(dt: number, H: number, speedPx: number) {
+  protected stepLegs(dt: number, H: number, speedPx: number) {
     const S = ANTV2
     const stepping = this.legs.some((l) => l.t >= 0)
     for (const leg of this.legs) {

@@ -70,6 +70,15 @@ export interface NestWorld {
   placeEgg(): void
   /** optional: a baby finished growing (`na.baby` is now false); the nest gives it a role */
   grown?(na: BrainAnt): void
+  // ---- hostile visitor (combat) ----
+  /** the visitor's goal (a standing spot): the food stack while it has food, else the way out; null = nothing to do */
+  bugGoal?(na: BrainAnt): [number, number] | null
+  /** the visitor reached its goal: start eating at the stack / leave at the entrance */
+  bugArrived?(na: BrainAnt): void
+  /** the visitor finished one bite of food: true = there is more, keep eating */
+  bugEat?(na: BrainAnt): boolean
+  /** a point (px) near the nearest visitor on this ant's side, where it can bite it; null = no visitor */
+  fightSpot?(na: BrainAnt): [number, number] | null
 }
 
 /** the numbers the brain reads (the studio knobs) */
@@ -90,6 +99,7 @@ export interface BrainParams {
   layTime: number // seconds the queen eats before she lays (the nest owns this timer; informational)
   eatTime: number // seconds a baby needs to eat one unit at the stack
   growTime: number // seconds a fed baby needs to grow up
+  bugEatTime: number // seconds the visitor needs to eat one unit of food
 }
 
 /** counters for tests (nothing depends on them) */
@@ -113,13 +123,15 @@ export type BrainAnt = {
   route: Route | null
   trip: number // seconds until the next trip
   anchor: number // idle: it wanders around this spot on its surface
-  act?: '' | 'groom' | 'meet' | 'greet' | 'dig' | 'pick' | 'pickEgg' | 'eat' | 'feed' | 'lay' // idle things: clean itself / go to a mate and touch antennae / being greeted / digging / picking up / baby eats / queen eats or lays
+  act?: '' | 'fight' | 'bugEat' | 'groom' | 'meet' | 'greet' | 'dig' | 'pick' | 'pickEgg' | 'eat' | 'feed' | 'lay' // idle things: clean itself / go to a mate and touch antennae / being greeted / digging / picking up / baby eats / queen eats or lays
   actT?: number // seconds left of it
   partner?: BrainAnt | null
   touch?: boolean // meet: close enough, antennae touching
   digger?: boolean // this ant takes part in digging (the others only idle)
   forager?: boolean // this ant fetches food (never digs)
   nurse?: boolean // this ant carries food to the queen and eggs to the nursery
+  bug?: boolean // the hostile visitor (a beetle): it has its own goals (food stack, way out)
+  alert?: number // combat: seconds of alarm left (the nest sets it); an alerted ant goes to the fight
   flex?: boolean // one of the first workers: does ALL three jobs in turn (digger -> forager -> nurse) so a colony of 2 can live
   baby?: boolean // a young ant: small, slow, eats at the stack and grows; never digs / carries
   fed?: boolean // baby: has eaten (it grows now)
@@ -141,10 +153,11 @@ export type BrainAnt = {
 }
 
 /** what the current route is for: to the dig front / soil out to the entrance / to a food pile / food to the store */
-type Job = '' | 'toFace' | 'haul' | 'toFood' | 'toStore' | 'toStoreTake' | 'toQueen' | 'toEgg' | 'toNursery' | 'toEat' | 'toHome'
+type Job = '' | 'toBug' | 'toFight' | 'toFace' | 'haul' | 'toFood' | 'toStore' | 'toStoreTake' | 'toQueen' | 'toEgg' | 'toNursery' | 'toEat' | 'toHome'
 
 /** the ant's one role; an ant with several role flags (or none) does none of them */
-function roleOf(na: BrainAnt): 'baby' | 'digger' | 'forager' | 'nurse' | '' {
+function roleOf(na: BrainAnt): 'baby' | 'digger' | 'forager' | 'nurse' | 'bug' | '' {
+  if (na.bug) return 'bug'
   if (na.baby) return 'baby'
   const n = (na.digger ? 1 : 0) + (na.forager ? 1 : 0) + (na.nurse ? 1 : 0)
   if (n !== 1) return ''
@@ -252,6 +265,17 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
   ant.groom += ((na.act === 'groom' || na.act === 'feed' || na.act === 'eat' ? 1 : 0) - ant.groom) * Math.min(1, dt * 5)
   ant.dig += ((na.act === 'dig' || na.act === 'pick' || na.act === 'pickEgg' ? 1 : 0) - ant.dig) * Math.min(1, dt * 6)
   ant.chat += ((na.act === 'greet' || (na.act === 'meet' && na.touch) ? 1 : 0) - ant.chat) * Math.min(1, dt * 4)
+  // an alarm: an ant leaves what it was doing (not an egg it carries, not in the air) and goes to the fight
+  const fightAlert = (na.alert ?? 0) > 0 && !na.bug && !na.baby && !na.ant.queen && !na.egg && !!w.fightSpot
+  if (fightAlert && na.job !== 'toFight' && !na.route?.fall && (na.route || na.act)) {
+    na.route = null
+    na.act = ''
+    na.partner = null
+    na.touch = false
+    na.poll = 0
+    na.trip = 0
+    na.wait = 0
+  }
   if (na.route) {
     // walking a planned route
     let rt = na.route
@@ -314,6 +338,15 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
         w.drop()
         st.delivered++
         na.trip = 0.5 + Math.random() * 1.5
+      } else if (na.job === 'toBug') {
+        w.bugArrived?.(na)
+      } else if (na.job === 'toFight') {
+        // at the visitor: stand and bite (the nest does the biting); look again in a moment, it moves
+        na.act = 'fight'
+        na.actT = 0.5
+        na.poll = 0.2
+        na.trip = 1e9
+        na.wait = 0
       } else if (na.job === 'toStoreTake') {
         // nurse at the stack: take one unit
         na.act = 'pick'
@@ -401,13 +434,20 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
     na.trip -= dt
     na.poll = (na.poll ?? 0) - dt
     // nurses and babies look for work often (every 1 s / 2 s), not only when the idle timer ends
-    const pollNow = (role === 'nurse' || role === 'baby') && na.poll <= 0 && !na.act
-    if (pollNow) na.poll = role === 'nurse' ? 1 : 2
+    const pollNow = (role === 'nurse' || role === 'baby' || role === 'bug' || fightAlert) && na.poll <= 0 && !na.act
+    if (pollNow) na.poll = fightAlert ? 0.6 : role === 'nurse' || role === 'bug' ? 1 : 2
     const idleTrip = na.trip <= 0
     if (idleTrip || pollNow) {
       let to: [number, number] | null = null, job: Job = ''
       let reserved: '' | 'egg' | 'feed' = '' // a job the world holds for this nurse
-      if (role === 'forager') {
+      if (fightAlert) {
+        // the alarm: go to the nearest visitor and bite it
+        const f = w.fightSpot!(na)
+        if (f) { to = f; job = 'toFight' }
+      } else if (role === 'bug') {
+        to = w.bugGoal?.(na) ?? null
+        if (to) job = 'toBug'
+      } else if (role === 'forager') {
         // forager: carrying food -> to the store; else to the nearest food pile (null = idle like the others)
         if (na.food) { to = w.storeSpot(); if (to) job = 'toStore' }
         else { to = w.foodSpot(); if (to) job = 'toFood' }
@@ -527,6 +567,14 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
         else { w.cancelEgg(); na.trip = 3; na.poll = 3 }
         na.act = ''
         na.partner = null
+      }
+      return
+    } else if (na.act === 'bugEat') {
+      // the visitor eats at the stack: one unit per bite time, until it is empty
+      ant.rest(dt, Heff)
+      if (na.actT <= 0) {
+        if (w.bugEat?.(na)) na.actT = P.bugEatTime
+        else { na.act = ''; na.poll = 0; na.trip = 0 }
       }
       return
     } else if (na.act === 'eat') {
