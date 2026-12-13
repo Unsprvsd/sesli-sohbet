@@ -46,6 +46,12 @@ type Plan = {
   spots: { u: number; v: number; z: number }[]
   /** the tank fades in from black (reelOpts.fade), fish on top */
   fade?: boolean
+  /** dark start: the tank stays black, fades in from `at` over `dur` seconds (instead of reelOpts.fade) */
+  dark?: { at: number; dur: number }
+  /** each fish waits at its spot (outside the picture) until this second, then swims in */
+  arrive?: number[]
+  /** a "together" wave never comes before this second */
+  waveMin?: number
   /** water width in camera views: 1 = the fish never leave the picture, the camera stands still;
    *  1.5 = the camera follows the food / wave around */
   views: number
@@ -82,6 +88,23 @@ const TRIO: Plan = {
   open: true,
 }
 
+/** the trio again, but in the dark: food sinks from the top, the fish come, then the tank shows */
+const TRIO_DARK: Plan = {
+  ...TRIO,
+  id: 'reel-feed-dark',
+  name: 'feed + scare · dark start, then the tank · 15 s',
+  note: 'black; food sinks from the top, angelfish, blue tang and clownfish swim in, then the aquarium slowly appears, one double-click',
+  script: [
+    { at: 1.0, what: 'food', u: 0.5, v: 0.1 },
+    { at: 12, what: 'wave', together: true },
+  ],
+  spots: [{ u: -0.28, v: 0.3, z: 0.15 }, { u: 1.28, v: 0.36, z: 0.25 }, { u: -0.28, v: 0.68, z: 0.15 }],
+  meet: [{ x: -0.23, y: -0.01 }, { x: 0.21, y: 0.03 }, { x: -0.01, y: 0.12 }],
+  arrive: [2.6, 3.2, 3.8],
+  dark: { at: 5.5, dur: 5 },
+  waveMin: 11,
+}
+
 const FIRST: Plan = {
   id: 'reel-feed-graph',
   name: 'feed + scare · function graph',
@@ -113,10 +136,13 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
       trace.on = true
       let script = plan.script.map((x) => ({ ...x })) // a "together" step moves its own time
       let aq: ReturnType<typeof startAquarium> | null = null
+      // dark plans: no hiding behind plants that cannot be seen yet
+      let depth: Parameters<ReturnType<typeof startAquarium>['setOcclusion']>[0] | null = null
+      let shown = !plan.dark
       const stopTank = startTankReel(
         canvas,
         undefined,
-        (m) => aq?.setOcclusion(m),
+        (m) => { depth = m; if (shown) aq?.setOcclusion(m) },
         () => (aq ? aq.fishNear() : []),
       )
       const tankCvs = [...stage.querySelectorAll('canvas')].filter((c) => c !== canvas)
@@ -250,7 +276,17 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
           f.boost = 1.8
         })
         FISH2.turnRate = turnWas * (back ? 1.8 : 1) // a quicker turn home
+        // not their time yet: wait outside the picture
+        const waits = (i: number) => !!plan.arrive && (performance.now() - start) / 1000 < plan.arrive[i]
+        layer.fish.forEach((f, i) => { if (waits(i)) f.goal = null })
         moveFish(dt)
+        layer.fish.forEach((f, i) => {
+          if (!waits(i)) return
+          const p = plan.spots[i], A = area()
+          f.x = A.left + p.u * A.w
+          f.y = A.top + p.v * A.h
+          f.yaw = p.u < 0.5 ? 0 : Math.PI
+        })
       }
 
       // the pointer: glides to the next spot, clicks (one ring) or double-clicks (two rings)
@@ -295,12 +331,18 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
         let s = (now - start) / 1000
         if (s > CYCLE + 0.3) { /* +0.3: the last recorded frame is not the next round, still black */ start += CYCLE * 1000; fired.clear(); s -= CYCLE; script = plan.script.map((x) => ({ ...x })) }
         if (plan.fade) {
-          const x = Math.min(1, Math.max(0, (now - start) / 1000 / Math.max(0.5, reelOpts.fade)))
+          const t = (now - start) / 1000
+          const x = Math.min(1, Math.max(0, plan.dark ? (t - plan.dark.at) / plan.dark.dur : t / Math.max(0.5, reelOpts.fade)))
+          if (plan.dark && x > 0.35 !== shown) {
+            shown = x > 0.35
+            if (shown && depth) aq!.setOcclusion(depth)
+            else layer.occlusion = null
+          }
           for (const c of tankCvs) c.style.opacity = String(x * x * (3 - 2 * x))
         }
         // side by side (all close to their middle): the wave comes now (the pointer needs 0.9 s)
         script.forEach((st, i) => {
-          if (!st.together || fired.has(i) || st.at - s <= 0.9 || s < 3.5 || layer.fish.length < 2) return
+          if (!st.together || fired.has(i) || st.at - s <= 0.9 || s < (plan.waveMin ?? 3.5) || layer.fish.length < 2) return
           if (!meetAt) return
           const near = (f: Fish2, i: number) => {
             const m = f.mouth(layer.H), p = meetSpot(i)
@@ -449,6 +491,8 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
         focus: () => {
           if (reelView.w <= 0) return null
           // open water: behind the fish (x only); after the scare behind the second one (the tang)
+          // dark start: the camera stands still until the food is eaten
+          if (plan.dark && (!foodN || food.size)) return { x: reelView.left + reelView.w / 2, y: reelView.top + reelView.h / 2 }
           if (plan.open && layer.fish.length > 1) {
             // only a gentle pan: never as far as the tank's glass, so the edges never look like walls
             const mid = reelView.left + reelView.w / 2
@@ -480,6 +524,7 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
           fired.clear()
           script = plan.script.map((x) => ({ ...x }))
           if (plan.fade) for (const c of tankCvs) c.style.opacity = '0'
+          if (plan.dark) { shown = false; layer.occlusion = null }
           resetTrace()
         },
       }
@@ -487,4 +532,4 @@ function feedScene(viz: 'graph', plan: Plan): ReelScene {
   }
 }
 
-export const FEED_SCENES: ReelScene[] = [feedScene('graph', TRIO), feedScene('graph', FIRST)]
+export const FEED_SCENES: ReelScene[] = [feedScene('graph', TRIO), feedScene('graph', TRIO_DARK), feedScene('graph', FIRST)]
