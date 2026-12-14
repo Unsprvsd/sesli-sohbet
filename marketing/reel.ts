@@ -329,7 +329,11 @@ function draw(now: number) {
   else if (viz === 'seedmap') drawSeedMap(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000)
   else if (viz === 'cgraph') drawCollision(viz, g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000, panel.fps)
   else if (viz) drawViz(viz, g, 48, sh + GAP, W - 96, H - sh - GAP - 110, now / 1000, panel.fps)
-  else drawCodePanel(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, panel, t)
+  else {
+    // a scene with its own code clock: 1.6 = the clock's unit, whatever the speed slider says
+    const own = mounted?.codeT?.()
+    drawCodePanel(g, 48, sh + GAP, W - 96, H - sh - GAP - 110, own === undefined ? panel : { ...panel, speed: 1.6 }, own ?? t)
+  }
 }
 
 // ---------------- recording ----------------

@@ -1,4 +1,4 @@
-// SPIDER reel (15 s): the app's main screen (made-up names), the real app spider climbing the
+// SPIDER reel (18 s): the app's main screen (made-up names), the real app spider climbing the
 // sidebar line; the camera zooms in on it and it weaves its web fast in the top corner.
 // The screen = the app's own class names + style.css laid out in a hidden iframe, then painted
 // once onto a big canvas, so it stays sharp when the camera is close.
@@ -12,11 +12,14 @@ const PW = 1536, PH = 730 // the app page
 const [VW, VH] = ANT_PAGE.split('x').map(Number) // same shape as the reel's scene area
 const OUT_W = 1080, OUT_H = Math.round((OUT_W * VH) / VW)
 const DENS = 4 // picture pixels per page pixel
-const SECONDS = 15
+const SECONDS = 18
 const ZOOM = [1.2, 4.6] // seconds: the camera moves in
-const CLOSE_W = 310 // page px across the video when close (zoom 3.5)
-const ARRIVE = 4.2 // seconds: it reaches the corner and starts the web
-const WEAVE = 8.5 // seconds to build the web
+const CLOSE_W = 430 // page px across the video when close: the whole sidebar + the web beside it
+const ARRIVE = 4.6 // seconds: it reaches the corner and starts the web
+const WEAVE = 12 // seconds to build the web
+
+const PACE = 0.7 // x the app's walking speed (user: a bit slower)
+const CODE_SPEED = 1.1 // code lines per second while the spider moves
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 const ss = (k: number) => k * k * (3 - 2 * k)
@@ -53,6 +56,10 @@ const PAGE = `<div class="layout">
   <section class="drawer"><button class="drawer-bar"><span class="drawer-title"># general</span><span class="arrow">▲</span></button></section></main>
 <aside class="people"><div class="people-top"><h2>Online · 4</h2><ul class="online">${online('deniz', 12)}${online('mert', 7)}${online('ada', 3)}${online('efe')}</ul></div></aside>
 </div>`
+
+// reel only: brighter, bolder page text and lines, so it reads as a page on a phone
+const READ = `:root{--text:#fff;--muted:#c8c8c8;--line:#6e6e6e;--hover:#202020;--active:#2e2e2e}
+.layout, .layout *{font-weight:700 !important}`
 
 const seen = (c: string) => c !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(c)
 
@@ -125,7 +132,7 @@ function spiderScene(): ReelScene {
   return {
     where: 'reel only', settings: {}, knobs: [],
     id: 'reel-spider-web',
-    name: 'spider · main screen -> zoom -> fast corner web (15 s)',
+    name: 'spider · main screen -> zoom -> fast corner web (18 s)',
     note: 'the app screen, the camera moves to the spider, it weaves a web in the top corner',
     code: 'ascii/scenes/spider.ts',
     codeStart: /private startWeave/,
@@ -134,6 +141,9 @@ function spiderScene(): ReelScene {
     mount: (canvas) => {
       const was = { ...SPIDER }
       SPIDER.webTime = WEAVE
+      SPIDER.lineSpeed = was.lineSpeed * PACE
+      SPIDER.webSpeed = was.webSpeed * PACE
+      let codeT = 0 // the code scrolls only while the spider moves
       canvas.width = OUT_W
       canvas.height = OUT_H
       const g = canvas.getContext('2d')!
@@ -173,6 +183,7 @@ function spiderScene(): ReelScene {
         const x = lines['side-r']!.x1
         for (let i = 0; i < 4000 && !(Math.abs(sp.x - x) < 0.5 && sp.y > 0 && sp.y <= from && i > 0); i++) sp.updateLines(1 / 60, PW, PH, lines)
         spider = sp
+        codeT = 0
         layer.spiders = [sp]
         start = last = performance.now()
       }
@@ -195,7 +206,7 @@ function spiderScene(): ReelScene {
         ready = true
         restart()
       }
-      frameEl.srcdoc = `<!doctype html><html><head><style>${css}</style></head><body>${PAGE}</body></html>`
+      frameEl.srcdoc = `<!doctype html><html><head><style>${css}${READ}</style></head><body>${PAGE}</body></html>`
 
       let raf = 0
       const frame = () => {
@@ -206,7 +217,9 @@ function spiderScene(): ReelScene {
         if (!spider) return
         if ((now - start) / 1000 > SECONDS + 1) { restart(); return }
         const t = (now - start) / 1000
+        const bx = spider.x, by = spider.y
         spider.updateLines(dt, PW, PH, lines)
+        if (Math.hypot(spider.x - bx, spider.y - by) > 0.01) codeT += dt
         sharpen()
         layer.draw()
 
@@ -214,7 +227,7 @@ function spiderScene(): ReelScene {
         const k = ss(clamp((t - ZOOM[0]) / (ZOOM[1] - ZOOM[0])))
         const w = PW * Math.pow(CLOSE_W / PW, k)
         const u = (PW - w) / (PW - CLOSE_W) // 0 at the start .. 1 close
-        const tx = lines['side-r']!.x1 + 70
+        const tx = CLOSE_W / 2 // the left edge of the page stays in the picture
         const cx = PW / 2 + (tx - PW / 2) * u
         const cy = PH / 2 + ((CLOSE_W * OUT_H) / OUT_W / 2 - 8 - PH / 2) * u
         const s = OUT_W / w
@@ -237,6 +250,7 @@ function spiderScene(): ReelScene {
         },
         actions: { 'restart video': restart },
         stats: () => '',
+        codeT: () => (codeT * CODE_SPEED) / 1.6, // the panel's own speed is 1.6 lines / s
         onRecord: restart,
       }
     },

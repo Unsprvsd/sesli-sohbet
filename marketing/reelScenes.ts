@@ -52,6 +52,8 @@ export type ReelMounted = Mounted & {
   stats?: () => string
   /** recording starts: the scene starts its script from the beginning */
   onRecord?: () => void
+  /** the code panel's own clock (seconds), e.g. it moves only while an animal walks */
+  codeT?: () => number
 }
 
 export type ReelScene = Scene & {
