@@ -23,6 +23,7 @@ import argparse
 import json
 import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 import cv2
 import numpy as np
@@ -42,9 +43,10 @@ def parse():
     p.add_argument('--loop', type=str, default='48,96', help='loop length range in frames')
     p.add_argument('--fps', type=float, default=0, help='output fps (0 = video fps)')
     p.add_argument('--fade', type=int, default=8, help='cross-fade frames at the loop seam')
-    p.add_argument('--color', choices=['', 'orange', 'blue'], default='',
+    p.add_argument('--color', choices=['', 'orange', 'blue', 'red'], default='',
                    help='find the fish by colour, not brightness (busy background): orange = clownfish, '
-                        'blue = blue tang (royal blue body + yellow tail)')
+                        'blue = blue tang (royal blue body + yellow tail), '
+                        'red = red / white betta on blurry water (colour + "different from the water behind it")')
     p.add_argument('--rotate', type=float, default=0,
                    help='turn every frame by this many degrees first (minus = clockwise; levels a nose-up fish)')
     p.add_argument('--flip', action='store_true', help='mirror (we want the head on the RIGHT)')
@@ -67,6 +69,8 @@ def read_frames(a):
             break
         t = i / fps
         i += 1
+        if a.end and t > a.end:
+            break
         if t < a.start or (a.end and t > a.end) or (i - 1) % step:
             continue
         h, w = f.shape[:2]
@@ -76,14 +80,19 @@ def read_frames(a):
             sh, sw = small.shape[:2]
             R = cv2.getRotationMatrix2D((sw / 2, sh / 2), a.rotate, 1.0)
             small = cv2.warpAffine(small, R, (sw, sh), flags=cv2.INTER_LINEAR)
-        if a.color == 'blue':
+        if a.color in ('blue', 'red'):
             # grey = brightest channel: the royal blue body would be dark in normal grey
             g = small.max(axis=2)
         else:
             g = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
         frames.append(g)
-        if a.color:
+        if a.color == 'red':
+            cmasks.append(small)  # cut out below, all frames at once
+        elif a.color:
             cmasks.append(color_mask(small, a.color))
+    if a.color == 'red':
+        with ProcessPoolExecutor(min(10, os.cpu_count() or 4)) as ex:
+            cmasks = list(ex.map(betta_mask, cmasks, chunksize=4))
     return frames, fps / step, cmasks
 
 
@@ -106,6 +115,80 @@ def color_mask(bgr, kind):
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
     return m
+
+
+def disc(r):
+    return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+
+
+def biggest(m):
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    return (lab == 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))).astype(np.uint8) if n > 1 else m
+
+
+def water_behind(a, hole):
+    """The blurry water behind the fish, guessed from the water around it (small = fast)."""
+    k = 4
+    small = cv2.resize(a, None, fx=1 / k, fy=1 / k, interpolation=cv2.INTER_AREA).astype(np.float32)
+    w = (cv2.resize(hole, (small.shape[1], small.shape[0]), interpolation=cv2.INTER_AREA) == 0).astype(np.float32)
+    out, done = np.zeros_like(small), np.zeros(w.shape, bool)
+    for sg in (1.5, 3, 6, 12, 24, 60):
+        d = cv2.GaussianBlur(w, (0, 0), sg)
+        v = cv2.GaussianBlur(small * w[..., None], (0, 0), sg) / np.maximum(d, 1e-6)[..., None]
+        ok = ~done & ((d > 0.08) | (sg == 60))
+        out[ok] = v[ok]
+        done |= ok
+    out = cv2.GaussianBlur(out, (0, 0), 2)
+    return cv2.resize(out, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_LINEAR)
+
+
+def betta_mask(bgr):
+    """Red / white betta, head RIGHT, in front of blurry water. Colour finds the red fins and
+    the purple body; the dark head and the white fin tips look like the water, so they are
+    found as "different from the water behind them" (the water is guessed, 3 rounds)."""
+    hsv = cv2.cvtColor(cv2.GaussianBlur(bgr, (5, 5), 0), cv2.COLOR_BGR2HSV)
+    hh, ss, vv = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    red = ((hh >= 165) | (hh <= 4)) & (ss > 130) & (vv > 60)
+    purple = (hh >= 125) & (hh < 165) & (ss > 35) & (vv > 60)
+    m = cv2.morphologyEx((red | purple).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    m &= biggest(cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)))
+    out = np.zeros_like(m)
+    if not m.any():
+        return out
+    x, y, w, h = cv2.boundingRect(cv2.findNonZero(m))
+    x0, y0 = max(0, x - 150), max(0, y - 150)
+    box = np.s_[y0:min(bgr.shape[0], y + h + 150), x0:min(bgr.shape[1], x + w + 260)]
+    a, c, ss, hh = bgr[box], m[box], ss[box], hh[box]
+    # where the fish can be: around the coloured part + the head, sticking out to the right
+    top, left = y - y0, x - x0
+    band = np.zeros_like(c)
+    band[int(top + h * 0.2):int(top + h * 0.62)] = c[int(top + h * 0.2):int(top + h * 0.62)]
+    k = np.zeros((71, 401), np.uint8)
+    k[:, :201] = 1
+    hole = cv2.dilate(c, disc(70)) | cv2.dilate(band, k)
+    head = np.zeros(c.shape, bool)
+    head[int(top + h * 0.12):int(top + h * 0.66), int(left + w * 0.6):] = True
+    g = cv2.cvtColor(a, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    edges = cv2.GaussianBlur(np.hypot(cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)), (0, 0), 3)
+    lab = cv2.cvtColor(a, cv2.COLOR_BGR2LAB).astype(np.float32)
+    reddish = ((hh >= 160) | (hh <= 6)) & (ss > 100)
+    for _ in range(3):
+        wat = cv2.cvtColor(np.clip(water_behind(a, hole), 0, 255).astype(np.uint8), cv2.COLOR_BGR2LAB).astype(np.float32)
+        d = np.abs(lab - wat)
+        d = cv2.GaussianBlur(d[..., 0] * 0.8 + (d[..., 1] + d[..., 2]) * 1.6, (0, 0), 1.0)
+        # head: anything different; fins: red, or lighter than the water, and sharp (water is blurry)
+        f_head = head & ((d > 42) | ((d > 14) & (edges > 14)))
+        f_fin = (edges > 12) & (((lab[..., 0] - wat[..., 0]) > 22) | (reddish & (d > 14)))
+        s = (((f_head | f_fin) & (hole > 0)) | (c > 0)).astype(np.uint8)
+        s = cv2.morphologyEx(s, cv2.MORPH_OPEN, disc(2)) | c
+        f = biggest(cv2.morphologyEx(s, cv2.MORPH_CLOSE, disc(4)))
+        n, lb, st, _ = cv2.connectedComponentsWithStats(1 - f)
+        for j in range(1, n):  # closed holes belong to the fish (gaps between fin tips are open)
+            if st[j, cv2.CC_STAT_LEFT] > 0 and st[j, cv2.CC_STAT_AREA] < 6000:
+                f[lb == j] = 1
+        hole = cv2.dilate(f, disc(16))
+    out[box] = f
+    return out
 
 
 def find_fish(frames, a, cmasks=None):
@@ -164,7 +247,7 @@ def find_fish(frames, a, cmasks=None):
             n2, lab2, st2, _ = cv2.connectedComponentsWithStats(piece.astype(np.uint8))
             if n2 > 2:  # keep the biggest piece only (loose dark specks in the hull)
                 piece = lab2 == 1 + int(np.argmax(st2[1:, cv2.CC_STAT_AREA]))
-        if cmasks:
+        if cmasks and a.color != 'red':  # (red: gaps between the fin tips stay open)
             piece = fill_holes(piece)
         if cmasks and a.color == 'blue':  # body + joined tail: measure the whole piece
             ys, xs = np.nonzero(piece)
@@ -221,8 +304,12 @@ def main():
     for i, g in enumerate(frames):
         # soft mask: the fish piece, a bit bigger (faint fins), feathered
         m = found[i][3].astype(np.uint8) * 255
-        m = cv2.dilate(m, np.ones((9, 9), np.uint8))
-        m = cv2.GaussianBlur(m, (0, 0), 3).astype(np.float32) / 255
+        if a.color == 'red':  # exact outline (the water is not black, a bigger mask would show it)
+            m = cv2.GaussianBlur(cv2.erode(m, np.ones((3, 3), np.uint8)), (0, 0), 1.2)
+        else:
+            m = cv2.dilate(m, np.ones((9, 9), np.uint8))
+            m = cv2.GaussianBlur(m, (0, 0), 3)
+        m = m.astype(np.float32) / 255
         img = g.astype(np.float32) * m
         x0 = int(round(cx[i] - bw / 2))
         y0 = int(round(cy[i] - bh / 2))
@@ -281,7 +368,7 @@ def main():
         # dark water inside the soft mask edge must be fully clear: when the fish turns, many
         # slices lie on top of each other and faint edges would add up to a grey box
         clear = np.clip((r.astype(np.float32) - 22) / 28, 0, 1)
-        if a.color == 'blue':
+        if a.color in ('blue', 'red'):
             # blue tang: the wide black band is fish, not water -> the solid inside stays solid
             clear = np.maximum(clear, np.clip((mk.astype(np.float32) / 255 - 0.9) / 0.1, 0, 1))
         mk = (mk.astype(np.float32) * clear).astype(np.uint8)

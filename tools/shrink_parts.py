@@ -1,6 +1,8 @@
 """Make the fish v3 parts sheets smaller (run after `fish3d.py <kind> ... --parts ...`).
 
-    python tools/shrink_parts.py <kind>        e.g. clown, angel, rainbow
+    python tools/shrink_parts.py <kind> [--full]     e.g. clown, angel, rainbow
+
+--full = keep 3dp at full size (betta: the thin fin rays are in it).
 
 - <kind>3dp.webp (R white, G dark, B light, A alpha): values in fewer steps (16 / 16 / 32,
   alpha 32) and HALF size (the parts are big, smooth areas); <kind>3dp.json w / h halved.
@@ -34,7 +36,7 @@ def main():
     W, H = m['w'], m['h']
     if img.shape[1] != W * m['frames']:
         sys.exit('3dp sheet and json do not match (already shrunk?)')
-    w2, h2 = W // 2, (H + 1) // 2
+    w2, h2 = (W, H) if '--full' in sys.argv else (W // 2, (H + 1) // 2)
     half = np.zeros((m['angles'] * h2, m['frames'] * w2, 4), np.uint8)
     for r in range(m['angles']):
         for c in range(m['frames']):

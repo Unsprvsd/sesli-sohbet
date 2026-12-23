@@ -11,7 +11,7 @@ import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
-import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, FISH3_TANG, startFish3 } from '../ascii/scenes/fish3'
+import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, FISH3_TANG, FISH3_BETTA, startFish3 } from '../ascii/scenes/fish3'
 import { TANKVIEW, startTankView, tankBoxAt, tankGeo, tankSurfaceY } from '../ascii/scenes/tankview'
 import { fishNearOf } from '../ascii/scenes/aquarium'
 import { DECOR } from '../ascii/scenes/decor'
@@ -88,7 +88,7 @@ const color = (key: string, label: string, hint?: string): Knob => ({ key, label
 const grp = (group: string, ...knobs: Knob[]): Knob[] => knobs.map((k) => ({ ...k, group }))
 
 /** tank view + fish v3 (the new clownfish) in front of it */
-function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clown' | 'angel' | 'rainbow' | 'tang'): Mounted {
+function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clown' | 'angel' | 'rainbow' | 'tang' | 'betta'): Mounted {
   let fish: ReturnType<typeof startFish3> | null = null
   let wv: ReturnType<typeof studioWaves> | null = null
   const stopTank = tankHook.start(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? [...fishNearOf(fish.layer), ...(wv?.near() ?? [])] : []))
@@ -555,6 +555,15 @@ export const SCENES: Scene[] = [
     settings: FISH3_TANG,
     knobs: FISH3_KNOBS,
     mount: (canvas, stage) => mountTankV3(canvas, stage, 'tang'),
+  },
+  {
+    id: 'fish3betta',
+    name: 'fish v3 (betta, video shape + decor colours)',
+    where: 'studio only (new fish: betta, not in the aquarium yet)',
+    note: 'Same as fish v3 clownfish, for the betta (Siamese fighting fish): video Pexels 37685390, cut out by colour (tools/fish_sprite.py --color red), 3D sheet betta3dv + parts sheets betta3dp / betta3dq. White body, vivid red waving fins with white tips; every fish has its own red patches ("new pattern"; amount = pattern knobs, colour = dark parts). Click the water = food.',
+    settings: FISH3_BETTA,
+    knobs: FISH3_KNOBS,
+    mount: (canvas, stage) => mountTankV3(canvas, stage, 'betta'),
   },
   {
     id: 'fish2',

@@ -29,6 +29,7 @@ import argparse
 import json
 import math
 import os
+from concurrent.futures import ProcessPoolExecutor
 
 import cv2
 import numpy as np
@@ -70,8 +71,17 @@ def parse():
     p.add_argument('--mouth-gap', type=float, default=0.018, help='how far the lips part (model units)')
     p.add_argument('--mouth-push', type=float, default=0.02, help='how far the lips push forward (model units)')
     p.add_argument('--eye', type=str, default='', help='"x,y,r": paint a clear eye here (both sides)')
+    # betta: big fins all around the body (nothing is thin enough to find them by itself)
+    p.add_argument('--body', type=str, default='',
+                   help='body outline "x,y;x,y;..." drawn by hand (use with --fins core): everything outside = fins')
+    p.add_argument('--white-body', action='store_true',
+                   help='parts sheet: the whole body is a WHITE part (never dark), fins only by their grey; '
+                        'dark patches on the body (head) are evened out')
+    p.add_argument('--fin-wave', type=float, default=0,
+                   help='fins wave like cloth, more the farther from the body (part of the length)')
     p.add_argument('--quality', type=int, default=85, help='WebP quality of the sheet')
     p.add_argument('--preview', type=str, default='')
+    p.add_argument('--jobs', type=int, default=min(10, os.cpu_count() or 4), help='angles drawn at the same time')
     p.add_argument('--no-sheet', action='store_true')
     p.add_argument('--parts', type=str, default='',
                    help='"white_from,white_to,dark_from,dark_to" (skin grey): also write <kind>3dp.webp '
@@ -129,6 +139,13 @@ def measure(kind, a=None):
         cv2.floodFill(outside, ff, (0, 0), 1)
         base = base | (1 - outside)
         core = cv2.morphologyEx(base, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))).astype(bool)
+        if a.body:  # drawn by hand
+            pts = [[float(v) for v in q.split(',')] for q in a.body.split(';')]
+            L_ = cols0.max() - cols0.min()
+            pp = np.array([[(x + 0.5) * L_ + cols0.min(), h / 2 - y * L_] for x, y in pts])
+            drawn = np.zeros((h, w), np.uint8)
+            cv2.fillPoly(drawn, [np.round(pp * 8).astype(np.int32)], 1, lineType=cv2.LINE_8, shift=3)
+            core = drawn.astype(bool)
         # keep only the biggest piece
         n_, lab, st, _ = cv2.connectedComponentsWithStats(core.astype(np.uint8))
         if n_ > 1:
@@ -429,10 +446,12 @@ def swim(P, N, U, phase, amp, K=None, xroot=0.0, flutter=0.0):
 
 
 # ------------------------------------------------------------------ 4. render
-def render(P, N, T, K, Aop, yaw, a, W, H, flat=False):
+def render(P, N, T, K, Aop, yaw, a, W, H, flat=False, memo=None):
     """yaw: 0 = side view, head right; +90° = head towards us. Returns grey + alpha.
     Body = opaque (z-buffer). Fin = a see-through veil on top where it is in front.
-    flat = no light at all: the picture is T itself (for the parts sheet)."""
+    flat = no light at all: the picture is T itself (for the parts sheet).
+    memo = a dict shared by calls with the SAME pose and size: which point is seen in which
+    pixel is worked out only once (the sheets draw the same pose many times)."""
     c, s = math.cos(yaw), math.sin(yaw)
     X = P[:, 0] * c - P[:, 2] * s
     Z = P[:, 0] * s + P[:, 2] * c
@@ -474,24 +493,27 @@ def render(P, N, T, K, Aop, yaw, a, W, H, flat=False):
     py = np.round(H * S2 / 2 - Y * scale * persp).astype(np.int32)
     HH, WW = H * S2, W * S2
 
-    def splat(sel):
-        idx = np.where(sel)[0]
-        idx = idx[np.argsort(Z[idx])]
-        img = np.zeros((HH, WW), np.float32)
-        dep = np.full((HH, WW), -1e9, np.float32)
-        op = np.zeros((HH, WW), np.float32)
-        kin = np.full((HH, WW), -1, np.int8)
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
-                xx, yy = px[idx] + dx, py[idx] + dy
-                ok = (xx >= 0) & (xx < WW) & (yy >= 0) & (yy < HH)
-                img[yy[ok], xx[ok]] = val[idx][ok]
-                dep[yy[ok], xx[ok]] = Z[idx][ok]
-                op[yy[ok], xx[ok]] = Aop[idx][ok]
-                kin[yy[ok], xx[ok]] = K[idx][ok]
-        return img, dep, op, kin
+    def splat(sel, name):
+        # who[y, x] = the point seen there (far points first, near ones overwrite), -1 = none
+        who = None if memo is None else memo.get(name)
+        if who is None:
+            idx = np.where(sel)[0]
+            idx = idx[np.argsort(Z[idx])]
+            who = np.full((HH, WW), -1, np.int64)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    xx, yy = px[idx] + dx, py[idx] + dy
+                    ok = (xx >= 0) & (xx < WW) & (yy >= 0) & (yy < HH)
+                    who[yy[ok], xx[ok]] = idx[ok]
+            if memo is not None:
+                memo[name] = who
+        hit = who >= 0
+        img = np.where(hit, val[who], 0).astype(np.float32)
+        dep = np.where(hit, Z[who], -1e9).astype(np.float32)
+        op = np.where(hit, Aop[who], 0).astype(np.float32)
+        return img, dep, op
 
-    bimg, bdep, _, bkin = splat(~fin)
+    bimg, bdep, _ = splat(~fin, 'body')
     body = bdep > -1e8
     if a.rim > 0:
         # bright rim around the body only (stylized skin)
@@ -499,7 +521,7 @@ def render(P, N, T, K, Aop, yaw, a, W, H, flat=False):
         dz = np.abs(cv2.Laplacian(np.where(body, bdep, 0).astype(np.float32), cv2.CV_32F))
         line = (body & ~er) | (er & (dz > 0.06))
         bimg = np.where(line, np.maximum(bimg, a.rim), bimg)
-    fimg, fdep, fop, _ = splat(fin)
+    fimg, fdep, fop = splat(fin, 'fin')
     fop = cv2.GaussianBlur(fop, (0, 0), 1.6)  # soft, wispy veil edges
     show = (fdep > -1e8) & (~body | (fdep > bdep))
     fa = np.where(show, fop * a.veil, 0)
@@ -513,11 +535,70 @@ def render(P, N, T, K, Aop, yaw, a, W, H, flat=False):
     return np.clip(g, 0, 1), al
 
 
+CTX = {}  # what every worker needs to draw (set once per worker)
+
+
+def set_ctx(c):
+    CTX.update(c)
+    cv2.setNumThreads(1)
+
+
+def angle_row(ang):
+    """All swim frames of one angle (runs in its own process: many angles at the same time)."""
+    a, P, N, T, K, U, Aop, part, info, ymid, fin_d, xroot, W = (CTX[k] for k in (
+        'a', 'P', 'N', 'T', 'K', 'U', 'Aop', 'part', 'info', 'ymid', 'fin_d', 'xroot', 'W'))
+    H, need_main, Twhite, Tdark, Tone, Tfin, Tring, Tpup, Tu, Tv, Ts, UW, UH = (CTX.get(k) for k in (
+        'H', 'need_main', 'Twhite', 'Tdark', 'Tone', 'Tfin', 'Tring', 'Tpup', 'Tu', 'Tv', 'Ts', 'UW', 'UH'))
+    row = []
+    prow = []
+    qrow = []
+    urow = []
+    for f in range(a.frames):
+        ph = 2 * math.pi * f / a.frames
+        P1, N1 = pose_parts(P, N, part, info, ph, a)
+        P2, N2 = swim(P1, N1, U, ph, a.swim, K, xroot, a.flutter)
+        if a.fin_wave:
+            # slow cloth wave running outwards along the fins + folds from front to back
+            P2[:, 2] += a.fin_wave * (fin_d / 0.2) ** 1.3 * np.sin(ph - 14 * fin_d - 9 * (0.5 - P[:, 0]) + 7 * P[:, 1])
+        P2[:, 1] -= ymid
+        big, half = {}, {}  # shared by all layers of this pose
+        if need_main or a.parts:
+            g, al = render(P2, N2, T, K, Aop, math.radians(ang), a, W, H, memo=big)
+            row.append((g, al))
+        if a.uv:
+            uv_u, ual = render(P2, N2, Tu, K, Aop, math.radians(ang), a, UW, UH, flat=True, memo=half)
+            uv_v, _ = render(P2, N2, Tv, K, Aop, math.radians(ang), a, UW, UH, flat=True, memo=half)
+            uv_s, _ = render(P2, N2, Ts, K, Aop, math.radians(ang), a, UW, UH, flat=True, memo=half)
+            urow.append((uv_u, uv_v, uv_s, ual))
+        if a.parts:
+            wv, _ = render(P2, N2, Twhite, K, Aop, math.radians(ang), a, W, H, flat=True, memo=big)
+            dv, _ = render(P2, N2, Tdark, K, Aop, math.radians(ang), a, W, H, flat=True, memo=big)
+            lv, _ = render(P2, N2, Tone, K, Aop, math.radians(ang), a, W, H, memo=big)
+            prow.append((wv, dv, lv, al))
+            fv, _ = render(P2, N2, Tfin, K, Aop, math.radians(ang), a, W, H, flat=True, memo=big)
+            rv, _ = render(P2, N2, Tring, K, Aop, math.radians(ang), a, W, H, flat=True, memo=big)
+            pv, _ = render(P2, N2, Tpup, K, Aop, math.radians(ang), a, W, H, flat=True, memo=big)
+            qrow.append((fv, rv, pv, al))
+    return row, prow, qrow, urow
+
+
 def main():
     a = parse()
     m = measure(a.kind, a)
+    if a.white_body and m['core'] is not None:
+        # even out big dark patches on the body (dark head), keep the small detail (scales, gills)
+        b = cv2.erode(m['core'].astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32)
+        t = m['tex']
+        mean = cv2.GaussianBlur(t * b, (0, 0), 7) / np.maximum(cv2.GaussianBlur(b, (0, 0), 7), 1e-3)
+        m['tex'] = np.where(m['core'], np.clip(t / np.maximum(mean, 0.08) * 0.72, 0.3, 1), t).astype(np.float32)
     P, N, T, K, U, Aop = build_model(m, a)
     P, N, T, K, U, Aop, part, info = add_parts(m, a, P, N, T, K, U, Aop)
+    fin_d = np.zeros(len(P), np.float32)  # fin points: distance from the body
+    if m['core'] is not None:
+        dist = cv2.distanceTransform((~m['core']).astype(np.uint8), cv2.DIST_L2, 5) / m['length']
+        fx = np.clip((P[:, 0] + 0.5) * m['length'] + m['xa'], 0, m['w'] - 1).astype(int)
+        fy = np.clip(m['h'] / 2 - P[:, 1] * m['length'], 0, m['h'] - 1).astype(int)
+        fin_d = np.where((K == 1) & (part == 0), dist[fy, fx], 0).astype(np.float32)
     ymid = m['y_mid']  # centre the whole fish (fins too) in its picture
     T0 = T.copy()
     if a.skin == 'video':
@@ -552,7 +633,20 @@ def main():
         sstep = lambda e0, e1, x: np.clip((x - e0) / max(1e-6, e1 - e0), 0, 1) ** 2 * (3 - 2 * np.clip((x - e0) / max(1e-6, e1 - e0), 0, 1))
         Twhite = sstep(w0, w1, T).astype(np.float32)
         Tdark = (1 - sstep(d0, d1, T)).astype(np.float32)
+        if a.white_body:
+            Twhite = np.where((K == 0) & (part != 1) & (part != 2), 1, Twhite).astype(np.float32)
+            Tdark = np.where((K == 0) & (part != 1) & (part != 2), 0, Tdark).astype(np.float32)
+            # fins: the light carries the fin rays (bright / dark lines of the video) and grows outwards
+            ft = cv2.GaussianBlur(m['fin_tex'].astype(np.float32), (0, 0), 0.7)
+            fa_ = m['fin_alpha'].astype(np.float32)
+            mean = cv2.GaussianBlur(ft * fa_, (0, 0), 5) / np.maximum(cv2.GaussianBlur(fa_, (0, 0), 5), 1e-3)
+            rays = np.clip(ft / np.maximum(mean, 0.05), 0.5, 1.6) ** 2.2
+            Trays = 0.52 * rays[fy, fx] * (0.72 + 0.5 * np.clip(fin_d / 0.3, 0, 1))
         Tone = np.full_like(T, 0.55)  # mid grey skin: the light value does not run past white
+        if a.white_body:
+            Tone = np.where((K == 1) & (part == 0), np.clip(Trays, 0.12, 0.95), Tone).astype(np.float32)
+            # body: scales and gills in the light too
+            Tone = np.where((K == 0) & (part == 0), 0.55 * np.clip(T / 0.72, 0.5, 1.4) ** 1.5, Tone).astype(np.float32)
         # second parts sheet <kind>3dq: R = side fin, G = eye ring, B = pupil
         # side fin: 0.25 at the root (where it is joined to the body) .. 1 at the far edge
         Tfin = np.zeros_like(T)
@@ -583,39 +677,17 @@ def main():
         utiles = []
     need_main = not a.no_sheet or bool(a.preview)
     tiles = []
-    for ang in angles:
-        row = []
-        prow = []
-        qrow = []
-        urow = []
-        for f in range(a.frames):
-            ph = 2 * math.pi * f / a.frames
-            P1, N1 = pose_parts(P, N, part, info, ph, a)
-            P2, N2 = swim(P1, N1, U, ph, a.swim, K, m['to_x'](m['xroot']), a.flutter)
-            P2[:, 1] -= ymid
-            if need_main or a.parts:
-                g, al = render(P2, N2, T, K, Aop, math.radians(ang), a, W, H)
-                row.append((g, al))
+    ctx = {k: v for k, v in locals().items() if k in (
+        'a', 'P', 'N', 'T', 'K', 'U', 'Aop', 'part', 'info', 'ymid', 'fin_d', 'W', 'H', 'need_main', 'Twhite', 'Tdark', 'Tone', 'Tfin', 'Tring', 'Tpup', 'Tu', 'Tv', 'Ts', 'UW', 'UH')}
+    ctx['xroot'] = m['to_x'](m['xroot'])
+    with ProcessPoolExecutor(min(a.jobs, len(angles)), initializer=set_ctx, initargs=(ctx,)) as ex:
+        for row, prow, qrow, urow in ex.map(angle_row, angles):
+            tiles.append(row)
             if a.uv:
-                uv_u, ual = render(P2, N2, Tu, K, Aop, math.radians(ang), a, UW, UH, flat=True)
-                uv_v, _ = render(P2, N2, Tv, K, Aop, math.radians(ang), a, UW, UH, flat=True)
-                uv_s, _ = render(P2, N2, Ts, K, Aop, math.radians(ang), a, UW, UH, flat=True)
-                urow.append((uv_u, uv_v, uv_s, ual))
+                utiles.append(urow)
             if a.parts:
-                wv, _ = render(P2, N2, Twhite, K, Aop, math.radians(ang), a, W, H, flat=True)
-                dv, _ = render(P2, N2, Tdark, K, Aop, math.radians(ang), a, W, H, flat=True)
-                lv, _ = render(P2, N2, Tone, K, Aop, math.radians(ang), a, W, H)
-                prow.append((wv, dv, lv, al))
-                fv, _ = render(P2, N2, Tfin, K, Aop, math.radians(ang), a, W, H, flat=True)
-                rv, _ = render(P2, N2, Tring, K, Aop, math.radians(ang), a, W, H, flat=True)
-                pv, _ = render(P2, N2, Tpup, K, Aop, math.radians(ang), a, W, H, flat=True)
-                qrow.append((fv, rv, pv, al))
-        tiles.append(row)
-        if a.uv:
-            utiles.append(urow)
-        if a.parts:
-            ptiles.append(prow)
-            qtiles.append(qrow)
+                ptiles.append(prow)
+                qtiles.append(qrow)
     if a.parts:
         psheet = np.zeros((H * len(angles), W * a.frames, 4), np.uint8)
         u8 = lambda x: np.clip(x * 255, 0, 255).astype(np.uint8)

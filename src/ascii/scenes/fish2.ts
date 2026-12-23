@@ -52,6 +52,14 @@ import tangParts2Url from '../fish/tang3dq.webp'
 import tangParts2Meta from '../fish/tang3dq.json'
 import tangUvUrl from '../fish/tang3du.webp'
 import tangUvMeta from '../fish/tang3du.json'
+import bettaVideoUrl from '../fish/betta3dv.webp'
+import bettaVideoMeta from '../fish/betta3dv.json'
+import bettaPartsUrl from '../fish/betta3dp.webp'
+import bettaPartsMeta from '../fish/betta3dp.json'
+import bettaParts2Url from '../fish/betta3dq.webp'
+import bettaParts2Meta from '../fish/betta3dq.json'
+import bettaUvUrl from '../fish/betta3du.webp'
+import bettaUvMeta from '../fish/betta3du.json'
 
 type P2 = [number, number]
 
@@ -85,13 +93,19 @@ const KINDS: Record<string, { url: string; meta: SheetMeta }> = {
   'tang-parts': { url: tangPartsUrl, meta: tangPartsMeta },
   'tang-parts2': { url: tangParts2Url, meta: tangParts2Meta },
   'tang-uv': { url: tangUvUrl, meta: tangUvMeta },
+  // betta (Pexels 37685390, 19-26.8 s), cut out by colour + "different from the water" (--color red);
+  // body outline drawn by hand (--body), all the big fins are waving veils (--fin-wave)
+  'betta-video': { url: bettaVideoUrl, meta: bettaVideoMeta },
+  'betta-parts': { url: bettaPartsUrl, meta: bettaPartsMeta },
+  'betta-parts2': { url: bettaParts2Url, meta: bettaParts2Meta },
+  'betta-uv': { url: bettaUvUrl, meta: bettaUvMeta },
 }
 
 export const BLOCKS = ' ░▒▓█'
 
 /** where the tail root is in each kind's pictures (part of the picture width from the left,
  *  side view, head right), measured from the outline: the narrow point before the tail fin */
-const TAIL_ROOT: Record<string, number> = { clown: 0.25, rainbow: 0.23, angel: 0.29, tang: 0.24 }
+const TAIL_ROOT: Record<string, number> = { clown: 0.25, rainbow: 0.23, angel: 0.29, tang: 0.24, betta: 0.39 }
 
 export const FISH2 = {
   kind: 'rainbow-video', // skin: 'rainbow-video' (video mockup, chosen) or 'rainbow' (stylized)
