@@ -52,6 +52,7 @@ import tangParts2Url from '../fish/tang3dq.webp'
 import tangParts2Meta from '../fish/tang3dq.json'
 import tangUvUrl from '../fish/tang3du.webp'
 import tangUvMeta from '../fish/tang3du.json'
+import { FinCloth, type ClothSettings } from './finCloth'
 import bettaVideoUrl from '../fish/betta3dv.webp'
 import bettaVideoMeta from '../fish/betta3dv.json'
 import bettaPartsUrl from '../fish/betta3dp.webp'
@@ -189,6 +190,9 @@ export class Fish2 {
   private tz = 0
   private restLeft = 0
   private speedNow = 0
+  /** cloth fins (betta): set by the fish v3 layer; null = the plain sheet picture */
+  clothS: ClothSettings | null = null
+  private cloth: FinCloth | null = null
   /** nose up (+) / down (−) in radians: the fish swims along its nose (diagonal paths) */
   pitch = 0
   private pitchRate = 0
@@ -521,6 +525,12 @@ export class Fish2 {
 
     // swim along the nose: part of the speed goes up / down
     const flat = Math.cos(this.pitch) * this.speedNow
+    if (this.clothS && this.clothS.cloth > 0) {
+      this.cloth ??= new FinCloth(Math.floor(this.seed) || 1)
+      const len = S.size * H * this.scale() // one fish length in px
+      // how fast it swims towards its nose, and how fast that nose climbs
+      this.cloth.step(dt, this.speedNow / len, (Math.sin(this.pitch) * this.speedNow) / len, this.yawRate, this.clothS)
+    }
     this.x += Math.cos(this.yaw) * flat * dt
     this.zPos -= Math.sin(this.yaw) * flat * dt
     this.vy = -Math.sin(this.pitch) * this.speedNow
@@ -592,14 +602,22 @@ export class Fish2 {
     const k = 1 + (this.tailMul - 1) * Math.cos(view)
     const tx = Math.round(root * meta.w) // tail root in sheet px
     const s = boxW / meta.w
+    // cloth fins: both angle rows are mixed and bent into one small picture
+    const S3 = this.clothS
+    const bent = S3 && S3.cloth > 0 && this.cloth
+      ? this.cloth.tile(c.img, meta, col, r0, r1, wB, Math.cos(view), this.k.endsWith('-video') ? 'grey' : this.k.endsWith('-parts') ? 'light' : '', S3)
+      : null
+    const pic = bent ?? c.img
+    const px = bent ? 0 : col * meta.w
     const img = (row: number) => {
+      const py = bent ? 0 : row * meta.h
       if (!root || Math.abs(k - 1) < 0.005) {
-        h.drawImage(c.img, col * meta.w, row * meta.h, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
+        h.drawImage(pic, px, py, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
         return
       }
       const seam = -boxW / 2 + tx * s
-      h.drawImage(c.img, col * meta.w, row * meta.h, tx, meta.h, seam - tx * s * k, -boxH / 2, tx * s * k, boxH)
-      h.drawImage(c.img, col * meta.w + tx, row * meta.h, meta.w - tx, meta.h, seam, -boxH / 2, (meta.w - tx) * s, boxH)
+      h.drawImage(pic, px, py, tx, meta.h, seam - tx * s * k, -boxH / 2, tx * s * k, boxH)
+      h.drawImage(pic, px + tx, py, meta.w - tx, meta.h, seam, -boxH / 2, (meta.w - tx) * s, boxH)
     }
     const put = (row: number, a: number) => {
       if (a <= 0.002) return
@@ -614,13 +632,13 @@ export class Fish2 {
         h.globalAlpha = a
         img(row)
       }
-      put1(r0, 1 - wB)
-      if (r1 !== r0) put1(r1, wB)
+      put1(r0, bent ? 1 : 1 - wB)
+      if (r1 !== r0 && !bent) put1(r1, wB)
     }
     // "lighter" adds the two neighbours on the black background: A·(1-w) + B·w
     h.globalCompositeOperation = 'lighter'
-    put(r0, 1 - wB)
-    if (r1 !== r0) put(r1, wB)
+    put(r0, bent ? 1 : 1 - wB)
+    if (r1 !== r0 && !bent) put(r1, wB)
     h.restore()
   }
 

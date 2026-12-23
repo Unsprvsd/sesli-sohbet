@@ -88,6 +88,13 @@ const base = () => ({
   satVary: 0.2, // colour strength per fish: a bit more vivid / a bit paler (0.2 = +-20 %)
   sizeVary: 0.06, // body size per fish (0.06 = +-6 %)
   tailLenVary: 0.12, // tail length per fish (0.12 = +-12 %)
+  // ---- cloth fins (finCloth.ts): big fins move like separate pieces of cloth (betta) ----
+  cloth: 0, // how far they swing (0 = off, 1 = normal)
+  clothPieces: 9, // how many pieces around the body
+  clothSpeed: 1, // wave speed
+  clothSplit: 0.8, // how much the pieces come apart at the tips
+  clothFold: 0.4, // light / dark folds running through the cloth
+  clothDrag: 1, // how much the fins trail behind when it swims / turns
 })
 export type Fish3Settings = ReturnType<typeof base>
 export const FISH3: Fish3Settings = base()
@@ -191,6 +198,7 @@ export const FISH3_BETTA: Fish3Settings = {
   bright: 1.3,
   lightLo: 0.22, // wide light range: the fin rays (bright / dark lines) stay visible
   lightHi: 0.75,
+  cloth: 1,
   sizeMul: 1.15, // the length counts the long tail too, so the body itself is small
 }
 applyFinal(FISH3_BETTA, 'fish3betta')
@@ -370,6 +378,7 @@ export class Fish3Layer {
   update(dt: number) {
     for (const f of this.fish) {
       f.surfaceAt = this.surfaceAt
+      f.clothS = (FISH3_BY_VIDEO[f.k] ?? { S: this.S }).S
       f.boxAt = this.boxAt
       f.geo = this.geoAt?.() ?? null
       f.update(dt, this.W, this.H)
