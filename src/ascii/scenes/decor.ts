@@ -4,6 +4,7 @@
 //   plant  — green stem plant: a few stems with leaves, some branch, all sway slowly
 //   red    — the same, red (smaller leaves)
 //   anemone — sea anemone: wavy tentacles with light running up them, rising light dots
+//   coral  — branching coral, calm like the plants: earthy rose, lighter tips, small polyps
 //   moss   — green carpet clump on the floor (big round letters, like the pebbles)
 // Drawn by the tank view (tankview.ts) into its letter grids, BEHIND the fish.
 // Settings: DECOR below (final values: src/ascii/final.json, key "decor").
@@ -19,6 +20,7 @@ export const DECOR = {
   showMoss: true,
   showWood: true,
   showAnemone: true,
+  showCoral: true,
   backDim: 0.45, // objects far back are darker (0 = no change)
   // ---- stones ----
   stoneColor: '#7b7f7a',
@@ -108,6 +110,26 @@ export const DECOR = {
   anemDotRise: 0.6, // how high they go (part of the anemone height)
   anemDotLife: 4, // seconds one dot lives
   anemDotLetters: ".'*+o", // small -> big
+  // ---- coral (same palette + light as the plants; bright red + white was too loud, user 2026-12-23) ----
+  coralDark: '#8c4146', // shadow side
+  coralColor: '#c45a5c',
+  coralLight: '#de837c', // lit side
+  coralTip: '#edb0a2', // branch tips + polyps
+  coralTipShade: '#b97670', // tips in the shadow
+  coralBright: 1.35,
+  coralGlow: 5, // soft glow (px, like the plants; 0 = off)
+  coralHeight: 1, // 1 = as placed
+  coralBranches: 34, // how many side branches it tries to grow
+  coralGap: 0.07, // free water between branches (part of the height)
+  coralThick: 0.8, // branch thickness
+  coralFan: 1, // how far it opens to the sides
+  coralWhite: 0.16, // how much of each branch end has the light tip colour
+  coralPolyps: 0.3, // small light polyps along the branches (0 = none)
+  coralVary: 1, // tank seeds: how different the corals are (0 = all like the standard one)
+  coralSway: 0.5, // it is stiff: only the upper branches move a little
+  coralLetters: ':-=~', // inside a branch, dark -> bright (like the leaves)
+  coralTipLetters: 'oe', // branch edges + tips (like the leaf edges)
+  coralPolypLetters: "'*+", // closed -> open
   // ---- fish vs decor ----
   plantPush: 1, // plants / anemone bend away from a fish passing through (0 = off)
   pushReach: 1, // how close a fish must be (1 = about its own size)
@@ -150,6 +172,7 @@ export const DECOR = {
   layoutPlants: 1, // more / fewer plants (x)
   layoutStones: 1, // more / fewer stones (x)
   layoutMoss: 1, // more / fewer moss patches (x)
+  layoutCorals: 1, // more / fewer corals (x)
   layoutSizeVary: 0.18, // objects bigger / smaller than the recipe (+-)
   layoutSprigs: 1, // short single plants (1–3 stems) scattered front to back + between stones (x)
   // colours per tank seed (seed 0 = no change); each family (stones, green / red / navy plants,
@@ -167,15 +190,19 @@ export const DECOR = {
 }
 applyFinal(DECOR, 'decor')
 
-export type DecorKind = 'stone' | 'plant' | 'red' | 'navy' | 'moss' | 'wood' | 'anemone'
+export type DecorKind = 'stone' | 'plant' | 'red' | 'navy' | 'moss' | 'wood' | 'anemone' | 'coral'
 /** One object. u = across the tank (0 left .. 1 right), t = depth (0 front glass ..
  *  1 back wall), size = width (stone / moss), height (plants) or length (wood) as part
  *  of the tank. Wood: u, t = the low end on the floor; flip = rises to the right. */
 export type WoodStyle = 'rise' | 'lying' | 'arch'
+/** coral shapes: open fan, low dense bush, tall antlers */
+export type CoralStyle = 'fan' | 'bush' | 'antler'
 export type DecorItem = {
   kind: DecorKind; u: number; t: number; size: number; seed: number; flip?: boolean
   /** wood only: shape made from the seed (decorSeed.ts). Missing = the standard log (aquarium-v1). */
   wood?: WoodStyle
+  /** coral only: shape type (seed tanks; thickness etc. then also vary). Missing = the standard shape. */
+  coral?: CoralStyle
   /** plants only: own tone 0..TONES-1 around the family colour (seed tanks). Missing / 0 = family colour. */
   tone?: number
   /** plants only: exact number of stems (seed sprigs: 1–3). Missing = the usual count. */
@@ -209,6 +236,9 @@ export const DECOR_ITEMS: DecorItem[] = [
   { kind: 'wood', u: 0.47, t: 0.26, size: 0.4, seed: 61 },
   // sea anemone between the big right stone and the small one (user, 2026-12-03)
   { kind: 'anemone', u: 0.86, t: 0.24, size: 0.32, seed: 81 },
+  // corals (user, 2026-12-23): against the left glass, a big one and a small one in front of it
+  { kind: 'coral', u: 0.085, t: 0.2, size: 0.4, seed: 91 },
+  { kind: 'coral', u: 0.185, t: 0.1, size: 0.2, seed: 92 },
   // small plant in the middle front
   { kind: 'plant', u: 0.48, t: 0.2, size: 0.22, seed: 15 },
   // moss at the front
@@ -223,12 +253,13 @@ export const DECOR_ITEMS: DecorItem[] = [
 
 // colour layers (the tank view adds its own offset)
 export const D_STONE = 0, D_EDGE = 1, D_PLANT = 2, D_TIP = 3, D_RED = 4, D_RED_TIP = 5, D_MOSS = 6, D_MOSS_TIP = 7, D_WOOD = 8, D_WOOD_EDGE = 9, D_MOSS_LIT = 10, D_NAVY = 11, D_NAVY_TIP = 12,
-  D_ANEM = 13, D_ANEM_MID = 14, D_ANEM_TIP = 15, D_ANEM_DOT = 16
-/** plant tones: after the 17 normal layers come (TONES - 1) copies of the plant layers, each a
+  D_ANEM = 13, D_ANEM_MID = 14, D_ANEM_TIP = 15, D_ANEM_DOT = 16,
+  D_CORAL_DARK = 17, D_CORAL = 18, D_CORAL_LIT = 19, D_CORAL_TIP = 20, D_CORAL_TIP_SHADE = 21
+/** plant tones: after the 22 normal layers come (TONES - 1) copies of the plant layers, each a
  *  little different. Layer of tone v (1..) of plant layer j = TONE_BASE + (v - 1) * 6 + j. */
 export const TONES = 6
 const TONE_LAYERS = [D_PLANT, D_TIP, D_RED, D_RED_TIP, D_NAVY, D_NAVY_TIP]
-const TONE_BASE = D_ANEM_DOT + 1
+const TONE_BASE = D_CORAL_TIP_SHADE + 1
 /** the layer to draw plant layer `layer` in, for this plant's tone */
 export const toneLayer = (layer: number, tone = 0) =>
   tone > 0 ? TONE_BASE + (tone - 1) * TONE_LAYERS.length + TONE_LAYERS.indexOf(layer) : layer
@@ -236,7 +267,8 @@ export const toneLayer = (layer: number, tone = 0) =>
 /** colours per layer (order = the D_* numbers, then the plant tones). tankSeed 0 = the standard colours. */
 export const decorColors = (tankSeed = 0) => {
   const S = DECOR
-  const c = [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit, S.navyColor, S.navyTip, S.anemBase, S.anemMid, S.anemTip, S.anemDot]
+  const c = [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit, S.navyColor, S.navyTip, S.anemBase, S.anemMid, S.anemTip, S.anemDot,
+    S.coralDark, S.coralColor, S.coralLight, S.coralTip, S.coralTipShade]
   const fam = tankSeed && S.colorVary > 0 ? seedColors(c, tankSeed) : c
   return withTones(fam, tankSeed)
 }
@@ -270,6 +302,7 @@ const FAMILIES: { layers: number[]; hue: number; stone?: boolean }[] = [
   { layers: [D_WOOD, D_WOOD_EDGE], hue: 0.6 },
   { layers: [D_NAVY, D_NAVY_TIP], hue: 1.2 },
   { layers: [D_ANEM, D_ANEM_MID, D_ANEM_TIP, D_ANEM_DOT], hue: 1.5 },
+  { layers: [D_CORAL_DARK, D_CORAL, D_CORAL_LIT, D_CORAL_TIP, D_CORAL_TIP_SHADE], hue: 1.4 },
 ]
 /** add the plant tone layers: each tone = the family colour, shifted a little (body + tip together) */
 let toneKey = ''
@@ -303,7 +336,8 @@ const notPale = (layer: number, std: number, s: number) => (PALE_GUARD.has(layer
 /** the standard colours (no seed) */
 const decorColors0 = () => {
   const S = DECOR
-  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit, S.navyColor, S.navyTip, S.anemBase, S.anemMid, S.anemTip, S.anemDot]
+  return [S.stoneColor, S.stoneEdge, S.plantColor, S.plantTip, S.redColor, S.redTip, S.mossColor, S.mossTip, S.woodColor, S.woodEdge, S.mossLit, S.navyColor, S.navyTip, S.anemBase, S.anemMid, S.anemTip, S.anemDot,
+    S.coralDark, S.coralColor, S.coralLight, S.coralTip, S.coralTipShade]
 }
 
 let colKey = ''
@@ -335,8 +369,9 @@ function seedColors(base: string[], tankSeed: number): string[] {
 export const decorGlow = () => {
   const g = DECOR.plantGlow
   const a = DECOR.anemGlow
+  const co = DECOR.coralGlow
   const r = g * DECOR.redGlow, n = g * DECOR.navyGlow
-  const base = [0, 0, g * 0.6, g, r * 0.6, r, 0, g * 0.5, 0, 0, DECOR.mossGlow, n * 0.6, n, a * 0.6, a * 0.8, a, a]
+  const base = [0, 0, g * 0.6, g, r * 0.6, r, 0, g * 0.5, 0, 0, DECOR.mossGlow, n * 0.6, n, a * 0.6, a * 0.8, a, a, co * 0.4, co * 0.8, co, co, co * 0.6]
   for (let v = 1; v < TONES; v++) for (const j of TONE_LAYERS) base.push(base[j]) // tones glow like their plant
   return base
 }
@@ -501,13 +536,14 @@ const shown = (it: DecorItem) => {
   if (it.kind === 'navy') return S.showNavy
   if (it.kind === 'wood') return S.showWood
   if (it.kind === 'anemone') return S.showAnemone
+  if (it.kind === 'coral') return S.showCoral
   return S.showMoss
 }
 
 /** Draw the objects, far ones first (near ones cover them).
  *  'still' = stones + moss (drawn with the water), 'plants' = the moving plants (own, faster pass). */
 export function paintDecor(g: DecorGrid, items: DecorItem[], time: number, which: 'still' | 'plants') {
-  const isPlant = (it: DecorItem) => it.kind === 'plant' || it.kind === 'red' || it.kind === 'navy' || it.kind === 'anemone'
+  const isPlant = (it: DecorItem) => it.kind === 'plant' || it.kind === 'red' || it.kind === 'navy' || it.kind === 'anemone' || it.kind === 'coral'
   const list = items.filter((it) => shown(it) && isPlant(it) === (which === 'plants')).sort((p, q) => q.t - p.t)
   for (const it of list) {
     g.depth = it.t
@@ -515,6 +551,7 @@ export function paintDecor(g: DecorGrid, items: DecorItem[], time: number, which
     else if (it.kind === 'moss') moss(g, it, time)
     else if (it.kind === 'wood') wood(g, it, time)
     else if (it.kind === 'anemone') anemone(g, it, time)
+    else if (it.kind === 'coral') coral(g, it, time)
     else plant(g, it, time, it.kind)
   }
 }
@@ -912,6 +949,182 @@ function anemone(g: DecorGrid, it: DecorItem, time: number) {
     if (b < 0.05) continue
     g.putAt(x, y, D_ANEM_DOT, Math.min(1, b), dotSet.charCodeAt(Math.min(dotSet.length - 1, Math.floor(fade * dotSet.length * (0.6 + 0.6 * h2)))))
   }
+}
+
+// ---------------------------------------------------------------- coral
+// A branching coral. Its skeleton is GROWN once from the seed: a few trunks from one foot, then
+// side branches that turn upwards and stop before they touch another branch, in two sheets
+// (a dim back one and a bright front one) for depth. Every frame the skeleton only bends a
+// little (stiff at the foot, softer at the top) and is drawn as round tubes: light from the top
+// left, dim at the foot and lighter at the top like the plants, small polyps that close when a fish is near.
+/** one branch, in parts of the coral height: angles from straight up, one per step */
+type CoralBranch = { parent: number; at: number; angs: number[]; r0: number; r1: number; back: boolean; sd: number; y0: number }
+const CORAL_STEP = 0.022
+const coralCache = new WeakMap<DecorItem, { key: string; list: CoralBranch[] }>()
+
+/** how one coral differs from the standard one (x the knobs); its own numbers from its seed */
+type CoralLook = { fan: number; branches: number; thick: number; gap: number; height: number; white: number; polyps: number; trunks: number }
+const CORAL_LOOKS: Record<CoralStyle, CoralLook> = {
+  fan: { fan: 1.3, branches: 1.3, thick: 0.85, gap: 0.95, height: 0.95, white: 1, polyps: 1, trunks: 4 },
+  bush: { fan: 1.15, branches: 1.7, thick: 1.1, gap: 0.85, height: 0.72, white: 1.2, polyps: 1.4, trunks: 5 },
+  antler: { fan: 0.8, branches: 1.1, thick: 1.15, gap: 1.12, height: 1.2, white: 1.2, polyps: 0.6, trunks: 3 },
+}
+function coralLook(it: DecorItem): CoralLook {
+  const std: CoralLook = { fan: 1, branches: 1, thick: 1, gap: 1, height: 1, white: 1, polyps: 1, trunks: 3 }
+  if (!it.coral) return std
+  const rnd = rng(it.seed * 2750159 + 5)
+  const L = CORAL_LOOKS[it.coral], v = DECOR.coralVary
+  const mul = (x: number) => Math.max(0.3, 1 + (x * (0.85 + 0.3 * rnd()) - 1) * v)
+  return {
+    fan: mul(L.fan), branches: mul(L.branches), thick: mul(L.thick), gap: mul(L.gap), height: mul(L.height),
+    white: mul(L.white), polyps: mul(L.polyps), trunks: Math.max(1, Math.round(3 + (L.trunks - 3) * v)),
+  }
+}
+
+function growCoral(it: DecorItem, K: CoralLook): CoralBranch[] {
+  const S = DECOR
+  const fan = S.coralFan * K.fan, gap = S.coralGap * K.gap
+  const rnd = rng(it.seed * 6700417 + 11)
+  const out: CoralBranch[] = []
+  const pts: { x: number; y: number }[][] = []
+  /** walk a branch; it stops before it touches another one of its sheet */
+  const grow = (parent: number, at: number, ang: number, len: number, r0: number, back: boolean, aim: number) => {
+    let { x, y } = parent < 0 ? { x: at, y: 0 } : pts[parent][at]
+    const y0 = y
+    const line = [{ x, y }]
+    const angs: number[] = []
+    const n = Math.round(len / CORAL_STEP)
+    const wob = rnd() * 6.28
+    ang = Math.max(-1.4, Math.min(1.4, ang)) // side branches never start downwards
+    for (let k = 0; k < n; k++) {
+      ang += (aim - ang) * 0.09 + Math.sin(k * 0.55 + wob) * 0.05
+      const nx = x + Math.sin(ang) * CORAL_STEP, ny = y + Math.cos(ang) * CORAL_STEP
+      const own = parent < 0 ? 8 : 4 // the first steps are still at the parent
+      if (k > own && ny > 0.1) {
+        const hit = out.some((b, j) => b.back === back && pts[j].some((q, qi) =>
+          !(j === parent && Math.abs(qi - at) < 5) && Math.hypot(q.x - nx, q.y - ny) < gap))
+        if (hit) break
+      }
+      if (k > 1 && ny < 0.05) break // never down into the gravel
+      if (ny > 1 || Math.abs(nx) > 0.62 * fan) break
+      x = nx
+      y = ny
+      line.push({ x, y })
+      angs.push(ang)
+    }
+    if (angs.length < (parent < 0 ? 5 : 6)) return
+    out.push({ parent, at: parent < 0 ? 0 : at, angs, r0, r1: r0 * 0.62, back, sd: it.seed * 100 + out.length, y0 })
+    pts.push(line)
+  }
+  for (const back of [true, false]) {
+    const first = out.length
+    const trunks = back ? 2 : K.trunks
+    for (let k = 0; k < trunks; k++) {
+      const side = trunks > 1 ? (k / (trunks - 1)) * 2 - 1 : 0
+      const a = (side * 0.62 + (rnd() - 0.5) * 0.25) * fan
+      grow(-1, side * 0.05, a, (0.95 - 0.22 * Math.abs(side)) * (0.85 + 0.15 * rnd()), 0.034, back, a * 0.45)
+    }
+    const tries = Math.round(S.coralBranches * K.branches * (back ? 0.4 : 1))
+    for (let k = 0; k < tries; k++) {
+      const n = out.length - first
+      if (n <= 0) break
+      const j = first + Math.floor(rnd() * n)
+      const P = out[j]
+      const at = Math.floor(P.angs.length * (0.2 + 0.6 * rnd()))
+      const sd = rnd() < 0.5 ? -1 : 1
+      const a = P.angs[at] + sd * (0.75 + 0.45 * rnd()) * fan
+      const r = P.r0 + (P.r1 - P.r0) * (at / P.angs.length)
+      grow(j, at, a, 0.16 + 0.3 * rnd(), r * 0.84, back, a * 0.35)
+    }
+  }
+  return out
+}
+
+function coral(g: DecorGrid, it: DecorItem, time: number) {
+  const S = DECOR
+  const X = g.L + it.u * (g.R - g.L)
+  const p = g.proj(X, g.FLOOR_Y, it.t)
+  const K = coralLook(it)
+  const H0 = it.size * S.coralHeight * K.height * (g.FLOOR_Y - g.TOP) * p.s
+  if (H0 < g.lineH * 4) return
+  const key = [it.seed, it.coral, S.coralBranches, S.coralGap, S.coralFan, S.coralVary].join('|')
+  let c = coralCache.get(it)
+  if (!c || c.key !== key) coralCache.set(it, (c = { key, list: growCoral(it, K) }))
+  const B = S.coralBright * (1 - S.backDim * it.t)
+  const set = S.coralLetters || 'o', tipSet = S.coralTipLetters || 'o', polSet = S.coralPolypLetters || '*'
+  const step = CORAL_STEP * H0
+  const T = time * S.swaySpeed
+  // light from the top left (screen y goes down)
+  const lx = -0.53, ly = -0.85
+
+  // where each branch is now (a branch starts on its parent, so parents come first)
+  const lines: { x: number[]; y: number[]; bend: number[]; push: number }[] = []
+  for (const b of c.list) {
+    const P = b.parent < 0 ? null : lines[b.parent]
+    let x = P ? P.x[b.at] : p.x + (b.sd % 5 - 2) * H0 * 0.012
+    let y = P ? P.y[b.at] : p.y
+    const n = b.angs.length
+    // its own push from fish: near the middle of the branch
+    const my = y - n * step * 0.4, mx = x + Math.sin(b.angs[n >> 1]) * n * step * 0.4
+    const goal = fishPush(g, it, X + (mx - p.x) / p.s, g.FLOOR_Y + (my - p.y) / p.s, (g.cellW * 3) / p.s, (n * step * 0.5) / p.s)
+    const push = spring(it, b.sd, time, goal, 0.9 + 0.8 * hash(b.sd, 5))
+    const ph = hash(b.sd, 9) * 6.28
+    const own = (0.5 * Math.sin(T * 1.1 + it.u * 5) + 0.3 * Math.sin(T * 1.9 + ph)) * 0.16 * S.coralSway + push * 0.22
+    const bend0 = P ? P.bend[b.at] : 0
+    const L = { x: [x], y: [y], bend: [bend0], push: Math.abs(push) }
+    for (let k = 0; k < n; k++) {
+      const h = Math.min(1, b.y0 + (k + 1) * CORAL_STEP) // higher = softer
+      const bend = bend0 + own * h * ((k + 1) / n)
+      const a = b.angs[k] + bend
+      x += Math.sin(a) * step
+      y -= Math.cos(a) * step
+      L.x.push(x)
+      L.y.push(y)
+      L.bend.push(bend)
+    }
+    lines.push(L)
+  }
+
+  c.list.forEach((b, j) => {
+    const L = lines[j]
+    const n = b.angs.length
+    const sheet = B * (b.back ? 0.55 : 1)
+    const whiteFrom = 1 - S.coralWhite * K.white * (b.parent < 0 ? 0.6 : 1)
+    const sub = Math.max(1, Math.ceil(step / (g.lineH * 0.55)))
+    for (let q = 0; q <= n * sub; q++) {
+      const f = q / sub
+      const k = Math.min(n - 1, Math.floor(f)), u = f - k
+      const s = f / n
+      const x = L.x[k] + (L.x[k + 1] - L.x[k]) * u, y = L.y[k] + (L.y[k + 1] - L.y[k]) * u
+      const a = b.angs[k] + L.bend[k + 1]
+      const high = clamp01((p.y - y) / H0) // 0 = foot .. 1 = top
+      const nx = Math.cos(a), ny = Math.sin(a) // across the branch, to the right
+      // thickness: a wide foot, thinner upwards, a round swollen tip
+      const foot = b.parent < 0 ? 1 + 1.3 * Math.exp(-s * 14) : 1
+      const swell = s > 0.86 ? 1.25 * Math.sqrt(Math.max(0.15, 1 - Math.pow((s - 0.86) / 0.14, 2) * 0.8)) : 1
+      const half = Math.max(g.cellW * 0.95, (b.r0 + (b.r1 - b.r0) * s) * H0 * S.coralThick * K.thick * foot * swell)
+      const m = Math.max(1, Math.round(half / (g.cellW * 0.85)))
+      for (let w = -m; w <= m; w++) {
+        const rel = w / m
+        const grain = hash(q, b.sd, w)
+        const lam = clamp01(0.5 + 0.5 * rel * (nx * lx + ny * ly) + 0.28 * Math.sqrt(1 - rel * rel) + (grain - 0.5) * 0.22)
+        const tip = s > whiteFrom + (grain - 0.5) * 0.12
+        const edge = Math.abs(rel) > 0.6
+        const layer = tip ? (lam > 0.5 ? D_CORAL_TIP : D_CORAL_TIP_SHADE)
+          : lam > 0.7 && high > 0.45 ? D_CORAL_LIT : lam > 0.4 ? D_CORAL : D_CORAL_DARK
+        // like the leaves: the edge towards the light is brightest, the inside is dimmer
+        const br = sheet * (0.5 + 0.5 * high) * (edge || tip ? 0.55 + 0.45 * lam : 0.3 + 0.5 * lam)
+        g.putAt(x + nx * half * rel, y + ny * half * rel, layer, br, edge || tip ? tipSet.charCodeAt(Math.floor(grain * tipSet.length)) : letterAt(set, lam))
+      }
+      // polyps: tiny flowers just outside the branch, slowly opening and closing
+      if (S.coralPolyps > 0 && q % 3 === 0 && s > 0.12 && s < whiteFrom && hash(q, b.sd, 77) < S.coralPolyps * K.polyps) {
+        const side = hash(q, b.sd, 78) < 0.5 ? -1 : 1
+        const open = clamp01((0.6 + 0.4 * Math.sin(time * 0.7 + (x + y) * 0.02 + b.sd)) * (1 - L.push * 2.5))
+        const o = side * (half + g.cellW * (0.4 + 0.7 * open))
+        g.putAt(x + nx * o, y + ny * o, open > 0.45 ? D_CORAL_TIP : D_CORAL_TIP_SHADE, sheet * (0.5 + 0.5 * high) * (0.25 + 0.45 * open), letterAt(polSet, open * 0.99))
+      }
+    }
+  })
 }
 
 // ---------------------------------------------------------------- driftwood

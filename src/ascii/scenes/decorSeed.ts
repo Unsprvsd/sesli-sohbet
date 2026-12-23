@@ -5,11 +5,12 @@
 //   back   — a cluster of short plants in the middle (navy / green / red), red ones beside it
 //   sides  — tall green plants near the left + right glass (the middle stays open for the fish)
 //   middle — 1–2 big stones, small stones in front, maybe driftwood, maybe a sea anemone
+//   corals — 0–3, mostly against one side glass, each its own shape type
 //   front  — maybe a small plant, moss patches along the front, moss at the big stones' feet
 // Knobs: DECOR.layout* (studio "aquarium decor" → folder "seed + layout").
 // Plan: vault/Aquarium seed plan.md
 
-import { DECOR, DECOR_ITEMS, TONES, type DecorItem, type DecorKind, type WoodStyle } from './decor'
+import { DECOR, DECOR_ITEMS, TONES, type CoralStyle, type DecorItem, type DecorKind, type WoodStyle } from './decor'
 
 /** the seed's stream of random numbers (exported: the reel maker draws it as a noise map) */
 export function rng(seed: number) {
@@ -28,6 +29,7 @@ export const room = (it: DecorItem) =>
   it.kind === 'stone' ? it.size * 0.55
     : it.kind === 'moss' ? it.size * 0.4
       : it.kind === 'anemone' ? it.size * 0.25
+        : it.kind === 'coral' ? it.size * 0.2
         : it.kind === 'wood' ? (it.wood === 'rise' ? 0.05 : it.size * 0.35)
           : 0.035 // plants: thin stems, can stand close
 
@@ -139,6 +141,30 @@ export function decorFor(seed: number): DecorItem[] {
     for (let i = 0; i < n; i++) sprig(kind, u + (i ? between(-0.035, 0.035) : 0), t + (i ? between(-0.04, 0.04) : 0))
   }
 
+  // corals: mostly a group against one side glass, sometimes one more at the other side.
+  // Own stream of random numbers (r2), so everything above stays where it was for every seed.
+  const r2 = rng(seed * 31 + 77)
+  const styles: CoralStyle[] = ['fan', 'bush', 'antler']
+  const coral = (s: number, big: boolean) => {
+    const size = (big ? 0.38 : 0.21) * (1 + (r2() * 2 - 1) * S.layoutSizeVary * 1.3)
+    const kind = styles[Math.floor(r2() * 3)], own = 1 + Math.floor(r2() * 99999)
+    for (let i = 0; i < 16; i++) {
+      const a = big ? 0.05 + 0.13 * r2() : 0.05 + 0.25 * r2() // distance from the side glass
+      const it: DecorItem = { kind: 'coral', u: s < 0 ? a : 1 - a, t: big ? 0.14 + 0.2 * r2() : 0.07 + 0.12 * r2(), size, seed: own, coral: kind }
+      // moss + plants may touch it; stones, wood, the anemone and other corals not
+      const ok = out.every((o) => o.kind === 'moss' || o.kind === 'plant' || o.kind === 'red' || o.kind === 'navy'
+        || Math.abs(o.t - it.t) > 0.1 || Math.abs(o.u - it.u) > (room(o) + room(it)) * 0.9)
+      if (!ok) continue
+      out.push(it)
+      return
+    }
+  }
+  const cs = r2() < 0.5 ? -1 : 1
+  const c1 = r2(), c2 = r2(), c3 = r2() // always drawn, so a knob change does not move the others
+  if (c1 < 0.85 * S.layoutCorals) coral(cs, true)
+  if (c2 < 0.6 * S.layoutCorals) coral(cs, false)
+  if (c3 < 0.35 * S.layoutCorals) coral(-cs, c3 < 0.12)
+
   // draw order like the standard list: back first, front last
   out.sort((a, b) => b.t - a.t)
   // every plant its own tone around its family colour (from its own seed, so layouts stay the same)
@@ -157,7 +183,7 @@ const cache = new Map<number, DecorItem[]>()
 /** decorFor(seed), but the same array every time (until a layout knob changes) */
 export function decorForCached(seed: number): DecorItem[] {
   const S = DECOR
-  const key = [S.layoutOpen, S.layoutPlants, S.layoutStones, S.layoutMoss, S.layoutSizeVary, S.layoutSprigs].join(',')
+  const key = [S.layoutOpen, S.layoutPlants, S.layoutStones, S.layoutMoss, S.layoutCorals, S.layoutSizeVary, S.layoutSprigs].join(',')
   if (key !== knobKey) {
     knobKey = key
     cache.clear()
