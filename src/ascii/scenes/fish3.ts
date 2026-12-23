@@ -20,6 +20,7 @@ import { makeFishLook, type FishLook } from './fishPattern'
 import clownUvMeta from '../fish/clown3du.json'
 import angelUvMeta from '../fish/angel3du.json'
 import rainbowUvMeta from '../fish/rainbow3du.json'
+import { Aura } from './aura'
 import tangUvMeta from '../fish/tang3du.json'
 import bettaUvMeta from '../fish/betta3du.json'
 
@@ -95,6 +96,14 @@ const base = () => ({
   clothSplit: 0.8, // how much the pieces come apart at the tips
   clothFold: 0.4, // light / dark folds running through the cloth
   clothDrag: 1, // how much the fins trail behind when it swims / turns
+  // ---- aura (aura.ts): short letter rings behind the swimming fish; only a picture (betta) ----
+  aura: 0, // how bright (0 = off)
+  auraRate: 1, // rings per second while it swims
+  auraLife: 0.9, // seconds one ring lives
+  auraSize: 0.42, // how big it gets (fish lengths)
+  auraRings: 3, // thin rings close together
+  auraColor: '#ff2438',
+  auraLight: '#ff8f84', // the first moment of a ring
 })
 export type Fish3Settings = ReturnType<typeof base>
 export const FISH3: Fish3Settings = base()
@@ -199,6 +208,7 @@ export const FISH3_BETTA: Fish3Settings = {
   lightLo: 0.22, // wide light range: the fin rays (bright / dark lines) stay visible
   lightHi: 0.75,
   cloth: 1,
+  aura: 2,
   sizeMul: 1.15, // the length counts the long tail too, so the body itself is small
 }
 applyFinal(FISH3_BETTA, 'fish3betta')
@@ -330,6 +340,7 @@ export class Fish3Layer {
   private matcher: ShapeAscii | null = null
   /** light dots floating up from the fish (canvas px, depth zn for hiding behind decor) */
   private dots: { x: number; y: number; zn: number; age: number; life: number; seed: number; col: string; letters: string; rise: number }[] = []
+  private aura = new Aura()
   private lut = new Uint8ClampedArray(256)
   private font: string
   private key = ''
@@ -389,6 +400,7 @@ export class Fish3Layer {
       const own = lookOf(f, S, look3.kinds)
       f.ownSize = own.size
       f.tailMul = own.tailLen
+      this.aura.emit(f, dt, FISH2.size * this.H * f.scale(), S)
       if (S.dots > 0 && Math.random() < S.dots * dt) {
         const half = (FISH2.size * this.H * f.scale()) / 2
         this.dots.push({
@@ -398,6 +410,7 @@ export class Fish3Layer {
         })
       }
     }
+    this.aura.step(dt)
     for (const d of this.dots) d.age += dt
     this.dots = this.dots.filter((d) => d.age < d.life)
   }
@@ -447,6 +460,13 @@ export class Fish3Layer {
     gx.restore()
     gx.font = ctx.font = `${S.fontSize}px ${this.font}`
     const lut = this.toneTable()
+
+    // the aura is under all fish, inside the water, behind nearer plants / stones
+    this.aura.draw(ctx, gx, this.font, Math.max(4, S.fontSize), (x, y, zn) => {
+      const box = this.boxAt?.(zn)
+      if (box && (x < box.left || x > box.right || y > box.floor || y < (this.surfaceAt?.(zn) ?? box.top))) return true
+      return behindDecor(this.occlusion, x, y, this.W, this.H, zn)
+    })
 
     const order = [...this.fish].sort((p, q) => q.zPos - p.zPos) // far ones first
     for (const f of order) {

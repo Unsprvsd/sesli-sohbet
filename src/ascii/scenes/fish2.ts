@@ -190,6 +190,10 @@ export class Fish2 {
   private tz = 0
   private restLeft = 0
   private speedNow = 0
+  /** how fast it swims now (1 = the normal speed) */
+  get pace() {
+    return this.speedNow / Math.max(1, FISH2.speed * this.Hlast)
+  }
   /** cloth fins (betta): set by the fish v3 layer; null = the plain sheet picture */
   clothS: ClothSettings | null = null
   private cloth: FinCloth | null = null
