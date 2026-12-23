@@ -98,6 +98,13 @@ export class ShapeAscii {
     return out
   }
 
+  /** the letter for one cell: v = brightness (0..1) of its 2 x 3 parts, row by row */
+  letter(v: Float32Array): string {
+    let max = 0
+    for (let k = 0; k < DIMS; k++) if (v[k] > max) max = v[k]
+    return max < this.minInk ? ' ' : this.pick(v, max)
+  }
+
   private pick(v: Float32Array, max: number): string {
     // contrast: (v / max) ^ contrast * max — edges sharper, flat areas unchanged
     let key = 0

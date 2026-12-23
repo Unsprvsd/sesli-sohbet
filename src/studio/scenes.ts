@@ -16,6 +16,8 @@ import { TANKVIEW, startTankView, tankBoxAt, tankGeo, tankSurfaceY } from '../as
 import { fishNearOf } from '../ascii/scenes/aquarium'
 import { DECOR } from '../ascii/scenes/decor'
 import { makeWaves } from '../aquarium/wave'
+import { startTankViewFast } from '../aquarium/tankInWorker'
+import type { DepthMap } from '../ascii/scenes/depthmap'
 import type { Fish2 } from '../ascii/scenes/fish2'
 
 /** how the tank scenes start the tank view; the reel maker (marketing/) swaps in a two-worker
@@ -91,7 +93,11 @@ const grp = (group: string, ...knobs: Knob[]): Knob[] => knobs.map((k) => ({ ...
 function mountTankV3(canvas: HTMLCanvasElement, stage: HTMLElement, which: 'clown' | 'angel' | 'rainbow' | 'tang' | 'betta'): Mounted {
   let fish: ReturnType<typeof startFish3> | null = null
   let wv: ReturnType<typeof studioWaves> | null = null
-  const stopTank = tankHook.start(canvas, undefined, (m) => { if (fish) fish.layer.occlusion = m }, () => (fish ? [...fishNearOf(fish.layer), ...(wv?.near() ?? [])] : []))
+  // here only the fish has knobs, so the tank runs in workers like in the app (60 FPS); the reel
+  // maker (marketing/) has its own start
+  const onDepth = (m: DepthMap) => { if (fish) fish.layer.occlusion = m }
+  const near = () => (fish ? [...fishNearOf(fish.layer), ...(wv?.near() ?? [])] : [])
+  const stopTank = tankHook.start === startTankView ? startTankViewFast(canvas, onDepth, near, () => DECOR.layoutSeed) : tankHook.start(canvas, undefined, onDepth, near)
   const fishCv = document.createElement('canvas')
   stage.appendChild(fishCv)
   wv = studioWaves(fishCv, () => fish?.layer ?? null)

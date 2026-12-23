@@ -53,6 +53,7 @@ import tangParts2Meta from '../fish/tang3dq.json'
 import tangUvUrl from '../fish/tang3du.webp'
 import tangUvMeta from '../fish/tang3du.json'
 import { FinCloth, type ClothSettings } from './finCloth'
+import { SheetPixels } from './fishPixels'
 import bettaVideoUrl from '../fish/betta3dv.webp'
 import bettaVideoMeta from '../fish/betta3dv.json'
 import bettaPartsUrl from '../fish/betta3dp.webp'
@@ -166,6 +167,16 @@ function sheet(kind: string) {
     img.src = k.url
   }
   return { ...k, img, ready: img.complete && img.naturalWidth > 0 }
+}
+
+const pixels = new Map<string, SheetPixels>()
+/** a sheet as plain numbers (fish v3); null = still loading */
+export function sheetPixels(kind: string): SheetPixels | null {
+  const c = sheet(kind)
+  if (!c.ready) return null
+  let p = pixels.get(kind)
+  if (!p) pixels.set(kind, (p = new SheetPixels(c.img, c.meta)))
+  return p
 }
 
 /** z = depth when it was let out (0 front .. 1 back), for the water surface height */
@@ -569,6 +580,31 @@ export class Fish2 {
     this.bubbles = this.bubbles.filter((b) => b.y > (surf ? surf(b.z) : -20) && b.age < 14)
   }
 
+  /** Where the picture is and which one (for fish v3, which looks the sheets up directly):
+   *  the same numbers as in draw() below. */
+  pose(H: number) {
+    const S = FISH2
+    const meta = this.meta
+    let view = this.yaw
+    let mirror = false
+    if (Math.abs(view) > Math.PI / 2) {
+      view = wrapAngle(Math.PI - view)
+      mirror = true
+    }
+    const deg = Math.max(meta.from, Math.min(meta.to, view / DEG))
+    const pos = ((deg - meta.from) / (meta.to - meta.from)) * (meta.angles - 1)
+    const r0 = Math.floor(pos)
+    const boxW = (S.size * H * this.scale()) / meta.fishWidth
+    const root = TAIL_ROOT[this.k.split('-')[0]] ?? 0
+    return {
+      r0, r1: Math.min(meta.angles - 1, r0 + 1), wB: S.blend ? pos - r0 : Math.round(pos - r0),
+      col: Math.floor(((this.phase + (mirror ? 0.5 : 0)) % 1) * meta.frames) % meta.frames,
+      boxW, mirror, turn: -this.pitch * this.face,
+      root, stretch: root ? 1 + (this.tailMul - 1) * Math.cos(view) : 1,
+      bend: this.clothS && this.clothS.cloth > 0 && this.cloth ? this.cloth.bend(Math.cos(view), meta, this.clothS) : null,
+    }
+  }
+
   /** Draw the right sheet picture(s) on the hidden canvas (screen units, black below).
    *  cover: first erase what is under this fish (a fish further back), so it does not shine through. */
   draw(h: CanvasRenderingContext2D, H: number, cover = false) {
@@ -606,22 +642,14 @@ export class Fish2 {
     const k = 1 + (this.tailMul - 1) * Math.cos(view)
     const tx = Math.round(root * meta.w) // tail root in sheet px
     const s = boxW / meta.w
-    // cloth fins: both angle rows are mixed and bent into one small picture
-    const S3 = this.clothS
-    const bent = S3 && S3.cloth > 0 && this.cloth
-      ? this.cloth.tile(c.img, meta, col, r0, r1, wB, Math.cos(view), this.k.endsWith('-video') ? 'grey' : this.k.endsWith('-parts') ? 'light' : '', S3)
-      : null
-    const pic = bent ?? c.img
-    const px = bent ? 0 : col * meta.w
     const img = (row: number) => {
-      const py = bent ? 0 : row * meta.h
       if (!root || Math.abs(k - 1) < 0.005) {
-        h.drawImage(pic, px, py, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
+        h.drawImage(c.img, col * meta.w, row * meta.h, meta.w, meta.h, -boxW / 2, -boxH / 2, boxW, boxH)
         return
       }
       const seam = -boxW / 2 + tx * s
-      h.drawImage(pic, px, py, tx, meta.h, seam - tx * s * k, -boxH / 2, tx * s * k, boxH)
-      h.drawImage(pic, px + tx, py, meta.w - tx, meta.h, seam, -boxH / 2, (meta.w - tx) * s, boxH)
+      h.drawImage(c.img, col * meta.w, row * meta.h, tx, meta.h, seam - tx * s * k, -boxH / 2, tx * s * k, boxH)
+      h.drawImage(c.img, col * meta.w + tx, row * meta.h, meta.w - tx, meta.h, seam, -boxH / 2, (meta.w - tx) * s, boxH)
     }
     const put = (row: number, a: number) => {
       if (a <= 0.002) return
@@ -636,13 +664,13 @@ export class Fish2 {
         h.globalAlpha = a
         img(row)
       }
-      put1(r0, bent ? 1 : 1 - wB)
-      if (r1 !== r0 && !bent) put1(r1, wB)
+      put1(r0, 1 - wB)
+      if (r1 !== r0) put1(r1, wB)
     }
     // "lighter" adds the two neighbours on the black background: A·(1-w) + B·w
     h.globalCompositeOperation = 'lighter'
-    put(r0, bent ? 1 : 1 - wB)
-    if (r1 !== r0 && !bent) put(r1, wB)
+    put(r0, 1 - wB)
+    if (r1 !== r0) put(r1, wB)
     h.restore()
   }
 

@@ -15,11 +15,12 @@ import type { TankGeo } from './tankview'
 import { behindDecor, type DepthMap } from './depthmap'
 import { applyFinal } from '../tune'
 import { ShapeAscii } from '../shapeAscii'
-import { FISH2, Fish2 } from './fish2'
+import { FISH2, Fish2, sheetPixels } from './fish2'
 import { makeFishLook, type FishLook } from './fishPattern'
 import clownUvMeta from '../fish/clown3du.json'
 import angelUvMeta from '../fish/angel3du.json'
 import rainbowUvMeta from '../fish/rainbow3du.json'
+import { LetterBlit, tap } from './fishPixels'
 import { Aura } from './aura'
 import tangUvMeta from '../fish/tang3du.json'
 import bettaUvMeta from '../fish/betta3du.json'
@@ -310,6 +311,9 @@ const hex = (h: string) => {
 const mix = (a: number[], b: number[], t: number) => a.map((v, i) => Math.round(v + (b[i] - v) * t))
 const rgb = (c: number[]) => `rgb(${c[0]},${c[1]},${c[2]})`
 
+/** time per frame for drawing fish pictures (ms); one frame at 60 FPS is 16.7 */
+const DRAW_MS = 6
+
 // ---------------------------------------------------------------- the layer
 export class Fish3Layer {
   fish: Fish2[] = []
@@ -328,14 +332,9 @@ export class Fish3Layer {
   cellW = 3
   lineH = 5
   private ctx: CanvasRenderingContext2D
-  private hidden = document.createElement('canvas') // grey picture (letter shapes)
-  private hctx = this.hidden.getContext('2d', { willReadFrequently: true })!
-  private partCv = document.createElement('canvas') // parts picture (colours)
-  private pctx = this.partCv.getContext('2d', { willReadFrequently: true })!
-  private part2Cv = document.createElement('canvas') // side fin + eye picture
-  private qctx = this.part2Cv.getContext('2d', { willReadFrequently: true })!
-  private uvCv = document.createElement('canvas') // body map: where on the body (own pattern)
-  private uctx = this.uvCv.getContext('2d', { willReadFrequently: true })!
+  /** the picture of every fish (letters + glow), redrawn when there is time (see draw) */
+  private pics = new Map<Fish2, LetterBlit>()
+  private tick = 0
   private glowCv = document.createElement('canvas')
   private gx = this.glowCv.getContext('2d')!
   private matcher: ShapeAscii | null = null
@@ -370,12 +369,10 @@ export class Fish3Layer {
     ctx.textBaseline = 'top'
     this.cellW = ctx.measureText('M').width || 3
     this.lineH = Math.max(2, Math.round(S.fontSize * S.lineHeight))
-    const cols = Math.ceil(this.W / this.cellW) + 2, rows = Math.ceil(this.H / this.lineH) + 2
     this.matcher = new ShapeAscii(this.font, S.fontSize, this.cellW, this.lineH, {
-      chars: S.letters, sub: [6, 9], contrast: S.edgeSharp, minInk: S.minInk,
+      chars: S.letters, sub: [4, 6], contrast: S.edgeSharp, minInk: S.minInk,
     })
-    this.hidden.width = this.partCv.width = this.part2Cv.width = this.uvCv.width = cols * this.matcher.sx
-    this.hidden.height = this.partCv.height = this.part2Cv.height = this.uvCv.height = rows * this.matcher.sy
+    this.pics.clear()
     this.glowCv.width = Math.max(1, Math.ceil(this.W / 4))
     this.glowCv.height = Math.max(1, Math.ceil(this.H / 4))
     this.gx.setTransform(0.25, 0, 0, 0.25, 0, 0)
@@ -449,10 +446,9 @@ export class Fish3Layer {
   draw(time: number) {
     const S = this.S
     if (this.key !== this.settingsKey()) this.resize()
-    const { ctx, hctx, pctx, cellW, lineH } = this
+    const { ctx, cellW, lineH } = this
     const m = this.matcher!
     m.setContrast(S.edgeSharp)
-    const sx = m.sx, sy = m.sy
     ctx.clearRect(0, 0, this.W, this.H)
     const gx = this.gx
     gx.save()
@@ -470,7 +466,8 @@ export class Fish3Layer {
     })
 
     const order = [...this.fish].sort((p, q) => q.zPos - p.zPos) // far ones first
-    for (const f of order) {
+    /** draw one fish into its own picture */
+    const render = (f: Fish2, blit: LetterBlit) => {
       // this fish's own colours + parts sheets (the aquarium mixes kinds)
       const look = FISH3_BY_VIDEO[f.k] ?? { S: this.S, kinds: this.kinds }
       const S = look.S
@@ -484,54 +481,71 @@ export class Fish3Layer {
       const c0 = Math.floor((b.x0 - ox) / cellW) - 1, c1 = Math.ceil((b.x1 - ox) / cellW) + 1
       const r0 = Math.floor((b.y0 - oy) / lineH) - 1, r1 = Math.ceil((b.y1 - oy) / lineH) + 1
       const bw = c1 - c0, bh = r1 - r0
-      if (bw <= 0 || bh <= 0) continue
-      // the box goes to the top-left of the hidden canvases (they are big enough for the screen)
-      const px0 = 0, py0 = 0
-      if (bw * sx > this.hidden.width || bh * sy > this.hidden.height) continue
-      const tf = (c: CanvasRenderingContext2D) =>
-        c.setTransform(sx / cellW, 0, 0, sy / lineH, (-(c0 * cellW + ox) * sx) / cellW, (-(r0 * lineH + oy) * sy) / lineH)
-      // 1) grey picture -> letter shapes (same as fish v2)
-      hctx.setTransform(1, 0, 0, 1, 0, 0)
-      hctx.globalCompositeOperation = 'source-over'
-      hctx.globalAlpha = 1
-      hctx.fillStyle = '#000'
-      hctx.fillRect(px0, py0, bw * sx, bh * sy)
-      tf(hctx)
-      f.draw(hctx, this.H)
-      const data = hctx.getImageData(px0, py0, bw * sx, bh * sy).data
-      for (let p = 0; p < data.length; p += 4) data[p] = data[p + 1] = data[p + 2] = lut[data[p]]
-      const lines = m.convert(data, bw, bh)
-      // 2) parts picture (same pose) -> colour of each letter
-      pctx.setTransform(1, 0, 0, 1, 0, 0)
-      pctx.globalCompositeOperation = 'source-over'
-      pctx.clearRect(px0, py0, bw * sx, bh * sy)
-      tf(pctx)
-      const kindBefore = f.kind
-      f.kind = look.kinds.parts
-      f.draw(pctx, this.H)
-      // 3) side fin + eye picture (same pose)
-      const qctx = this.qctx
-      qctx.setTransform(1, 0, 0, 1, 0, 0)
-      qctx.globalCompositeOperation = 'source-over'
-      qctx.clearRect(px0, py0, bw * sx, bh * sy)
-      tf(qctx)
-      f.kind = look.kinds.parts2
-      f.draw(qctx, this.H)
-      // 4) body map (same pose): where on the body each letter is -> this fish's own pattern
-      const uctx = this.uctx
-      uctx.setTransform(1, 0, 0, 1, 0, 0)
-      uctx.globalCompositeOperation = 'source-over'
-      uctx.clearRect(px0, py0, bw * sx, bh * sy)
-      tf(uctx)
-      f.kind = look.kinds.uv
-      f.draw(uctx, this.H)
-      f.kind = kindBefore
-      const pd = pctx.getImageData(px0, py0, bw * sx, bh * sy).data
-      const qd = qctx.getImageData(px0, py0, bw * sx, bh * sy).data
-      const ud = uctx.getImageData(px0, py0, bw * sx, bh * sy).data
+      if (bw <= 0 || bh <= 0) return
+      // the four sheets of this fish at its angle now: 0 letters (grey), 1 colours, 2 side fin + eye,
+      // 3 body map (where on the body each letter is -> this fish's own pattern)
+      const sheets = [look.kinds.video, look.kinds.parts, look.kinds.parts2, look.kinds.uv].map(sheetPixels)
+      if (sheets.some((q) => !q)) return // still loading
+      const pose = f.pose(this.H)
+      const wB = Math.round(pose.wB * 32) / 32 // small angle changes do not need a new mix
+      const mixKey = `${look.kinds.video}|${pose.r0}|${wB}|${pose.col}`
+      if (blit.mixKey !== mixKey) {
+        blit.mixKey = mixKey
+        blit.mixes = sheets.map((q, i) => q!.mix(pose.r0, pose.r1, wB, pose.col, blit.mixes[i]))
+      }
+      const T = blit.mixes as Float32Array[]
+      const SW = sheets.map((q) => q!.meta.w), SH = sheets.map((q) => q!.meta.h)
+      const turnC = Math.cos(pose.turn), turnS = Math.sin(pose.turn)
+      const seam = (pose.root - 0.5) * pose.boxW
+      const { bend } = pose
+      let cu = 0, cv = 0, lit = 1, open = 1 // cloth bend of the cell: shift, light, 0 = open slit
+      // the middle of a cell in the picture (0 = middle of the fish) + how it changes over a cell
+      let U = 0, V = 0, ux = 0, uy = 0
+      const inv = 1 / pose.boxW, flip = pose.mirror ? -1 : 1
+      const vx = -turnS * inv * cellW, vy = turnC * inv * lineH
+      const P = new Float64Array(4)
+      /** go to a cell: its place in the picture and how the cloth is bent there */
+      const goTo = (X: number, Y: number) => {
+        const dx = X + cellW / 2 - f.x, dy = Y + lineH / 2 - f.y
+        let qx = (dx * turnC + dy * turnS) * flip
+        const k = qx < seam ? 1 / pose.stretch : 1 // own tail length
+        if (qx < seam) qx = seam + (qx - seam) * k
+        U = qx * inv
+        V = (dy * turnC - dx * turnS) * inv
+        ux = turnC * flip * inv * k * cellW
+        uy = turnS * flip * inv * k * lineH
+        cu = cv = 0
+        lit = open = 1
+        if (!bend) return
+        const gx = (U + 0.5) * (bend.gw - 1), gy = ((V * SW[0]) / SH[0] + 0.5) * (bend.gh - 1)
+        const i = Math.floor(gx), j = Math.floor(gy)
+        if (i < 0 || j < 0 || i >= bend.gw - 1 || j >= bend.gh - 1) return
+        const u = gx - i, v = gy - j, o = j * bend.gw + i, e = o + bend.gw
+        const a = (1 - u) * (1 - v), b = u * (1 - v), c = (1 - u) * v, d = u * v
+        cu = bend.dx[o] * a + bend.dx[o + 1] * b + bend.dx[e] * c + bend.dx[e + 1] * d
+        cv = bend.dy[o] * a + bend.dy[o + 1] * b + bend.dy[e] * c + bend.dy[e + 1] * d
+        lit = 1 + bend.fold[o] * a + bend.fold[o + 1] * b + bend.fold[e] * c + bend.fold[e + 1] * d
+        open = 1 - (bend.cut[o] * a + bend.cut[o + 1] * b + bend.cut[e] * c + bend.cut[e + 1] * d)
+      }
+      /** sheet i in this cell, (a, b) = -0.5 .. 0.5 away from its middle -> P */
+      const look4 = (i: number, a: number, b: number) =>
+        tap(T[i], SW[i], SH[i], (U + a * ux + b * uy + 0.5 - cu) * SW[i] - 0.5, (V + a * vx + b * vy) * SW[i] + (0.5 - cv) * SH[i] - 0.5, P)
+      /** brightness of the letters picture there (0..1) */
+      const grey = (a: number, b: number) => {
+        look4(0, a, b)
+        return lut[Math.min(255, Math.round(P[0] * fog * open * (1 + (lit - 1) * 0.5)))] / 255
+      }
+      /** the letter that fits the shape in this cell (only outlines need it) */
+      const shapeLetter = (X: number, Y: number) => {
+        goTo(X, Y)
+        for (let q = 0; q < 6; q++) part[q] = grey(q & 1 ? 0.25 : -0.25, ((q >> 1) - 1) / 3)
+        return m.letter(part)
+      }
+      // points looked up per cell: one is enough when the cell is not bigger than a sheet pixel
+      const NX = (cellW * inv) * SW[0] > 1.4 ? 2 : 1, NY = (lineH * inv) * SW[0] > 1.4 ? 2 : 1, n = NX * NY
+      const part = new Float32Array(6) // brightness of the 2 x 3 parts of a cell
       // the picture is mirrored when the fish faces left: then we see its OTHER flank
       const mirrored = Math.cos(f.yaw) < 0 ? 1 : 0
-      const rowW = bw * sx
       const fog = (1 - 0.6 * FISH2.depth * f.zn) * (f.sad ? 0.7 : 1) // far / sad (very hungry) = darker
       // behind a stone / plant nearer than this fish? (then the tank shows there, not the fish)
       const occ = this.occlusion
@@ -553,41 +567,47 @@ export class Fish3Layer {
       const cells: C[] = []
       let glint: C | null = null // the pupil cell that gets the small shine
       for (let y = 0; y < bh; y++) {
-        const line = lines[y] ?? ''
         for (let x = 0; x < bw; x++) {
           let as = 0, ws = 0, ds = 0, ls = 0, gs = 0, fs = 0, fc2 = 0, rs = 0, ps = 0, ua = 0, us = 0, vs = 0, ss = 0
-          for (let j = 0; j < sy; j++) {
-            const o = ((y * sy + j) * rowW + x * sx) * 4
-            for (let i = 0; i < sx; i++) {
-              const q = o + i * 4
-              const a = pd[q + 3] / 255
-              as += a
-              ws += pd[q] * a
-              ds += pd[q + 1] * a
-              ls += pd[q + 2] * a
-              gs += data[q]
-              const a2 = qd[q + 3] / 255
-              if (qd[q] > 8) {
-                fc2 += a2
-                fs += qd[q] * a2
-              }
-              rs += qd[q + 1] * a2
-              ps += qd[q + 2] * a2
-              const a3 = ud[q + 3] / 255
-              ua += a3
-              us += ud[q] * a3
-              vs += ud[q + 1] * a3
-              ss += ud[q + 2] * a3
-            }
+          const X = ox + (c0 + x) * cellW, Y = oy + (r0 + y) * lineH
+          goTo(X, Y)
+          const k = fog * open
+          for (let q = 0; q < n; q++) {
+            look4(1, ((q % NX) + 0.5) / NX - 0.5, (Math.floor(q / NX) + 0.5) / NY - 0.5)
+            as += (P[3] / 255) * k
+            ws += P[0] * k
+            ds += P[1] * k
+            ls += Math.min(P[3], P[2] * lit) * k
           }
-          const n = sx * sy
+          if (as / n < 0.0125) {
+            cov[y * bw + x] = as / n
+            continue
+          }
+          for (let q = 0; q < n; q++) {
+            look4(2, ((q % NX) + 0.5) / NX - 0.5, (Math.floor(q / NX) + 0.5) / NY - 0.5)
+            if (P[0] > 8 * (P[3] / 255)) {
+              fc2 += (P[3] / 255) * k
+              fs += P[0] * k
+            }
+            rs += P[1] * k
+            ps += P[2] * k
+          }
+          // the body map is smooth: one point is enough (counted for the whole cell)
+          look4(3, 0, 0)
+          const k3 = k * n
+          ua = (P[3] / 255) * k3
+          us = P[0] * k3
+          vs = P[1] * k3
+          ss = P[2] * k3
           cov[y * bw + x] = as / n
           finA[y * bw + x] = fc2 / n
           finD[y * bw + x] = fc2 > 0 ? clamp01((fs / fc2 / 255 - 0.25) / 0.75) : 0
           const ring = as > 0.05 ? rs / as / 255 : 0, pup = as > 0.05 ? ps / as / 255 : 0
-          const ch = line[x] ?? ' '
-          if (as < 0.05) continue
-          const cell: C = { i: y * bw + x, x: ox + (c0 + x) * cellW, y: oy + (r0 + y) * lineH, ch, g: gs / n / 255, wh: ws / as / 255, dk: ds / as / 255, li: ls / as / 255, ring, pup, pm: 0 }
+          gs = (grey(-0.25, -1 / 3) + grey(0.25, 0) + grey(-0.25, 1 / 3)) / 3
+          // the shape letter is looked up later, only for the outline (see below)
+          const thin = as / n < 0.3
+          const ch = thin ? shapeLetter(X, Y) : ''
+          const cell: C = { i: y * bw + x, x: X, y: Y, ch, g: gs, wh: ws / as / 255, dk: ds / as / 255, li: ls / as / 255, ring, pup, pm: 0 }
           if (ua > 0.05 * n) {
             // body map: side 255 = right flank, 170 = left flank, 85 = fins (no extra marks)
             const side = ss / ua
@@ -611,6 +631,10 @@ export class Fish3Layer {
       for (const c of cells) {
         const rim = !inside(c.i - 1) || !inside(c.i + 1) || !inside(c.i - bw) || !inside(c.i + bw)
         // inside: letter by the picture brightness; outline: the shape-picked letter
+        if (!c.ch && (rim || !fill)) {
+          c.ch = shapeLetter(c.x, c.y)
+          if (c.ch === ' ') c.ch = (S.fillLetters || ':')[0]
+        }
         if (!rim && fill) c.ch = fill[Math.min(fill.length - 1, Math.floor(clamp01(c.g) * fill.length))]
         const t = clamp01(((c.li - S.lightLo) / Math.max(0.01, S.lightHi - S.lightLo)) * S.bright + (rim ? S.rim : 0) + pat.shade)
         // eye: black pupil on a small light patch, light ring around it
@@ -653,47 +677,42 @@ export class Fish3Layer {
         else if (c.dk >= S.darkAt) outs.push({ x: c.x, y: c.y, ch: c.ch, col: edgeCol, a: fog * 0.9, glow: false })
         else outs.push({ x: c.x, y: c.y, ch: c.ch, col: mainCol(t, tailW(c.x)), a: fog, glow: t > 0.55 })
       }
+      blit.begin(ox + c0 * cellW, oy + r0 * lineH, ox + c1 * cellW, oy + r1 * lineH, f.x, f.y)
       // solid body: the tank does not show through the fish
       if (S.solid > 0) {
-        ctx.globalAlpha = Math.min(1, S.solid)
-        ctx.fillStyle = S.bodyColor
         for (let y = 0; y < bh; y++) {
           let start = -1
           for (let x = 0; x <= bw; x++) {
             const inn = x < bw && cov[y * bw + x] > 0.3 && !(occ && hid(ox + (c0 + x) * cellW, oy + (r0 + y) * lineH))
             if (inn && start < 0) start = x
             else if (!inn && start >= 0) {
-              ctx.fillRect(ox + (c0 + start) * cellW, oy + (r0 + y) * lineH, (x - start) * cellW, lineH)
+              blit.rect(ox + (c0 + start) * cellW, oy + (r0 + y) * lineH, (x - start) * cellW, lineH, S.bodyColor, Math.min(1, S.solid))
               start = -1
             }
           }
         }
       }
       // eye: light patch behind the black pupil
-      if (eyeBack.length) {
-        ctx.globalAlpha = fog
-        ctx.fillStyle = S.eyeRing
-        for (const c of eyeBack) if (!(occ && hid(c.x, c.y))) ctx.fillRect(c.x - 0.5, c.y, cellW + 1, lineH)
-        ctx.globalAlpha = 1
-      }
-      // letters, same colour together
-      outs.sort((p, q) => (p.col < q.col ? -1 : p.col > q.col ? 1 : 0))
-      let last = ''
-      for (const o of outs) {
-        if (occ && hid(o.x, o.y)) continue
-        if (o.col !== last) {
-          ctx.fillStyle = gx.fillStyle = o.col
-          last = o.col
-        }
-        ctx.globalAlpha = o.a
-        ctx.fillText(o.ch, o.x, o.y)
-        if (o.glow && S.glow > 0) {
-          gx.globalAlpha = o.a
-          gx.fillText(o.ch, o.x, o.y)
-        }
-      }
-      ctx.globalAlpha = 1
+      for (const c of eyeBack) if (!(occ && hid(c.x, c.y))) blit.rect(c.x - 0.5, c.y, cellW + 1, lineH, S.eyeRing, fog)
+      for (const o of outs) if (!(occ && hid(o.x, o.y))) blit.letter(o.ch, o.x, o.y, o.col, o.a, o.glow && S.glow > 0)
+      blit.end(this.tick)
     }
+    // The letters are fixed on the fish, so its picture only has to MOVE every frame. It is drawn
+    // new as long as there is time in this frame, the longest-waiting fish first: a few fish =
+    // all of them every frame; a full tank = each one a bit less often, the movement stays smooth.
+    this.tick++
+    const picOf = (f: Fish2) => {
+      let p = this.pics.get(f)
+      if (!p) this.pics.set(f, (p = new LetterBlit(this.font, this.S.fontSize, window.devicePixelRatio || 1)))
+      return p
+    }
+    if (this.pics.size > order.length) for (const f of this.pics.keys()) if (!order.includes(f)) this.pics.delete(f)
+    const began = performance.now()
+    for (const f of [...order].sort((p, q) => picOf(p).at - picOf(q).at)) {
+      render(f, picOf(f))
+      if (performance.now() - began > DRAW_MS) break
+    }
+    for (const f of order) picOf(f).show(ctx, gx, f.x, f.y)
     this.drawDots()
     // glow: the bright letters drawn small, stretched back up, added as light
     if (S.glow > 0) {

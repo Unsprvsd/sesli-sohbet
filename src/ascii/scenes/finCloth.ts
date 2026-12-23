@@ -1,7 +1,7 @@
 // CLOTH FINS (betta): the big fins move like separate pieces of cloth in the water.
 //
-// The fish picture comes from a sheet (angle x swim frame, small: 160 x 128). Before it is
-// drawn big, its fin part is bent here, live, every frame (never the same loop twice):
+// The fish picture comes from a sheet (angle x swim frame). This file works out how its fin part
+// is bent, live, every frame (never the same loop twice); fish3.ts looks the picture up bent:
 //  - the fins are split into pieces around the body (dorsal, tail top .. bottom, belly fins);
 //    joined at the body, apart towards the tips, every piece with its own speed and timing
 //  - a wave runs from the body to the tips, with light and dark folds
@@ -48,11 +48,6 @@ export class FinCloth {
   private geoKey = ''
   private geo: Point[] = []
   private pieces = new Map<number, { a: number; b: number }>()
-  private src = document.createElement('canvas')
-  private sctx = this.src.getContext('2d', { willReadFrequently: true })!
-  private dst = document.createElement('canvas')
-  private dctx = this.dst.getContext('2d')!
-  private out: ImageData | null = null
 
   constructor(private seed: number) {}
 
@@ -144,9 +139,11 @@ export class FinCloth {
       return (Math.sin(T * sp - 11 * d + m.b * 6.283) + 0.45 * Math.sin(T * sp * 1.7 - 19 * d + m.a * 6.283)) * (0.75 + 0.5 * m.b)
     }
     const { quick, slow } = this
+    const tips = new Map<number, number>() // every piece's swing at its tip
+    for (const [i, m] of this.pieces) tips.set(i, swing(m, TIP))
     for (const g of this.geo) {
       const m1 = this.pieces.get(g.i)!
-      const me = swing(m1, g.d), nb = swing(this.pieces.get(g.i + g.side)!, g.d)
+      const me = swing(m1, g.d), nb = g.nb > 0.001 ? swing(this.pieces.get(g.i + g.side)!, g.d) : 0
       const v = (me * (1 - g.nb) + nb * g.nb) * g.amp
       // trailing: every piece hangs on the quick or on the slow spring (or between)
       const mx = (g.tx + g.ox * 0.25) * v + (quick.x * (1 - g.q) + slow.x * g.q) * g.pull
@@ -156,77 +153,16 @@ export class FinCloth {
       this.fold[g.o] = S.clothFold * g.fold * Math.cos(T * (0.7 + 0.6 * m1.a) - 11 * g.d + m1.b * 6.283 + g.bend)
       // two pieces swing away from each other -> an open slit between them, wider at the tips
       // (measured at the tips for the whole slit, so it always opens from the edge, never as a hole)
-      const gap = (swing(this.pieces.get(g.i + g.side)!, TIP) - swing(m1, TIP)) * g.side * g.amp
+      const gap = (tips.get(g.i + g.side)! - tips.get(g.i)!) * g.side * g.amp
       this.cut[g.o] = gap > 0 ? smooth((gap * 0.6 * g.split - g.wide) / 0.01 + 0.5) * g.apart : 0
     }
   }
 
-  /** The bent picture: angle rows r0 / r1 of swim frame `col` mixed by wB. Same size as one
-   *  picture of the sheet. shade: 'grey' = letters picture, 'light' = parts sheet (only its
-   *  blue channel is light), '' = nothing. */
-  tile(img: CanvasImageSource, meta: Meta, col: number, r0: number, r1: number, wB: number, cv: number, shade: '' | 'grey' | 'light', S: ClothSettings) {
-    const { w, h } = meta
+  /** The bend for this view: numbers on a grid over the picture (part of the picture width /
+   *  height, from the top left). A point (u, v) of the bent fish shows the picture at
+   *  (u - dx, v - dy); fold = lighter / darker, cut = 1 is an open slit. */
+  bend(cv: number, meta: Meta, S: ClothSettings) {
     this.makeField(cv, meta, S)
-    const { src, sctx, dst, dctx } = this
-    if (src.width !== w || src.height !== h) {
-      src.width = dst.width = w
-      src.height = dst.height = h
-      this.out = null
-    }
-    sctx.globalCompositeOperation = 'source-over'
-    sctx.clearRect(0, 0, w, h)
-    sctx.globalCompositeOperation = 'lighter'
-    sctx.globalAlpha = 1 - wB
-    sctx.drawImage(img, col * w, r0 * h, w, h, 0, 0, w, h)
-    if (r1 !== r0 && wB > 0.002) {
-      sctx.globalAlpha = wB
-      sctx.drawImage(img, col * w, r1 * h, w, h, 0, 0, w, h)
-    }
-    sctx.globalAlpha = 1
-    const from = sctx.getImageData(0, 0, w, h).data
-    const out = (this.out ??= dctx.createImageData(w, h))
-    const to = out.data
-    const fx = (GW - 1) / w, fy = (GH - 1) / h
-    const { dx, dy, fold, cut } = this
-    for (let y = 0, o = 0; y < h; y++) {
-      const gy = (y + 0.5) * fy, j = Math.floor(gy), ty = gy - j
-      for (let x = 0; x < w; x++, o += 4) {
-        const gx = (x + 0.5) * fx, i = Math.floor(gx), tx = gx - i
-        const a = j * GW + i, b = a + 1, c = a + GW, e = c + 1
-        if (dx[a] === 0 && dx[b] === 0 && dx[c] === 0 && dx[e] === 0 && dy[a] === 0 && dy[e] === 0) {
-          // nothing moves here (the body, open water)
-          to[o] = from[o]
-          to[o + 1] = from[o + 1]
-          to[o + 2] = from[o + 2]
-          to[o + 3] = from[o + 3]
-          continue
-        }
-        const w0 = (1 - tx) * (1 - ty), w1 = tx * (1 - ty), w2 = (1 - tx) * ty, w3 = tx * ty
-        const px = x - (dx[a] * w0 + dx[b] * w1 + dx[c] * w2 + dx[e] * w3) * w
-        const py = y - (dy[a] * w0 + dy[b] * w1 + dy[c] * w2 + dy[e] * w3) * h
-        const x0 = Math.floor(px), y0 = Math.floor(py)
-        if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) {
-          to[o + 3] = 0
-          continue
-        }
-        const k0 = (y0 * w + x0) * 4, k1 = k0 + 4, k2 = k0 + w * 4, k3 = k2 + 4
-        const ux = px - x0, uy = py - y0
-        const a0 = (1 - ux) * (1 - uy) * from[k0 + 3], a1 = ux * (1 - uy) * from[k1 + 3]
-        const a2 = (1 - ux) * uy * from[k2 + 3], a3 = ux * uy * from[k3 + 3]
-        const al = a0 + a1 + a2 + a3
-        if (al < 1) {
-          to[o + 3] = 0
-          continue
-        }
-        const f = shade ? 1 + fold[a] * w0 + fold[b] * w1 + fold[c] * w2 + fold[e] * w3 : 1
-        const lit = shade === 'grey' ? 1 + (f - 1) * 0.5 : 1
-        to[o] = ((from[k0] * a0 + from[k1] * a1 + from[k2] * a2 + from[k3] * a3) / al) * lit
-        to[o + 1] = ((from[k0 + 1] * a0 + from[k1 + 1] * a1 + from[k2 + 1] * a2 + from[k3 + 1] * a3) / al) * lit
-        to[o + 2] = ((from[k0 + 2] * a0 + from[k1 + 2] * a1 + from[k2 + 2] * a2 + from[k3 + 2] * a3) / al) * (shade === 'light' ? f : lit)
-        to[o + 3] = al * (1 - (cut[a] * w0 + cut[b] * w1 + cut[c] * w2 + cut[e] * w3))
-      }
-    }
-    dctx.putImageData(out, 0, 0)
-    return dst
+    return { gw: GW, gh: GH, dx: this.dx, dy: this.dy, fold: this.fold, cut: this.cut }
   }
 }
