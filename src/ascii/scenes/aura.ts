@@ -8,7 +8,8 @@ export type AuraSettings = {
   aura: number // how bright (0 = off)
   auraRate: number // rings per second while it swims
   auraLife: number // seconds one ring lives
-  auraSize: number // how big it gets (fish lengths)
+  auraSpeed: number // how fast it spreads (fish lengths per second)
+  auraShape: number // 0 = perfect circle, higher = more uneven, like a ripple bent by the water
   auraRings: number // thin rings close together
   auraColor: string
   auraLight: string // the first moment of a ring
@@ -53,11 +54,15 @@ export class Aura {
     for (const p of this.puffs) {
       const { S } = p
       const t = p.age / S.auraLife
-      const grow = 1 - (1 - t) * (1 - t) // quick start, then slower
+      const grow = S.auraSpeed * p.age * (1 - 0.25 * t) // spreads evenly, a bit slower at the end
+      // its own uneven shape: soft bulges that slowly change while it spreads
+      const e = S.auraShape, q = p.seed, drift = p.age * 0.9
+      const shape = (th: number, k: number) =>
+        1 + e * (0.17 * Math.sin(2 * th + q + drift + k * 0.25) + 0.11 * Math.sin(3 * th - q * 1.7 - drift * 1.3 + k * 0.4) + 0.05 * Math.sin(5 * th + q * 2.9 + drift * 2 - k * 0.6))
       const fade = Math.min(1, t * 6) * Math.pow(1 - t, 1.3) // lights up at once, then fades
       const n = Math.max(1, Math.round(S.auraRings))
       for (let k = 0; k < n; k++) {
-        const R = p.len * (0.1 + (S.auraSize - 0.1) * grow) - k * size * 2.2
+        const R = p.len * (0.1 + grow) - k * size * 2.2
         if (R < size) continue
         const base = S.aura * fade * p.fog * (1 - (0.5 * k) / n)
         if (base < 0.03) continue
@@ -70,10 +75,13 @@ export class Aura {
           const back = 0.5 + 0.5 * (c * p.bx + s * p.by)
           const b = base * (0.1 + 0.9 * back)
           if (b < 0.03) continue
-          const r = R + (Math.sin(th * 3 + p.seed + p.age * 4) + Math.sin(th * 5 - p.seed)) * R * 0.008
+          const r = R * shape(th, k)
           const x = p.x + c * r, y = p.y + s * r * 0.92
           if (hid(x, y, p.zn)) continue
-          const ch = Math.abs(c) > 0.92 ? (c > 0 ? ')' : '(') : Math.abs(s) > 0.92 ? '~' : c * s > 0 ? '/' : '\\'
+          // the letter follows the bent line, not the circle: n = the way the line faces here
+          const turn = Math.atan2(R * shape(th + 0.05, k) - r, 0.05 * r)
+          const nc = Math.cos(th - turn), ns = Math.sin(th - turn)
+          const ch = Math.abs(nc) > 0.92 ? (nc > 0 ? ')' : '(') : Math.abs(ns) > 0.92 ? '~' : nc * ns > 0 ? '/' : '\\'
           ctx.globalAlpha = gx.globalAlpha = Math.min(1, b)
           ctx.fillText(ch, x, y)
           if (b > 0.5) ctx.fillText(ch, x, y) // twice = thin letters look brighter

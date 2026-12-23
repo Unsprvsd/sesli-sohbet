@@ -99,8 +99,9 @@ const base = () => ({
   // ---- aura (aura.ts): short letter rings behind the swimming fish; only a picture (betta) ----
   aura: 0, // how bright (0 = off)
   auraRate: 1, // rings per second while it swims
-  auraLife: 0.9, // seconds one ring lives
-  auraSize: 0.42, // how big it gets (fish lengths)
+  auraLife: 1.1, // seconds one ring lives
+  auraSpeed: 0.26, // how fast it spreads (fish lengths per second); speed x life = how big it gets
+  auraShape: 0.8, // 0 = perfect circle, higher = more uneven
   auraRings: 3, // thin rings close together
   auraColor: '#ff2438',
   auraLight: '#ff8f84', // the first moment of a ring
