@@ -493,6 +493,87 @@ function tangPlantsScene(): ReelScene {
   }
 }
 
+/** betta: ONE fish, the star. It swims a wide flat ring near the front (we see it from the side,
+ *  towards us, the other side, away), so the cloth fins open and trail in every turn. Starts
+ *  black, the real aquarium fades in. The code below = the cloth fins (finCloth.ts). */
+function bettaScene(): ReelScene {
+  return {
+    ...base,
+    id: 'reel-betta-solo-tank',
+    name: 'betta: one fish, cloth fins · black fades into the aquarium',
+    note: 'one betta swims a wide ring near the front glass; black -> aquarium fade; code = the live cloth fins',
+    code: 'ascii/scenes/finCloth.ts',
+    codeStart: /^ {4}const geo: Point\[\] = \[\]/,
+    cam: { zoom: 3.5, x: 0.5, x2: 0.5, y: 0.72, follow: false },
+    seconds: 15,
+    mount: (canvas, stage) => {
+      const vary = patternVariety()
+      vary.apply()
+      let runRef: FishRun | null = null
+      const stopTank = startTankReel(
+        canvas,
+        undefined,
+        (m) => { if (runRef) runRef.layer.occlusion = m },
+        () => (runRef ? fishNearOf(runRef.layer) : []),
+        { swayMul: 2, glowMul: reelOpts.glow }, // reel copy only
+      )
+      const tankCvs = [...stage.querySelectorAll('canvas')].filter((c) => c !== canvas)
+      const fishCv = document.createElement('canvas')
+      stage.appendChild(fishCv)
+      const run = startFish3(fishCv, 'betta')
+      runRef = run
+      viewBox(run)
+      const fl = run.layer
+      fl.geoAt = () => (fl.W > 0 && fl.H > 0 ? tankGeo(fl.W, fl.H, FISH2.tankDepth * fl.H) : null)
+      const turnWas = FISH2.turnRate
+      FISH2.turnRate = 55 // the ring needs tighter turns; this scene only
+      let t0 = performance.now()
+      let placed = false
+      let raf = 0
+      const direct = () => {
+        raf = requestAnimationFrame(direct)
+        vary.apply()
+        const sec = (performance.now() - t0) / 1000
+        const x = Math.min(1, Math.max(0, sec / Math.max(0.5, reelOpts.fade)))
+        for (const c of tankCvs) c.style.opacity = String(x * x * (3 - 2 * x))
+        const f = fl.fish[0]
+        if (!f || fl.W <= 0 || reelView.w <= 0) return
+        const D = FISH2.tankDepth * fl.H
+        const cx = reelView.left + reelView.w / 2, cy = reelView.top + reelView.h * 0.46
+        const rx = reelView.w * 0.25, cz = 0.17 * D, rz = 0.1 * D // wide and flat: long side views, short turns
+        if (!placed) {
+          placed = true
+          f.x = cx - rx * 0.8
+          f.zPos = cz - rz * 0.6
+          f.y = cy
+          f.yaw = 0 // facing right
+        }
+        const st = f as unknown as Steer
+        // a goal a bit ahead on the ring; it runs right at the front, back at the far side
+        const a = Math.atan2((f.zPos - cz) / rz, (f.x - cx) / rx) + 0.8
+        st.tx = cx + rx * Math.cos(a)
+        st.tz = cz + rz * Math.sin(a)
+        st.ty = cy + Math.sin(sec * 0.55) * reelView.h * 0.07
+        st.restLeft = 0
+        f.speedMul = 1.25
+      }
+      raf = requestAnimationFrame(direct)
+      return {
+        onRecord: () => { t0 = performance.now(); placed = false },
+        stop: () => {
+          cancelAnimationFrame(raf)
+          FISH2.turnRate = turnWas
+          fishCv.remove()
+          stopTank()
+          run.stop()
+          vary.restore()
+        },
+        actions: { 'new pattern': run.newPattern },
+      }
+    },
+  }
+}
+
 /** the whole aquarium (like the app: water, floor, stones, wood, plants) with 4 small clownfish,
  *  2 angelfish and 3 small rainbowfish; the camera glides from one end of the tank to the other.
  *  Same links as the studio aquarium: plants bend away from the fish, fish hide behind nearer
@@ -598,6 +679,7 @@ function walkthroughScene(): ReelScene {
 
 // sizes / seeds as in the standard tank (DECOR_ITEMS), placed in the middle
 export const REEL_SCENES: ReelScene[] = [
+  bettaScene(),
   circlesScene('clown', 'clownfish'),
   circlesScene('angel', 'angelfish'),
   circlesScene('tang', 'blue tangs'),

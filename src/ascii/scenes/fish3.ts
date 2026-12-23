@@ -335,6 +335,7 @@ export class Fish3Layer {
   /** the picture of every fish (letters + glow), redrawn when there is time (see draw) */
   private pics = new Map<Fish2, LetterBlit>()
   private tick = 0
+  private dpr = 1 // screen pixels per CSS px (set in resize)
   private glowCv = document.createElement('canvas')
   private gx = this.glowCv.getContext('2d')!
   private matcher: ShapeAscii | null = null
@@ -373,6 +374,7 @@ export class Fish3Layer {
       chars: S.letters, sub: [4, 6], contrast: S.edgeSharp, minInk: S.minInk,
     })
     this.pics.clear()
+    this.dpr = dpr
     this.glowCv.width = Math.max(1, Math.ceil(this.W / 4))
     this.glowCv.height = Math.max(1, Math.ceil(this.H / 4))
     this.gx.setTransform(0.25, 0, 0, 0.25, 0, 0)
@@ -703,7 +705,7 @@ export class Fish3Layer {
     this.tick++
     const picOf = (f: Fish2) => {
       let p = this.pics.get(f)
-      if (!p) this.pics.set(f, (p = new LetterBlit(this.font, this.S.fontSize, window.devicePixelRatio || 1)))
+      if (!p) this.pics.set(f, (p = new LetterBlit(this.font, this.S.fontSize, this.dpr)))
       return p
     }
     if (this.pics.size > order.length) for (const f of this.pics.keys()) if (!order.includes(f)) this.pics.delete(f)

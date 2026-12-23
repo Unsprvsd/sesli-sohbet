@@ -109,6 +109,9 @@ export const BLOCKS = ' ░▒▓█'
  *  side view, head right), measured from the outline: the narrow point before the tail fin */
 const TAIL_ROOT: Record<string, number> = { clown: 0.25, rainbow: 0.23, angel: 0.29, tang: 0.24, betta: 0.39 }
 
+/** base size of a kind, under its own size setting. betta: 15 % smaller (user, 2026-12-23) */
+const KIND_SIZE: Record<string, number> = { betta: 0.85 }
+
 export const FISH2 = {
   kind: 'rainbow-video', // skin: 'rainbow-video' (video mockup, chosen) or 'rainbow' (stylized)
   // ---- look ----
@@ -334,7 +337,7 @@ export class Fish2 {
   }
 
   scale() {
-    return (1 - FISH2.depth * this.zn) * this.sizeMul * this.ownSize
+    return (1 - FISH2.depth * this.zn) * this.sizeMul * this.ownSize * (KIND_SIZE[this.k.split('-')[0]] ?? 1)
   }
 
   private wasChasing = false
