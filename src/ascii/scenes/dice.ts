@@ -432,7 +432,7 @@ export class DiceTable {
   }
 }
 
-/** Studio: the tray; hold + shake + let go. Shows the numbers after the throw. */
+/** Studio: the tray; hold + shake + let go. Shows the total after the throw. */
 export function startDice(canvas: HTMLCanvasElement) {
   const table = new DiceTable(canvas)
   const ctx = canvas.getContext('2d')!
@@ -440,7 +440,7 @@ export function startDice(canvas: HTMLCanvasElement) {
   let result = ''
   let count = DICE.count
   table.onThrow = () => (result = '')
-  table.onRest = (v) => (result = v.length > 1 ? `${v.join(' + ')} = ${v.reduce((a, b) => a + b, 0)}` : String(v[0]))
+  table.onRest = (v) => (result = String(v.reduce((a, b) => a + b, 0)))
   const pos = (e: PointerEvent): [number, number] => {
     const r = canvas.getBoundingClientRect()
     return [((e.clientX - r.left) / r.width) * table.W, ((e.clientY - r.top) / r.height) * table.H]
@@ -484,7 +484,7 @@ export function startDice(canvas: HTMLCanvasElement) {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
     ctx.fillStyle = result ? '#fff' : '#7c7c7c'
-    ctx.fillText(result ? `> ${result}` : table.rolling ? '' : 'hold + shake, let go to throw', table.W / 2, 14)
+    ctx.fillText(result ? result : table.rolling ? '' : 'hold + shake, let go to throw', table.W / 2, 14)
   }
   raf = requestAnimationFrame(frame)
   if (import.meta.env.DEV) (window as unknown as { __dice?: DiceTable }).__dice = table
