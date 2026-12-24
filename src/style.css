@@ -3182,6 +3182,30 @@ button.shop-item:disabled {
   box-shadow: 0 0 0 1.5px #c9d1dc, 0 0 12px rgba(201, 209, 220, 0.45);
   transition: box-shadow 0.3s ease;
 }
+/* the gold / silver line REPLACES the card's own (red) frame: two lines side by side looked messy.
+   The card picture is cut at the rounded edge (6px = PAD in DeckCardView), the line covers its frame. */
+.bt-played .deck-card.pk-mine,
+.bt-played .deck-card.bt-silver {
+  --edge: #f2c94c;
+  box-shadow: 0 0 12px rgba(242, 201, 76, 0.45);
+}
+.bt-played .deck-card.bt-silver {
+  --edge: #c9d1dc;
+  box-shadow: 0 0 12px rgba(201, 209, 220, 0.45);
+}
+.bt-played .deck-card.pk-mine canvas,
+.bt-played .deck-card.bt-silver canvas {
+  clip-path: inset(6px round 5px);
+}
+.bt-played .deck-card.pk-mine::after,
+.bt-played .deck-card.bt-silver::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--edge);
+  border-radius: 5px;
+  pointer-events: none;
+}
 /* a full trick: the winning card is bright, then all four go to the winner */
 .bt-played.take:not(.best):not(.trump) {
   filter: brightness(0.5);
