@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import DeckCardView from './DeckCardView'
-import { HANDS, MAX_BID, MIN_BID, SEATS, SUITS, TURN_MS, power, running, type Action, type BatakView, type Card, type Suit } from '../games/batak'
+import { HANDS, MAX_BID, MIN_BID, SEATS, SUITS, TURN_MS, power, running, winning, type Action, type BatakView, type Card, type Suit } from '../games/batak'
 import type { TableInfo } from './GameRoom'
 
 /** Batak table (rules: src/games/batak.ts): me at the bottom, the next player on my right,
@@ -234,12 +234,18 @@ export default function BatakRoom({ table, view, isHost, hostGone, onAction, onL
 
               <div className="bt-middle">
                 {(phase === 'play' || phase === 'trick') &&
-                  view.trick.map((t) => (
+                  view.trick.map((t, k) => (
                     <div
                       key={t.card.uid}
-                      className={`bt-played ${place(t.seat)} ${phase === 'trick' ? `take to-${place(view.took)} ${t.seat === view.took ? 'best' : ''}` : ''}`}
+                      className={`bt-played ${place(t.seat)} ${phase === 'trick' ? `take to-${place(view.took)} ${t.seat === view.took ? 'best' : ''}` : ''} ${t.card.suit === view.trump ? 'trump' : ''}`}
                     >
-                      <DeckCardView face={t.card} scale={0.41} sharp />
+                      {/* gold (the poker outline) = the card that wins now, silver = every other trump */}
+                      <DeckCardView
+                        face={t.card}
+                        scale={0.41}
+                        sharp
+                        className={k === winning(view.trick, view.trump) ? 'pk-mine' : t.card.suit === view.trump ? 'bt-silver' : ''}
+                      />
                     </div>
                   ))}
                 {phase === 'bid' && (

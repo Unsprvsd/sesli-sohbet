@@ -3176,8 +3176,14 @@ button.shop-item:disabled {
     transform: translate(calc(-50% + var(--fx)), calc(-50% + var(--fy)));
   }
 }
+/* a trump on the table: the gold outline of .pk-mine, in silver */
+.deck-card.bt-silver {
+  border-radius: 5px;
+  box-shadow: 0 0 0 1.5px #c9d1dc, 0 0 12px rgba(201, 209, 220, 0.45);
+  transition: box-shadow 0.3s ease;
+}
 /* a full trick: the winning card is bright, then all four go to the winner */
-.bt-played.take:not(.best) {
+.bt-played.take:not(.best):not(.trump) {
   filter: brightness(0.5);
 }
 .bt-played.best {
