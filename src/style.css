@@ -3077,3 +3077,198 @@ button.shop-item:disabled {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* ---------------------------------------------------------------- batak table */
+.bt-board {
+  gap: 6px;
+  overflow-y: auto;
+  container-type: inline-size;
+}
+.bt-rules {
+  align-self: center;
+  max-width: 640px;
+  text-align: center;
+  font-size: 12px;
+}
+.bt-table {
+  flex: 1 0 auto;
+  min-height: 270px;
+  display: grid;
+  grid-template: 'top top top' auto 'left mid right' 1fr 'me me me' auto / minmax(110px, 1fr) minmax(300px, 2fr) minmax(110px, 1fr);
+  gap: 8px;
+  align-items: center;
+  justify-items: center;
+}
+.bt-seat {
+  padding: 5px 12px;
+  gap: 2px;
+}
+.bt-seat.top { grid-area: top; }
+.bt-seat.left { grid-area: left; }
+.bt-seat.right { grid-area: right; }
+.bt-seat.bottom { grid-area: me; }
+/* the bid + trump on the bidder's box */
+.bt-trump {
+  position: absolute;
+  top: -9px;
+  right: -14px;
+  background: #000;
+  border: 1px solid var(--strong);
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.bt-sign {
+  color: var(--strong);
+}
+.bt-sign.hearts,
+.bt-sign.diamonds {
+  color: var(--danger);
+}
+.bt-middle {
+  grid-area: mid;
+  position: relative;
+  width: 100%;
+  min-height: 176px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bt-box {
+  border: 1px solid var(--line-2);
+  background: #000;
+  padding: 12px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.bt-bids {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.bt-bids .btn {
+  padding: 3px 11px;
+}
+.bt-suit {
+  font-size: 16px;
+}
+/* a played card lies on its player's side of the middle; it comes from there */
+.bt-played {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  --x: 0px;
+  --y: 0px;
+  transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y)));
+  animation: bt-play 0.25s ease-out;
+}
+.bt-played.bottom { --y: 45px; --fx: 0px; --fy: 130px; }
+.bt-played.top { --y: -45px; --fx: 0px; --fy: -130px; }
+.bt-played.left { --x: -74px; --fx: -200px; --fy: 0px; }
+.bt-played.right { --x: 74px; --fx: 200px; --fy: 0px; }
+@keyframes bt-play {
+  from {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--fx)), calc(-50% + var(--fy)));
+  }
+}
+/* a full trick: the winning card is bright, then all four go to the winner */
+.bt-played.take:not(.best) {
+  filter: brightness(0.5);
+}
+.bt-played.best {
+  z-index: 1;
+}
+.bt-played.take {
+  animation: bt-take 0.35s ease-in 1.2s forwards;
+}
+.bt-played.to-bottom { --tx: 0px; --ty: 130px; }
+.bt-played.to-top { --tx: 0px; --ty: -130px; }
+.bt-played.to-left { --tx: -200px; --ty: 0px; }
+.bt-played.to-right { --tx: 200px; --ty: 0px; }
+@keyframes bt-take {
+  to {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(0.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bt-played,
+  .bt-played.take {
+    animation: none;
+  }
+}
+.bt-sheet {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.bt-sheet th,
+.bt-sheet td {
+  padding: 1px 12px;
+  text-align: right;
+  font-weight: 400;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bt-sheet th {
+  color: var(--muted);
+}
+.bt-total td {
+  border-top: 1px solid var(--line-2);
+  color: var(--strong);
+  font-weight: 600;
+}
+.bt-board .my-area {
+  padding-top: 0;
+}
+.bt-hand {
+  justify-content: safe center;
+  padding-bottom: 8px; /* room for the cards' glow: no scroll bar */
+  overflow-y: hidden;
+}
+.bt-card {
+  position: relative;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: default;
+  transition: transform 0.12s ease;
+}
+/* the suit once more, readable while the cards overlap (K of spades / K of clubs) */
+.bt-tag {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  background: #000;
+  padding: 0 4px;
+  font-size: 15px;
+  line-height: 18px;
+}
+.bt-card.playable {
+  cursor: pointer;
+}
+.bt-card.playable:hover,
+.bt-card.playable:focus-visible {
+  transform: translateY(-14px);
+}
+.bt-card.blocked {
+  filter: brightness(0.4);
+}
+@container (max-width: 700px) {
+  .bt-table {
+    grid-template-columns: minmax(70px, 1fr) minmax(210px, 2fr) minmax(70px, 1fr);
+  }
+  .bt-seat {
+    min-width: 0;
+    padding: 5px 6px;
+  }
+  .hand.bt-hand .hand-slot + .hand-slot {
+    margin-left: -52px;
+  }
+}

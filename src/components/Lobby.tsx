@@ -3,6 +3,7 @@ import { useLobby } from '../lobby'
 import { useTank } from '../aquarium/useTank'
 import { ufoPid, useUfo } from '../games/useUfo'
 import { useBlackjack } from '../games/useBlackjack'
+import { useBatak } from '../games/useBatak'
 import { usePoker } from '../games/usePoker'
 import { LOOK_PRICE, MAX_FISH, fishPrice } from '../aquarium/tank'
 import {
@@ -36,6 +37,7 @@ import {
 import { APP_NAME, AntIcon, CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
 import GameRoom, { GAMES, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
 import BlackjackRoom from './BlackjackRoom'
+import BatakRoom from './BatakRoom'
 import PokerRoom from './PokerRoom'
 import GiftBox from './GiftBox'
 import { useGifts } from '../useGifts'
@@ -133,6 +135,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onBj,
     sendPk,
     onPk,
+    sendBt,
+    onBt,
     sendMusic,
     onMusic,
   } = useLobby(name, password, srv, lobbyEpoch)
@@ -292,6 +296,20 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     seated: game?.kind === 'poker' ? rawUsers.filter((u) => u.game === game.id) : [],
     send: sendPk,
     listen: onPk,
+    points: gullScore,
+    addScore,
+    setHosting,
+  })
+
+  // --- batak at my table (src/games/useBatak.ts): the opener deals, free seats are bots
+  const bt = useBatak({
+    srv,
+    table: game?.kind === 'batak' ? game.id : null,
+    selfId,
+    pid,
+    seated: game?.kind === 'batak' ? rawUsers.filter((u) => u.game === game.id) : [],
+    send: sendBt,
+    listen: onBt,
     points: gullScore,
     addScore,
     setHosting,
@@ -1411,6 +1429,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               sendAqua={sendAqua}
               onAqua={onAqua}
             />
+          )}
+
+          {game?.kind === 'batak' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+            <BatakRoom table={game} view={bt.view} isHost={bt.isHost} hostGone={bt.hostGone} onAction={bt.doAction} onLeave={() => setGame(null)} myPoints={gullScore} />
           )}
 
           {game?.kind === 'poker' && !(watchView && !watchMini) && !(previewView && !previewMini) && (

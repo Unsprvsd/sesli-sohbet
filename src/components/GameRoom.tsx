@@ -13,6 +13,7 @@ export const GAMES = [
   { kind: 'ufo', name: 'UFO', note: 'card game · 2–6 players' },
   { kind: 'blackjack', name: 'Blackjack', note: 'against the house · 1–6 players' },
   { kind: 'poker', name: 'Poker', note: "texas hold'em · 2–6 players" },
+  { kind: 'batak', name: 'Batak', note: '4 players · bots take the free seats' },
 ] as const
 
 export type GameKind = (typeof GAMES)[number]['kind']
