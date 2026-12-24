@@ -323,7 +323,7 @@ export class DiceTable {
       h.shake += (goal - h.shake) * Math.min(1, dt * (goal > h.shake ? 8 : 1.6))
       // the dice click against each other in the hand: faster shaking = more and louder clicks
       if (h.age > 0.12 && Math.random() < dt * D.rattle * (5 + 24 * h.shake) * (this.values.length > 1 ? 1 : 0.5)) {
-        this.sound.play(Math.random() < 0.8 ? 'die' : 'wall', 0.1 + (0.12 + 0.3 * h.shake) * Math.random(), (h.x / TRAY.w) * 1.2)
+        this.sound.play('shake', 0.2 + (0.15 + 0.5 * h.shake) * Math.random(), (h.x / TRAY.w) * 1.2)
       }
       const lift = Math.min(1, h.age / 0.16), e = lift * lift * (3 - 2 * lift)
       const n = this.values.length, S = 0.35 + h.shake
