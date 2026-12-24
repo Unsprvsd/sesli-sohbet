@@ -6,25 +6,25 @@ import tableUrl from './sounds/table.wav'
 import tableSpots from './sounds/table.json'
 import clickUrl from './sounds/click.wav'
 import clickSpots from './sounds/click.json'
-import shakeUrl from './sounds/shake.wav'
-import shakeSpots from './sounds/shake.json'
 
 /** a hit on the table, on the edge of the tray, die against die, or a rattle in the hand */
-export type Knock = 'table' | 'wall' | 'die' | 'shake'
+export type Knock = 'table' | 'wall' | 'die' | 'shake' | 'shakeLow'
 export type SoundSettings = { volume: number; pitch: number; body: number }
 
 /** a recording with several knocks: [start, length] in seconds; `last` = the one played last */
 type Bank = { url: string; spots: number[][]; last: number }
 const TABLE: Bank = { url: tableUrl, spots: tableSpots, last: -1 }
 const CLICK: Bank = { url: clickUrl, spots: clickSpots, last: -1 }
-const SHAKE: Bank = { url: shakeUrl, spots: shakeSpots, last: -1 }
-/** which recordings a hit plays (at the same time): how much higher and how loud */
-const USE: Record<Knock, { bank: Bank; rate: number; gain: number }[]> = {
+/** which recordings a hit plays (at the same time): how much higher, how loud,
+ *  cut = low tones taken away below this (Hz) */
+const USE: Record<Knock, { bank: Bank; rate: number; gain: number; cut?: number }[]> = {
   table: [{ bank: TABLE, rate: 1, gain: 1 }],
   // the wooden edge: lighter than the table, and you hear the die itself
   wall: [{ bank: TABLE, rate: 1.2, gain: 0.65 }, { bank: CLICK, rate: 0.85, gain: 0.35 }],
   die: [{ bank: CLICK, rate: 1, gain: 0.8 }],
-  shake: [{ bank: SHAKE, rate: 1, gain: 0.8 }],
+  // rattling in the hand: the table knocks, thin and high (the user liked this more than an own recording)
+  shake: [{ bank: TABLE, rate: 2.1, gain: 0.7, cut: 700 }],
+  shakeLow: [{ bank: TABLE, rate: 1.3, gain: 0.75, cut: 150 }],
 }
 
 const loaded = new Map<string, AudioBuffer>()
@@ -32,7 +32,7 @@ let loading: Promise<void> | null = null
 /** fetch + decode the recordings once */
 export function loadKnocks(): Promise<void> {
   loading ??= Promise.all(
-    [TABLE, CLICK, SHAKE].map(async ({ url }) => {
+    [TABLE, CLICK].map(async ({ url }) => {
       const data = await (await fetch(url)).arrayBuffer()
       loaded.set(url, await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data))
     }),
@@ -52,7 +52,7 @@ export function knock(ctx: BaseAudioContext, out: AudioNode, t: number, kind: Kn
   place.pan.value = Math.max(-0.7, Math.min(0.7, pan))
   place.connect(out)
   let left = 0
-  for (const { bank, rate, gain } of USE[kind]) {
+  for (const { bank, rate, gain, cut } of USE[kind]) {
     const buffer = loaded.get(bank.url)
     if (!buffer) continue
     let k = Math.floor(Math.random() * bank.spots.length)
@@ -71,7 +71,10 @@ export function knock(ctx: BaseAudioContext, out: AudioNode, t: number, kind: Kn
     wood.gain.value = (S.body - 1) * 12
     const g = ctx.createGain()
     g.gain.value = gain * Math.pow(f, 1.3)
-    src.connect(dull).connect(wood).connect(g).connect(place)
+    const thin = ctx.createBiquadFilter()
+    thin.type = 'highpass'
+    thin.frequency.value = cut ?? 20
+    src.connect(dull).connect(thin).connect(wood).connect(g).connect(place)
     left++
     src.onended = () => {
       if (!--left) place.disconnect()
