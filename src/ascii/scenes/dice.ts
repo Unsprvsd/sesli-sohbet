@@ -42,9 +42,9 @@ export const DICE = {
   shakeMove: 0.16,
   shakeSpin: 9,
   // sound (src/dice/sound.ts)
-  volume: 0.5,
+  volume: 0.8,
   pitch: 1,
-  body: 1, // how deep / woody the table sounds
+  body: 1, // how deep / woody (1 = as recorded)
   rattle: 1, // clicks while shaking
 }
 applyFinal(DICE, 'dice')

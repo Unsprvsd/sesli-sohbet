@@ -1,73 +1,74 @@
-// DICE SOUNDS — made in the browser (Web Audio), no sound files. Every knock is a very short
-// noise "tick" + a few ringing tones that die out fast. Harder hit = louder and brighter;
-// each one is a little different, so it never sounds like a repeated recording.
+// DICE SOUNDS — real knocks (made with ElevenLabs, cut into single hits by tools/cut_knocks.py).
+// Each hit of a throw plays one of them: harder = louder and brighter, never the same twice
+// in a row, a little higher or lower every time.
+
+import tableUrl from './sounds/table.wav'
+import tableSpots from './sounds/table.json'
 
 export type Knock = 'table' | 'wall' | 'die'
 export type SoundSettings = { volume: number; pitch: number; body: number }
 
-/** tone (Hz), strength, how long it rings (s) */
-const TONES: Record<Knock, [number, number, number][]> = {
-  // a wooden table: deep and dull, with a bit of the die itself on top
-  table: [[185, 0.75, 0.075], [390, 0.45, 0.05], [820, 0.22, 0.03], [2700, 0.12, 0.016]],
-  wall: [[290, 0.5, 0.05], [610, 0.35, 0.035], [1500, 0.2, 0.02], [3100, 0.12, 0.014]],
-  // two dice: a small hard click
-  die: [[2350, 0.32, 0.026], [3900, 0.24, 0.018], [6100, 0.12, 0.011]],
+/** a recording with several knocks: [start, length] in seconds */
+type Bank = { url: string; spots: number[][] }
+const TABLE: Bank = { url: tableUrl, spots: tableSpots }
+/** which recording a hit uses, how much higher it plays, how loud, and the low end taken away (Hz) */
+const USE: Record<Knock, { bank: Bank; rate: number; gain: number; cut: number }> = {
+  table: { bank: TABLE, rate: 1, gain: 1, cut: 20 },
+  wall: { bank: TABLE, rate: 1.3, gain: 0.75, cut: 150 },
+  die: { bank: TABLE, rate: 2.1, gain: 0.7, cut: 700 },
 }
-const TICK: Record<Knock, [number, number]> = { table: [1500, 0.016], wall: [2100, 0.013], die: [4600, 0.008] }
 
-const noises = new WeakMap<BaseAudioContext, AudioBuffer>()
-function noise(ctx: BaseAudioContext) {
-  let b = noises.get(ctx)
-  if (!b) {
-    b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.25), ctx.sampleRate)
-    const d = b.getChannelData(0)
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
-    noises.set(ctx, b)
-  }
-  return b
+const loaded = new Map<string, AudioBuffer>()
+let loading: Promise<void> | null = null
+/** fetch + decode the recordings once */
+export function loadKnocks(): Promise<void> {
+  loading ??= Promise.all(
+    [...new Set(Object.values(USE).map((u) => u.bank.url))].map(async (url) => {
+      const data = await (await fetch(url)).arrayBuffer()
+      loaded.set(url, await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data))
+    }),
+  ).then(
+    () => undefined,
+    () => {
+      loading = null // no sound now; the next table tries again
+    },
+  )
+  return loading
 }
+
+let lastSpot = -1
 
 /** one knock at time t; force 0..1, pan -1 (left) .. 1 (right) */
 export function knock(ctx: BaseAudioContext, out: AudioNode, t: number, kind: Knock, force: number, pan: number, S: SoundSettings) {
+  const { bank, rate, gain, cut } = USE[kind]
+  const buffer = loaded.get(bank.url)
+  if (!buffer) return
   const f = Math.max(0.02, Math.min(1, force))
-  const level = Math.pow(f, 1.25)
-  const tune = S.pitch * (0.93 + Math.random() * 0.14)
+  let k = Math.floor(Math.random() * bank.spots.length)
+  if (k === lastSpot) k = (k + 1) % bank.spots.length
+  lastSpot = k
+  const [start, length] = bank.spots[k]
+  const src = ctx.createBufferSource()
+  src.buffer = buffer
+  src.playbackRate.value = rate * S.pitch * (0.94 + Math.random() * 0.12)
+  // a soft touch is duller, not only quieter
+  const dull = ctx.createBiquadFilter()
+  dull.type = 'lowpass'
+  dull.frequency.value = 1800 + 16000 * f
+  const thin = ctx.createBiquadFilter()
+  thin.type = 'highpass'
+  thin.frequency.value = cut
+  const wood = ctx.createBiquadFilter()
+  wood.type = 'lowshelf'
+  wood.frequency.value = 350
+  wood.gain.value = (S.body - 1) * 12
+  const g = ctx.createGain()
+  g.gain.value = gain * Math.pow(f, 1.3)
   const place = ctx.createStereoPanner()
   place.pan.value = Math.max(-0.7, Math.min(0.7, pan))
-  place.connect(out)
-  const ring = (g: GainNode, peak: number, decay: number) => {
-    g.gain.setValueAtTime(0, t)
-    g.gain.linearRampToValueAtTime(peak, t + 0.0008)
-    g.gain.exponentialRampToValueAtTime(1e-4, t + 0.0008 + decay * 4)
-    g.connect(place)
-    return t + 0.004 + decay * 4
-  }
-  let end = t
-  const [hz, short] = TICK[kind]
-  const src = ctx.createBufferSource()
-  src.buffer = noise(ctx)
-  const band = ctx.createBiquadFilter()
-  band.type = 'bandpass'
-  band.frequency.value = hz * tune * (0.7 + 0.6 * f)
-  band.Q.value = 0.9
-  const tick = ctx.createGain()
-  src.connect(band).connect(tick)
-  src.start(t, Math.random() * 0.12)
-  src.stop(ring(tick, level * 0.9, short))
-  for (const [tone, amount, decay] of TONES[kind]) {
-    const o = ctx.createOscillator()
-    o.frequency.setValueAtTime(tone * tune * 1.06, t)
-    o.frequency.exponentialRampToValueAtTime(tone * tune, t + 0.012)
-    const g = ctx.createGain()
-    // soft hits have less of the high tones
-    const high = tone > 1000 ? 0.35 + 0.65 * f : S.body
-    o.connect(g)
-    o.start(t)
-    const stop = ring(g, Math.max(2e-4, level * amount * high), decay * (0.85 + Math.random() * 0.3))
-    o.stop(stop)
-    end = Math.max(end, stop)
-  }
-  window.setTimeout(() => place.disconnect(), Math.max(0, (end - ctx.currentTime) * 1000) + 200)
+  src.connect(dull).connect(thin).connect(wood).connect(g).connect(place).connect(out)
+  src.onended = () => place.disconnect()
+  src.start(t, start, length)
 }
 
 /** the speaker of one dice table */
@@ -78,7 +79,9 @@ export class DiceSound {
   private ctx: AudioContext | null = null
   private out: GainNode | null = null
   private last = 0
-  constructor(private S: () => SoundSettings) {}
+  constructor(private S: () => SoundSettings) {
+    void loadKnocks()
+  }
 
   play(kind: Knock, force: number, pan: number) {
     const S = this.S()
