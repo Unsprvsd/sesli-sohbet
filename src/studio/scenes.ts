@@ -61,6 +61,7 @@ function studioWaves(fishCv: HTMLCanvasElement, layer: () => WaveLayer | null) {
 }
 import { CARDS, startCards } from '../ascii/scenes/cards'
 import { DECK, startDeck } from '../ascii/scenes/deck'
+import { DICE, startDice } from '../ascii/scenes/dice'
 import { ANTNEST, startAntNest } from '../ascii/scenes/antnest'
 import { ANT, startAnt } from '../ascii/scenes/ant'
 import { ANTV2, startAntV2 } from '../ascii/scenes/antv2'
@@ -312,6 +313,30 @@ export const SCENES: Scene[] = [
     ],
     mount(canvas) {
       return { stop: startDeck(canvas) }
+    },
+  },
+  {
+    id: 'dice',
+    name: 'dice (shake + throw)',
+    where: 'studio only (for the dice games later)',
+    note: 'Hold the mouse on the tray and shake, let go = throw (towards where you were moving). A quick click = a small throw. The numbers are chosen fairly BEFORE the throw, the shaking never changes them. Same lines and glow as the playing cards.',
+    settings: DICE,
+    knobs: [
+      n('count', 'how many dice', 1, 6, 1),
+      ...grp('colours', color('line', 'lines + letters'), color('pip', 'pips'), n('fade', 'paler', 0, 0.8, 0.05)),
+      ...grp('die', n('size', 'die size', 0.5, 1.3, 0.05), n('round', 'round corners', 0, 0.4, 0.02), n('lineWidth', 'line width (px)', 0.5, 3, 0.25),
+        { key: 'pipStyle', label: 'pips', kind: 'choice', options: { 'thin outline (like the cards)': 'outline', 'filled with letters': 'letters', 'outline + letters': 'both' } },
+        n('pipSize', 'pip size', 0.08, 0.26, 0.01)),
+      ...grp('letters on the sides', { key: 'fill', label: 'letters', kind: 'text' }, n('fontSize', 'letter size (px)', 4, 9, 0.5), n('fillBright', 'brightness', 0, 1, 0.02), n('fillGaps', 'left out', 0, 0.8, 0.05)),
+      ...grp('light', n('shade', 'dark sides', 0, 1, 0.05, '0 = every side equally bright'), n('glow', 'glow strength', 0, 3, 0.1), n('glowSize', 'glow size (px)', 0, 14, 0.5)),
+      ...grp('table', n('tilt', 'look from above (degrees)', 30, 80, 1), { key: 'tray', label: 'tray lines', kind: 'bool' }, n('floor', 'floor letters', 0, 1, 0.05, 'the letters under a die show how high it is'),
+        n('sparks', 'sparks on a hit', 0, 2, 0.1)),
+      ...grp('throw', n('gravity', 'gravity', 15, 80, 1, 'less = floats longer'), n('bounce', 'bounce', 0, 0.7, 0.02), n('friction', 'grip of the table', 0.1, 0.9, 0.02), n('speed', 'throw speed', 0.5, 1.6, 0.05)),
+      ...grp('shaking', n('shakeMove', 'rattle', 0, 0.5, 0.02), n('shakeSpin', 'spin', 0, 20, 0.5)),
+    ],
+    mount(canvas) {
+      const d = startDice(canvas)
+      return { stop: d.stop, actions: { 'throw': () => d.roll() } }
     },
   },
   {
