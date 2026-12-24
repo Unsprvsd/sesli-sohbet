@@ -12,12 +12,12 @@ import { hash, edgeChar } from './antShared'
 import { crystalRgb, drawFloorGlow, mossLights } from './antlook_light'
 import { makeBeamFossils, setBeamFossilFx, drawBeamSparkles, type BeamFossilFx } from './antlook_beam_fossils'
 import { brickWall, drawLanterns, drawSilhouette, type DetailOpts } from './antlook_details'
-import { ANT_FLAGS, packBits, unpackBits, type NestSave } from '../../antfarm/nestSave'
+import { ANT_FLAGS, packBits, unpackBits, type NestDelta, type NestSave, type SavedAnt } from '../../antfarm/nestSave'
 import { ANTV2, AntV2, Sparks, antV2Font, antV2Length, drawAntV2At, type Proj } from './antv2'
 import { newStats, newWall, stepBrain, type BrainAnt, type NestWorld } from './antbrain'
 import { BugV2 } from './antbug'
 import { COMBAT, bugBusy, makeFighter, stepCombat, type Fighter } from './antcombat'
-import { NestWall, WallLine } from './nestwall'
+import { NestWall, WallLine, type Spot } from './nestwall'
 import { NestTiles, tileDistances } from './nesttiles'
 import { WaterSim } from './nestwater'
 import { NESTPLANTS, drawNestPlants } from './nestplants'
@@ -519,7 +519,7 @@ const lineChar = (dx: number, dy: number) =>
   Math.abs(dx) > 2 * Math.abs(dy) ? '-' : Math.abs(dy) > 2 * Math.abs(dx) ? '|' : dx * dy > 0 ? '\\' : '/'
 
 /** an ant in the nest = the brain's ant (antbrain.ts) + the queen's sparkles, which are only looks */
-type NestAnt = BrainAnt & { sparks?: Sparks; rh?: number; wasBaby?: boolean; ate?: boolean; fighter?: Fighter; bugMode?: 'eat' | 'search' | 'leave' | 'hunt'; searched?: number; leaveX?: number; huntLast?: [number, number]; huntN?: number; noHuntUntil?: number; alpha?: number; dead?: boolean; knock?: number; knockDir?: 1 | -1 } // rh = the ant's own random number (0..1): its role comes from it
+type NestAnt = BrainAnt & { id?: number; seen?: { spot: Spot; act: string; t: number }; sparks?: Sparks; rh?: number; wasBaby?: boolean; ate?: boolean; fighter?: Fighter; bugMode?: 'eat' | 'search' | 'leave' | 'hunt'; searched?: number; leaveX?: number; huntLast?: [number, number]; huntN?: number; noHuntUntil?: number; alpha?: number; dead?: boolean; knock?: number; knockDir?: 1 | -1 } // rh = the ant's own random number (0..1): its role comes from it
 /** the tile world of one panel: the grid the ants walk on, the water, and (in dig mode) what the colony digs now */
 type TW = {
   tiles: NestTiles
@@ -1219,7 +1219,7 @@ function glowCells(a: Anim, sx: number, sy: number, r: number): [number, number]
 const SAVED_KEYS = ['clock', 'goal', 'goalsDone', 'nextId', 'planAt', 'delivered', 'dugCells', 'antSeq', 'spawnAt', 'food', 'foodSeq', 'stack', 'stored', 'queen', 'nursery', 'cnt', 'qGoal', 'qCheckAt', 'queenMoves'] as const
 
 /** `farm` = the app's ant farm: go on with a saved nest, and how much the canvas is stretched on the screen */
-export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; digStart?: number; oneRoom?: boolean }, farm?: { save?: NestSave | null; stretch?: () => number }) {
+export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; digStart?: number; oneRoom?: boolean }, farm?: { save?: NestSave | null; stretch?: () => number; mirror?: boolean }) {
   reelDigStart = reel?.digStart ?? null
   const ctx = canvas.getContext('2d')!
   const S = ANTNEST
@@ -1387,10 +1387,12 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     tw.rand = rng(S.seed * 131 + 7 + Math.floor(tw.clock * 10)) // (not the same plans as at the very start again)
     tw.rand2 = rng(S.seed * 7 + 1 + Math.floor(tw.clock * 10))
   }
+  let antIds = 1
   /** the saved ants stand on the wall again, where they were */
   const restoreAnts = (a: Anim, tw: TW, list: NestSave['ants']) => {
     const Heff = (S.antSize * a.u) / antV2Length()
     for (const s of list) {
+      if (s.id !== undefined) antIds = Math.max(antIds, s.id + 1)
       const spot = a.hold!.wall.near(s.x, s.y, s.up) ?? a.hold!.wall.near(tw.entX, (tw.tiles.skyRows - 0.5) * tw.tiles.lh, [0, -1])
       if (!spot) continue
       const queen = s.is.includes('q')
@@ -1398,7 +1400,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
       ant.queen = queen
       ant.grow = s.grow
       ant.place(0, 0, s.dir > 0 ? 0 : Math.PI, Heff)
-      const na: NestAnt = { ant, surf: new WallLine(spot, 0), target: 0, dir: s.dir, wait: Math.random(), home: queen ? [-a.u * 4, a.u * 4] : null, route: null, trip: queen || s.is.includes('b') ? 1e9 : Math.random() * 2, anchor: 0, px: 0, py: 0, rh: s.rh, growT: s.growT }
+      const na: NestAnt = { ant, surf: new WallLine(spot, 0), target: 0, dir: s.dir, wait: Math.random(), home: queen ? [-a.u * 4, a.u * 4] : null, route: null, trip: queen || s.is.includes('b') ? 1e9 : Math.random() * 2, anchor: 0, px: 0, py: 0, rh: s.rh, growT: s.growT, id: s.id }
       for (const [k, name] of Object.entries(ANT_FLAGS)) na[name] = s.is.includes(k)
       if (na.baby) na.grow = s.grow
       a.ants.push(na)
@@ -1408,15 +1410,104 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   const save = (): NestSave | null => {
     const a = anims[0], tw = digTW
     if (!farm || !a || !tw || a.tw !== tw || !W || !H || savedAnts) return null
-    const r2 = (v: number) => Math.round(v * 100) / 100
-    const ants = a.ants.filter((n) => !n.dead).map((n) => {
-      const p = n.surf.at(n.ant.x)
-      let is = n.ant.queen ? 'q' : ''
-      for (const [k, name] of Object.entries(ANT_FLAGS)) if (n[name]) is += k
-      return { x: r2(p.x), y: r2(p.y), up: [r2(p.ux), r2(p.uy)] as [number, number], dir: n.dir, rh: n.rh, is, grow: r2(n.ant.grow), growT: n.growT === undefined ? undefined : r2(n.growT) }
-    })
     const T = tw.tiles
-    return { v: 1, w: W, h: H, cw: T.cw, cols: T.cols, rows: T.rows, open: packBits(T.open), water: packBits(T.water), ants, tw: Object.fromEntries(SAVED_KEYS.map((k) => [k, tw[k]])) }
+    return { v: 1, w: W, h: H, cw: T.cw, cols: T.cols, rows: T.rows, open: packBits(T.open), water: packBits(T.water), ants: antsNow(a), tw: Object.fromEntries(SAVED_KEYS.map((k) => [k, tw[k]])) }
+  }
+  const r2 = (v: number) => Math.round(v * 100) / 100
+  const antsNow = (a: Anim): SavedAnt[] => (a.ants as NestAnt[]).filter((n) => !n.dead).map((n) => {
+    const p = n.surf.at(n.ant.x)
+    let is = n.ant.queen ? 'q' : ''
+    for (const [k, name] of Object.entries(ANT_FLAGS)) if (n[name]) is += k
+    const act = n.act === 'groom' || n.act === 'feed' || n.act === 'eat' ? 'g' : n.act === 'dig' || n.act === 'pick' || n.act === 'pickEgg' ? 'd' : n.act === 'greet' || (n.act === 'meet' && n.touch) ? 't' : ''
+    return { id: (n.id ??= antIds++), x: r2(p.x), y: r2(p.y), up: [r2(p.ux), r2(p.uy)], dir: Math.cos(n.ant.heading) >= 0 ? 1 : -1, rh: n.rh, is, grow: r2(n.ant.grow), growT: n.growT === undefined ? undefined : r2(n.growT), act: act || undefined }
+  })
+
+  // ---- the others watch (the nest runs in ONE browser, src/antfarm/nestEngine.ts)
+  let sent: { open: Uint8Array; water: Uint8Array; tw: string } | null = null
+  const WATCHED = ['delivered', 'food', 'stack', 'queen', 'nursery', 'dugCells', 'goalsDone', 'cnt'] as const
+  /** what changed since the last call (the first call only remembers the state) */
+  const takeDelta = (): NestDelta | null => {
+    const a = anims[0], tw = digTW
+    if (!a || !tw || a.tw !== tw || savedAnts) return null
+    const T = tw.tiles, d: NestDelta = { o: [], w: [], a: antsNow(a) }
+    if (!sent) sent = { open: T.open.slice(), water: T.water.slice(), tw: '' }
+    for (let i = 0; i < T.open.length; i++) {
+      if (T.open[i] !== sent.open[i]) { d.o.push(i); sent.open[i] = T.open[i] }
+      if (T.water[i] !== sent.water[i]) { d.w.push(i); sent.water[i] = T.water[i] }
+    }
+    const data = JSON.stringify(Object.fromEntries(WATCHED.map((k) => [k, tw[k]])))
+    if (data !== sent.tw) { sent.tw = data; d.tw = JSON.parse(data) }
+    return d
+  }
+  /** mirror: take over what changed in the nest that runs somewhere else */
+  const applyDelta = (d: NestDelta) => {
+    const a = anims[0], tw = digTW
+    if (!a || !tw || !a.hold || savedAnts) return false
+    const T = tw.tiles
+    for (const i of d.o) if (T.dig(i)) { tw.walk[i] = 1; tw.rev++ }
+    for (const i of d.w) if (T.open[i]) { T.setWater(i, !T.water[i]); tw.wrev++ }
+    if (d.tw) for (const k of WATCHED) if (d.tw[k] !== undefined) (tw as unknown as Record<string, unknown>)[k] = d.tw[k]
+    const byId = new Map((a.ants as NestAnt[]).map((n) => [n.id, n]))
+    for (const s of d.a) {
+      let n = byId.get(s.id)
+      if (!n) {
+        restoreAnts(a, tw, [s])
+        n = a.ants[a.ants.length - 1] as NestAnt | undefined
+        if (!n || n.id !== s.id) continue
+      }
+      byId.delete(s.id)
+      const spot = a.hold.wall.near(s.x, s.y, s.up)
+      if (spot) n.seen = { spot, act: s.act ?? '', t: 0 }
+      n.dir = s.dir
+      n.ant.grow = s.grow
+      for (const [k, name] of Object.entries(ANT_FLAGS)) n[name] = s.is.includes(k)
+    }
+    for (const n of byId.values()) a.ants.splice(a.ants.indexOf(n), 1)
+    return true
+  }
+  /** mirror: an ant walks along the wall to where it was last seen; without news it rests and cleans itself now and then */
+  const stepMirror = (a: Anim, na: NestAnt, dt: number) => {
+    const ant = na.ant, bodyL = S.antSize * a.u, Heff = bodyL / antV2Length()
+    if (na.slip) { const k = Math.exp(-dt * 7); na.slip = Math.hypot(...na.slip) < 0.05 ? undefined : [na.slip[0] * k, na.slip[1] * k] }
+    const seen = na.seen
+    if (seen) seen.t += dt
+    let act = seen?.act ?? ''
+    if (!seen || seen.t > 4) {
+      na.wait -= dt
+      if (na.wait < 0) na.wait = 6 + Math.random() * 14
+      act = na.wait < 3 && !na.food && !na.egg && !na.carry ? 'g' : ''
+    }
+    ant.groom += ((act === 'g' ? 1 : 0) - ant.groom) * Math.min(1, dt * 5)
+    ant.dig += ((act === 'd' ? 1 : 0) - ant.dig) * Math.min(1, dt * 6)
+    ant.chat += ((act === 't' ? 1 : 0) - ant.chat) * Math.min(1, dt * 4)
+    if (!seen || !(na.surf instanceof WallLine)) { ant.rest(dt, Heff); return }
+    const L = seen.spot.loop
+    let by = Infinity
+    if (na.surf.loop === L) {
+      by = (((seen.spot.s - na.surf.spot(ant.x).s) % L.len) + L.len) % L.len
+      if (by > L.len / 2) by -= L.len
+    }
+    if (Math.abs(by) > bodyL * 14) {
+      // it dropped from a ceiling, or it is far away: over there at once, the picture glides after it
+      const p = na.surf.at(ant.x), o = na.slip ?? [0, 0]
+      na.surf = new WallLine(seen.spot, ant.x)
+      const q = na.surf.at(ant.x)
+      na.slip = [o[0] + p.x - q.x, o[1] + p.y - q.y]
+      ant.rest(dt, Heff)
+      return
+    }
+    if (Math.abs(by) < bodyL * 0.12) { ant.rest(dt, Heff); return }
+    const full = S.antSpeed * S.routeSpeed * ant.m.speed
+    ant.walkTo(dt, Heff, ant.x + by, 0, Math.min(full * 2.5, Math.max(full * 0.35, Math.abs(by) / 0.45)), bodyL * 0.1)
+  }
+  /** mirror: nothing happens by itself here, only the picture follows */
+  const tickMirror = (a: Anim, dt: number) => {
+    const tw = a.tw
+    if (!tw || !tw.digging) return
+    tw.clock += dt
+    a.repaint?.(tw.tiles.takeDirty())
+    if (savedAnts && a.hold) { const list = savedAnts; savedAnts = null; restoreAnts(a, tw, list) }
+    newWallIfDug(a, tw)
   }
 
   /** a new worker: it stands on the ground near the entrance and walks in (the brain plans its first trip at once) */
@@ -1714,6 +1805,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   /** one frame of the dig world: water steps (20 / s), goals, a fresh wall line for the ants */
   const tickDig = (a: Anim, dt: number) => {
     const tw = a.tw
+    if (farm?.mirror) { tickMirror(a, dt); return }
     if (!tw || !tw.digging) return
     tw.clock += dt
     if (tw.sim && S.waterFlows) {
@@ -1746,6 +1838,10 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
         if (!tw.goal) tw.planAt = tw.clock + 2 // nothing fits now: try again soon
       } else tw.planAt = tw.clock + 1
     }
+    newWallIfDug(a, tw)
+  }
+  /** the tiles changed: a fresh wall line for the ants (at most 4 times a second) */
+  const newWallIfDug = (a: Anim, tw: TW) => {
     const hold = a.hold
     if (hold && (tw.fieldRev !== tw.rev || tw.fieldW !== tw.wrev) && tw.clock - tw.fieldT >= 0.25) {
       tw.fieldRev = tw.rev
@@ -2515,7 +2611,8 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   /** one ant: the brain (antbrain.ts) decides and moves its body; here only the queen's sparkles, which are looks */
   const stepAnt = (a: Anim, na: NestAnt, dt: number) => {
     if (!a.world) return
-    stepBrain(a.world, na, dt, S, dbg)
+    if (farm?.mirror) stepMirror(a, na, dt)
+    else stepBrain(a.world, na, dt, S, dbg)
     const ant = na.ant
     if (ant.queen) {
       // sparkles rise off her back, away from the floor
@@ -3060,6 +3157,16 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     setIdle: (on: boolean) => { idle = on },
     /** the farm: everything needed to go on after a page reload (null = not ready yet) */
     save,
+    /** the farm: news for the screens that watch / take them over (mirror) */
+    takeDelta,
+    applyDelta,
+    /** the farm: `sec` seconds without a picture (also builds the nest while its canvas was never on screen) */
+    live: (sec: number) => {
+      if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize()
+      if (!W || !H) return
+      if (!anims.length || !digTW) maybeBuild(performance.now() / 1000)
+      for (let i = 0; i < Math.max(1, Math.round((sec * speedMul) / 0.05)); i++) for (const a of anims) { tickDig(a, 0.05); for (const na of a.ants) stepAnt(a, na, 0.05) }
+    },
     /** the numbers for the tests / the farm view (food on the ground, in the store, ants, babies ...) */
     report,
     /** one egg next to the queen (the nurses carry it to the nursery like a laid one); false if there is no queen yet / an egg waits already */

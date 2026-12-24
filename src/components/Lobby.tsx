@@ -53,6 +53,7 @@ import Shop from './Shop'
 import FishList from './FishList'
 import { useLook } from '../aquarium/useLook'
 import { useFarm } from '../antfarm/useFarm'
+import { useNest } from '../antfarm/useNest'
 import { BOOST_PRICE, FOOD_PRICE, QUEEN_PRICE } from '../antfarm/farm'
 import MusicBox from './MusicBox'
 import { useMusic } from '../music/useMusic'
@@ -141,6 +142,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onBt,
     sendTb,
     onTb,
+    sendNest,
+    onNest,
     sendMusic,
     onMusic,
   } = useLobby(name, password, srv, lobbyEpoch)
@@ -524,6 +527,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const { look, setLook } = useLook({ srv, users, sendAqua, onAqua })
   // the ant farm: made with + in Environments, empty until someone buys a queen
   const { farm, create: createFarm, addQueen, addFood, boost } = useFarm({ srv, users, sendAqua, onAqua })
+  // the nest itself runs in the admin's browser, everyone else watches it
+  useNest({ srv, farm, users, selfId, isAdmin, inside: env === 'antfarm', send: sendNest, listen: onNest })
   const [envPicker, setEnvPicker] = useState(false)
   const openFarm = () => {
     if (!farm.made) createFarm()
@@ -1432,7 +1437,6 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               env={env}
               tank={tank}
               farm={farm}
-              farmKey={srv}
               seed={shownSeed}
               adminOnline={adminOnline}
               others={users.filter((u) => u.env === env && u.id !== selfId).map((u) => u.name)}
@@ -1648,7 +1652,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                   },
                   boost: {
                     price: BOOST_PRICE,
-                    whyNot: !farm.queenAt ? 'buy a queen first' : gullScore < BOOST_PRICE ? `you need ${BOOST_PRICE} points (you have ${gullScore})` : '',
+                    whyNot: !farm.queenAt ? 'buy a queen first' : !adminOnline ? 'the admin is not here: the colony rests' : gullScore < BOOST_PRICE ? `you need ${BOOST_PRICE} points (you have ${gullScore})` : '',
                     buy: () => {
                       if (!farm.queenAt || scoreNowRef.current < BOOST_PRICE) return
                       addScore(-BOOST_PRICE)

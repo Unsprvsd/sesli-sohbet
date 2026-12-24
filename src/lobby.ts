@@ -16,6 +16,7 @@ import { isBjMsg, type BjListener, type BjMsg } from './games/useBlackjack'
 import { isPkMsg, type PkListener, type PkMsg } from './games/usePoker'
 import { isBtMsg, type BtListener, type BtMsg } from './games/useBatak'
 import { isTbMsg, type TbListener, type TbMsg } from './games/useTable'
+import { isNestMsg, type NestListener, type NestMsg } from './antfarm/nestMsg'
 import { isMusicMsg, type MusicListener, type MusicMsg } from './music/useMusic'
 
 // What every user shares with everyone else.
@@ -269,6 +270,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
   const btListenersRef = useRef(new Set<BtListener>())
   const tbActionRef = useRef<MessageAction<TbMsg> | null>(null)
   const tbListenersRef = useRef(new Set<TbListener>())
+  const nestActionRef = useRef<MessageAction<NestMsg> | null>(null)
+  const nestListenersRef = useRef(new Set<NestListener>())
   const musicActionRef = useRef<MessageAction<MusicMsg> | null>(null)
   const musicListenersRef = useRef(new Set<MusicListener>())
   /** lobby user id → their connections (peer ids), for messages to one person only */
@@ -355,6 +358,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     btActionRef.current = btAction
     const tbAction = room.makeAction<TbMsg>('tb')
     tbActionRef.current = tbAction
+    const nestAction = room.makeAction<NestMsg>('nest')
+    nestActionRef.current = nestAction
     const musicAction = room.makeAction<MusicMsg>('music')
     musicActionRef.current = musicAction
     peersOfRef.current = (userId) => room.getUsers()[userId]?.peerIds ?? []
@@ -430,6 +435,10 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
         if (!isTbMsg(data)) return
         for (const fn of tbListenersRef.current) fn(data, ctx.userId)
       }),
+      nestAction.onMessage((data, ctx) => {
+        if (!isNestMsg(data)) return
+        for (const fn of nestListenersRef.current) fn(data, ctx.userId)
+      }),
       room.onError((e) => {
         if (e.code === 'decrypt-failed') {
           setDecryptFailed(true)
@@ -464,6 +473,7 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
       ufoActionRef.current = null
       btActionRef.current = null
       tbActionRef.current = null
+      nestActionRef.current = null
       musicActionRef.current = null
       room.leave()
     }
@@ -607,6 +617,23 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     }
   }, [])
 
+  /** Ant farm nest: send a message. With `to` (a lobby user id) only that person gets it (their cards). */
+  const sendNest = useCallback((msg: NestMsg, to?: string) => {
+    if (to) {
+      const peers = peersOfRef.current(to)
+      if (!peers.length) return
+      nestActionRef.current?.send(msg, { target: peers }).catch(() => {})
+    } else nestActionRef.current?.send(msg).catch(() => {})
+  }, [])
+
+  /** Ant farm nest: listen for messages from others. Returns "stop listening". */
+  const onNest = useCallback((fn: NestListener) => {
+    nestListenersRef.current.add(fn)
+    return () => {
+      nestListenersRef.current.delete(fn)
+    }
+  }, [])
+
   /** Music bot: send a room's music state to everyone. */
   const sendMusic = useCallback((msg: MusicMsg) => {
     musicActionRef.current?.send(msg).catch(() => {})
@@ -629,6 +656,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     onBt,
     sendTb,
     onTb,
+    sendNest,
+    onNest,
     sendUfo,
     onUfo,
     sendBj,

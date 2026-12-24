@@ -4,6 +4,8 @@
 // carries stays in its jaws.
 
 export type SavedAnt = {
+  id?: number // the same ant on every screen
+  act?: string // what it does now (only for the others' screens): g groom, d dig, t talk
   x: number; y: number; up: [number, number] // place on the wall + the side of the wall
   dir: 1 | -1
   rh?: number
@@ -40,6 +42,14 @@ export function unpackBits(s: string, n: number): Uint8Array | null {
   const out = new Uint8Array(n)
   for (let i = 0; i < n; i++) out[i] = (b.charCodeAt(i >> 3) >> (i & 7)) & 1
   return out
+}
+
+/** what changed since the last one, for the screens that watch (the nest itself runs in the admin's browser) */
+export type NestDelta = {
+  o: number[] // newly dug cells
+  w: number[] // cells where water came or went
+  a: SavedAnt[] // every ant
+  tw?: Record<string, unknown> // food, eggs, queen ... if something changed
 }
 
 /** what the farm view keeps with it: when this nest began, which food was already put down */
