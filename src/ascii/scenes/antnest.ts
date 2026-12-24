@@ -12,6 +12,7 @@ import { hash, edgeChar } from './antShared'
 import { crystalRgb, drawFloorGlow, mossLights } from './antlook_light'
 import { makeBeamFossils, setBeamFossilFx, drawBeamSparkles, type BeamFossilFx } from './antlook_beam_fossils'
 import { brickWall, drawLanterns, drawSilhouette, type DetailOpts } from './antlook_details'
+import { ANT_FLAGS, packBits, unpackBits, type NestSave } from '../../antfarm/nestSave'
 import { ANTV2, AntV2, Sparks, antV2Font, antV2Length, drawAntV2At, type Proj } from './antv2'
 import { newStats, newWall, stepBrain, type BrainAnt, type NestWorld } from './antbrain'
 import { BugV2 } from './antbug'
@@ -972,6 +973,7 @@ function worldOf(h: WallHold, u: number, tw: TW, ants: () => BrainAnt[], digOn: 
       if (--p.n <= 0) tw.food.splice(tw.food.indexOf(p), 1)
       return true
     },
+    putBack: (x) => { dropFoodAt(tw, x, 1); tw.cnt.dropped-- }, // (the same unit, not a new one)
     storeSpot: () => (digOn ? storeStand(tw, ants()) : null),
     storeFood: () => {
       if (!tw.stack) return
@@ -1026,6 +1028,13 @@ function worldOf(h: WallHold, u: number, tw: TW, ants: () => BrainAnt[], digOn: 
       return true
     },
     nurserySpot: () => (digOn ? nurseryStand(tw, ants()) : null),
+    eggBack: () => {
+      if (tw.carriedEggs <= 0) return
+      const Q = tw.queen, q = ants().find((n) => n.ant.queen)
+      tw.carriedEggs--
+      Q.eggs++
+      if (q && !Q.egg) { const p = q.surf.at(q.ant.x - q.dir * ANTNEST.antSize * u * q.ant.m.size * 0.9); Q.egg = [p.x, p.y] }
+    },
     placeEgg: () => {
       if (tw.carriedEggs <= 0) return
       if (!tw.nursery || tw.nursery.bad) nurseryStand(tw, ants())
@@ -1206,7 +1215,11 @@ function glowCells(a: Anim, sx: number, sy: number, r: number): [number, number]
 
 /** Runs the nest study on a canvas (sized by CSS). */
 /** `reel` = only the marketing reel: its own pixel density, the growth the dig world starts at, and a picture every frame */
-export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; digStart?: number; oneRoom?: boolean }) {
+/** the parts of the dig world that are plain data and can be kept as they are (see NestSave) */
+const SAVED_KEYS = ['clock', 'goal', 'goalsDone', 'nextId', 'planAt', 'delivered', 'dugCells', 'antSeq', 'spawnAt', 'food', 'foodSeq', 'stack', 'stored', 'queen', 'nursery', 'cnt', 'qGoal', 'qCheckAt', 'queenMoves'] as const
+
+/** `farm` = the app's ant farm: go on with a saved nest, and how much the canvas is stretched on the screen */
+export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; digStart?: number; oneRoom?: boolean }, farm?: { save?: NestSave | null; stretch?: () => number }) {
   reelDigStart = reel?.digStart ?? null
   const ctx = canvas.getContext('2d')!
   const S = ANTNEST
@@ -1220,13 +1233,16 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   let anims: Anim[] = []
   const antCache = new Map<string, { ants: NestAnt[]; hold: WallHold }>()
   let cw = 3, lh = 5
+  /** a saved nest that waits: first the tiles are put back (ensureDig), then the ants (syncAnts) */
+  let savedTiles: NestSave | null = farm?.save ?? null, savedAnts: NestSave['ants'] | null = farm?.save?.ants ?? null
+  const dprNow = () => reel?.dpr ?? (window.devicePixelRatio || 1) * (farm?.stretch?.() ?? 1)
 
   const resize = () => {
     W = canvas.clientWidth
     H = canvas.clientHeight
-    dpr = reel?.dpr ?? (window.devicePixelRatio || 1)
-    canvas.width = stat.width = W * dpr
-    canvas.height = stat.height = H * dpr
+    dpr = dprNow()
+    canvas.width = stat.width = Math.round(W * dpr)
+    canvas.height = stat.height = Math.round(H * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     sctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     lastKey = ''
@@ -1345,8 +1361,62 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     const first = reel?.oneRoom ? shallowStart(base, Math.min(gw, ph) / 100) : base // reel: one small room just under the ground
     const r = tilesOf(first, digStartOf(base), gw, ph)
     const tw = newTW(r.tiles, r.crys, base.entX, base.top, true, key, r.amount)
+    if (savedTiles) restoreTiles(tw, savedTiles)
+    savedTiles = null
     tw.sim = new WaterSim(r.tiles.cols, r.tiles.rows, r.tiles.open, r.tiles.water, S.seed * 17 + 3)
     return (digTW = tw)
+  }
+
+  /** put a saved nest back into a fresh dig world (before the water and the ants start) */
+  const restoreTiles = (tw: TW, s: NestSave) => {
+    const T = tw.tiles, n = T.cols * T.rows
+    const open = s.cols === T.cols && s.rows === T.rows ? unpackBits(s.open, n) : null
+    const water = open && unpackBits(s.water, n)
+    if (!open || !water) { savedAnts = null; return } // another grid (letter size changed): a new nest
+    for (let i = 0; i < n; i++) {
+      T.open[i] = open[i]
+      T.water[i] = open[i] ? water[i] : 0
+      if (open[i]) { T.stone[i] = 0; tw.crys[i] = 0; tw.walk[i] = 1 } else if (i >= T.skyRows * T.cols) tw.walk[i] = 0
+    }
+    for (const k of SAVED_KEYS) if (s.tw[k] !== undefined) (tw as unknown as Record<string, unknown>)[k] = structuredClone(s.tw[k])
+    // the places are looked at again, the jobs that were on their way are given out again
+    for (const p of [tw.stack, tw.nursery]) if (p) { p.rev = -1; p.wrev = -1 }
+    tw.queen.feedReserved = s.ants.some((a) => a.is.includes('n') && a.is.includes('o')) // (food on its way to the queen)
+    tw.queen.eggReserved = false
+    tw.carriedEggs = s.ants.filter((a) => a.is.includes('g')).length
+    tw.rand = rng(S.seed * 131 + 7 + Math.floor(tw.clock * 10)) // (not the same plans as at the very start again)
+    tw.rand2 = rng(S.seed * 7 + 1 + Math.floor(tw.clock * 10))
+  }
+  /** the saved ants stand on the wall again, where they were */
+  const restoreAnts = (a: Anim, tw: TW, list: NestSave['ants']) => {
+    const Heff = (S.antSize * a.u) / antV2Length()
+    for (const s of list) {
+      const spot = a.hold!.wall.near(s.x, s.y, s.up) ?? a.hold!.wall.near(tw.entX, (tw.tiles.skyRows - 0.5) * tw.tiles.lh, [0, -1])
+      if (!spot) continue
+      const queen = s.is.includes('q')
+      const ant = new AntV2()
+      ant.queen = queen
+      ant.grow = s.grow
+      ant.place(0, 0, s.dir > 0 ? 0 : Math.PI, Heff)
+      const na: NestAnt = { ant, surf: new WallLine(spot, 0), target: 0, dir: s.dir, wait: Math.random(), home: queen ? [-a.u * 4, a.u * 4] : null, route: null, trip: queen || s.is.includes('b') ? 1e9 : Math.random() * 2, anchor: 0, px: 0, py: 0, rh: s.rh, growT: s.growT }
+      for (const [k, name] of Object.entries(ANT_FLAGS)) na[name] = s.is.includes(k)
+      if (na.baby) na.grow = s.grow
+      a.ants.push(na)
+    }
+  }
+  /** everything that is needed to go on later; null = there is no dig world yet */
+  const save = (): NestSave | null => {
+    const a = anims[0], tw = digTW
+    if (!farm || !a || !tw || a.tw !== tw || !W || !H || savedAnts) return null
+    const r2 = (v: number) => Math.round(v * 100) / 100
+    const ants = a.ants.filter((n) => !n.dead).map((n) => {
+      const p = n.surf.at(n.ant.x)
+      let is = n.ant.queen ? 'q' : ''
+      for (const [k, name] of Object.entries(ANT_FLAGS)) if (n[name]) is += k
+      return { x: r2(p.x), y: r2(p.y), up: [r2(p.ux), r2(p.uy)] as [number, number], dir: n.dir, rh: n.rh, is, grow: r2(n.ant.grow), growT: n.growT === undefined ? undefined : r2(n.growT) }
+    })
+    const T = tw.tiles
+    return { v: 1, w: W, h: H, cw: T.cw, cols: T.cols, rows: T.rows, open: packBits(T.open), water: packBits(T.water), ants, tw: Object.fromEntries(SAVED_KEYS.map((k) => [k, tw[k]])) }
   }
 
   /** a new worker: it stands on the ground near the entrance and walks in (the brain plans its first trip at once) */
@@ -1393,6 +1463,11 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   const syncAnts = (a: Anim) => {
     const tw = a.tw
     if (!tw || !tw.digging || !a.hold) return
+    if (savedAnts) {
+      const list = savedAnts
+      savedAnts = null
+      restoreAnts(a, tw, list)
+    }
     const want = Math.max(0, Math.round(S.ants))
     const workers = a.ants.filter((n) => !n.ant.queen)
     if (S.surfaceStart) {
@@ -1663,7 +1738,9 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
       if (tw.noFaceSince >= 0 && tw.clock - tw.noFaceSince > 8) { tw.goal = null; tw.goalsDone++; tw.noFaceSince = -1 }
     }
     if (!tw.goal && tw.clock >= tw.planAt) {
-      if (growthWanted(grid, a.ants.length, S.cellsPerAnt)) {
+      // more room for the ants, or for something that has no place yet (food on the ground, an egg)
+      const noRoom = (tw.queen.eggs > 0 && !nurseryStand(tw, a.ants)) || (tw.food.length > 0 && !storeStand(tw, a.ants))
+      if (noRoom || growthWanted(grid, a.ants.length, S.cellsPerAnt)) {
         tw.goal = planRoomGoal(grid, tw.rand, goalOpts(tw), tw.nextId++)
         if (!tw.goal && S.surfaceStart && tw.goalsDone === 0) tw.goal = firstGoal(tw, tw.nextId++)
         if (!tw.goal) tw.planAt = tw.clock + 2 // nothing fits now: try again soon
@@ -1696,6 +1773,8 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     const bev = S.bevel * Math.sqrt(zs), rimP = S.rim * Math.sqrt(zs) // grow slower than the zoom: rooms stay calm up close
     sctx.font = `${S.fontSize}px ${font}`
     cw = sctx.measureText('M').width || S.fontSize * 0.6
+    // the farm: the cells keep their size (the measured one can change a little with the screen's zoom)
+    if (farm) cw = savedTiles?.cw ?? digTW?.tiles.cw ?? cw
     lh = S.fontSize
     const cols = Math.floor(pw / cw), rows = Math.floor(ph / lh)
     if (cols < 2 || rows < 2) return anim
@@ -2236,9 +2315,13 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     S.camY = Math.min(1 - 0.5 / z, Math.max(0.5 / z, S.camY))
     return { z, vx: S.camX * W - W / (2 * z), vy: S.camY * H - H / (2 * z) }
   }
-  const onDbl = (e: MouseEvent) => {
+  /** the mouse in nest-view px (the canvas may be stretched on the screen) */
+  const mouseAt = (e: MouseEvent): [number, number] => {
     const r = canvas.getBoundingClientRect()
-    const mx = e.clientX - r.left, my = e.clientY - r.top
+    return [((e.clientX - r.left) * W) / (r.width || 1), ((e.clientY - r.top) * H) / (r.height || 1)]
+  }
+  const onDbl = (e: MouseEvent) => {
+    const [mx, my] = mouseAt(e)
     if (S.view === 'one') {
       S.camX = mx / W
       S.camY = my / H
@@ -2253,8 +2336,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   const onWheel = (e: WheelEvent) => {
     if (S.view !== 'zoom' && S.view !== 'one') return
     e.preventDefault()
-    const r = canvas.getBoundingClientRect()
-    const mx = e.clientX - r.left, my = e.clientY - r.top
+    const [mx, my] = mouseAt(e)
     const v: View = S.view === 'one' ? { z: 1, vx: 0, vy: 0 } : viewOf()
     const wx = v.vx + mx / v.z, wy = v.vy + my / v.z
     const z = Math.min(12, Math.max(1, v.z * Math.exp(-e.deltaY * 0.0015)))
@@ -2274,8 +2356,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
   const onDown = (e: PointerEvent) => {
     if (e.shiftKey && S.digOn && (S.view === 'zoom' || S.view === 'one') && digTW) {
       // shift + click above the ground line: a pile of food there
-      const r = canvas.getBoundingClientRect()
-      const mx = e.clientX - r.left, my = e.clientY - r.top
+      const [mx, my] = mouseAt(e)
       const v: View = S.view === 'one' ? { z: 1, vx: 0, vy: 0 } : viewOf()
       const wx = v.vx + mx / v.z, wy = v.vy + my / v.z
       if (wy < digTW.top) dropFoodAt(digTW, wx, Math.max(1, Math.round(S.foodPile)))
@@ -2284,8 +2365,9 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     if (S.view === 'zoom') { drag = { x: e.clientX, y: e.clientY }; S.follow = false } }
   const onMove = (e: PointerEvent) => {
     if (!drag) return
-    S.camX -= (e.clientX - drag.x) / (S.zoom * W)
-    S.camY -= (e.clientY - drag.y) / (S.zoom * H)
+    const r = canvas.getBoundingClientRect()
+    S.camX -= (e.clientX - drag.x) / (S.zoom * (r.width || W))
+    S.camY -= (e.clientY - drag.y) / (S.zoom * (r.height || H))
     drag = { x: e.clientX, y: e.clientY }
   }
   const onUp = () => { drag = null }
@@ -2800,7 +2882,7 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
       return
     }
     idleLast = 0
-    if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize()
+    if (canvas.clientWidth !== W || canvas.clientHeight !== H || (farm && dprNow() !== dpr)) resize()
     if (playing) {
       const dt = lastT ? (t - lastT) / 1000 : 0
       S.growth = Math.min(1, S.growth + dt / Math.max(1, S.playSeconds))
@@ -2868,6 +2950,9 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     S.growth = nest ? digStartOf(nest) : 0.07
     S.digOn = true
     digTW = null
+    // (the build above may already have used the saved nest)
+    savedTiles = farm?.save ?? null
+    savedAnts = farm?.save?.ants ?? null
     antCache.clear()
     lastKey = '' // rebuild at once
   }
@@ -2973,6 +3058,8 @@ export function startAntNest(canvas: HTMLCanvasElement, reel?: { dpr: number; di
     dropFoodFrac: (f: number, n = 1) => { const tw = digTW; return tw ? !!dropFood(tw.tiles.cols * tw.tiles.cw * Math.max(0.05, Math.min(0.95, f)), n) : false },
     /** the farm is not on screen: the colony keeps living (no drawing), so it is still there when the room opens again */
     setIdle: (on: boolean) => { idle = on },
+    /** the farm: everything needed to go on after a page reload (null = not ready yet) */
+    save,
     /** the numbers for the tests / the farm view (food on the ground, in the store, ants, babies ...) */
     report,
     /** one egg next to the queen (the nurses carry it to the nursery like a laid one); false if there is no queen yet / an egg waits already */

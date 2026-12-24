@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ANTNEST, startAntNest } from '../ascii/scenes/antnest'
 import type { Farm } from '../antfarm/farm'
+import { loadProgress, storeProgress } from '../antfarm/nestSave'
 
 type Props = {
   farm: Farm
@@ -16,8 +17,52 @@ const FOOD_FRESH_MS = 5 * 60_000
 type Run = ReturnType<typeof startAntNest>
 /** the nest that lives on while nobody looks at it: leaving the room only hides the canvas (the colony keeps running
  *  without drawing); coming back puts the same canvas back. One farm per page (the key = the server). */
-type Kept = { key: string; canvas: HTMLCanvasElement; run: Run; born: number; eggDone: boolean; fed: Set<string> }
+type Kept = { key: string; canvas: HTMLCanvasElement; run: Run; born: number; eggDone: boolean; fed: Set<string>; w: number; h: number; stretch: number; stop: () => void }
 let keptNest: Kept | null = null
+
+/** the progress is saved this often, and when the page is hidden or closed (antfarm/nestSave.ts) */
+const SAVE_MS = 5000
+
+/** the nest keeps its size for ever; the canvas is stretched to fill the room (a new window size must never start a new nest) */
+function fit(k: Kept, host: HTMLElement) {
+  const W = host.clientWidth, H = host.clientHeight
+  if (!W || !H) return
+  k.stretch = Math.min(W / k.w, H / k.h)
+  Object.assign(k.canvas.style, {
+    inset: 'auto', left: `${(W - k.w * k.stretch) / 2}px`, top: `${(H - k.h * k.stretch) / 2}px`,
+    width: `${k.w}px`, height: `${k.h}px`, transformOrigin: '0 0', transform: `scale(${k.stretch})`,
+  })
+}
+
+/** start the nest of this server: where it was, or solid ground if there is nothing saved */
+function openNest(key: string, host: HTMLElement): Kept {
+  const old = loadProgress(key)
+  const canvas = document.createElement('canvas')
+  canvas.className = 'env-canvas'
+  const w = old?.nest.w ?? Math.max(640, host.clientWidth), h = old?.nest.h ?? Math.max(360, host.clientHeight)
+  const k = { key, canvas, w, h, stretch: 1, born: old?.born ?? Date.now(), eggDone: old?.eggDone ?? false, fed: new Set(old?.fed ?? []) } as Kept
+  fit(k, host)
+  host.appendChild(canvas)
+  k.run = startAntNest(canvas, undefined, { save: old?.nest, stretch: () => k.stretch })
+  const keep = () => {
+    const nest = k.run.save()
+    if (nest) storeProgress(key, { nest, born: k.born, eggDone: k.eggDone, fed: [...k.fed].slice(-200) })
+  }
+  const timer = window.setInterval(keep, SAVE_MS)
+  const onHide = () => {
+    if (document.hidden) keep()
+  }
+  window.addEventListener('pagehide', keep)
+  document.addEventListener('visibilitychange', onHide)
+  k.stop = () => {
+    keep()
+    window.clearInterval(timer)
+    window.removeEventListener('pagehide', keep)
+    document.removeEventListener('visibilitychange', onHide)
+    k.run.stop()
+  }
+  return k
+}
 
 /** Ant farm: empty until someone buys a queen. Then the nest is dug by her ants (src/ascii/scenes/antnest.ts, dig mode). */
 export default function AntFarmView({ farm, farmKey, others, onLeave }: Props) {
@@ -43,32 +88,32 @@ export default function AntFarmView({ farm, farmKey, others, onLeave }: Props) {
     if (!host) return
     let k = keptNest
     if (k && k.key !== farmKey) {
-      // another farm (another server): the old nest is gone
-      k.run.stop()
+      // another farm (another server): this one is saved and stopped
+      k.stop()
       k = keptNest = null
     }
     if (k) {
       // the same nest as before: put its canvas back and draw again
+      fit(k, host)
       host.appendChild(k.canvas)
       k.run.setIdle(false)
     } else {
-      const c = document.createElement('canvas')
-      c.className = 'env-canvas'
-      host.appendChild(c)
       ANTNEST.showLabel = false
       ANTNEST.surfaceStart = true // the queen walks in from the surface, workers come out and dig
       ANTNEST.ants = 2 // only 2 workers at the start (they do every job in turn); all the others are born from the queen's eggs
       ANTNEST.flexWorkers = true
       ANTNEST.pileLook = 8 // 1 bought food = 1 unit, drawn as a small pile
-      const run = startAntNest(c)
-      run.digFromStart()
-      if (farmRef.current.queenAt > 0) run.callQueen()
-      k = keptNest = { key: farmKey, canvas: c, run, born: Date.now(), eggDone: false, fed: new Set() }
+      k = keptNest = openNest(farmKey, host)
+      k.run.digFromStart()
+      if (farmRef.current.queenAt > 0) k.run.callQueen()
     }
     runRef.current = k.run
     if (import.meta.env.DEV) (window as unknown as { __antRun?: Run }).__antRun = k.run
     const mine = k
+    const ro = new ResizeObserver(() => fit(mine, host))
+    ro.observe(host)
     return () => {
+      ro.disconnect()
       runRef.current = null
       // leaving the room: the nest is NOT stopped, it only stops drawing (and its canvas leaves the page)
       mine.run.setIdle(true)

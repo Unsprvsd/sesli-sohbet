@@ -38,6 +38,8 @@ export interface NestWorld {
   foodSpot(): [number, number] | null
   /** remove ONE unit of food from a pile within `reach` px of (x, y); true if one was taken */
   takeFood(x: number, y: number, reach: number): boolean
+  /** an ant with food but no store puts its unit on the ground at x (px) */
+  putBack?(x: number): void
   /** a reachable floor spot (px) next to the food stack; null if there is no place yet */
   storeSpot(): [number, number] | null
   /** an ant put one unit of food on the stack */
@@ -66,6 +68,8 @@ export interface NestWorld {
   takeEgg(x: number, y: number, reach: number): boolean
   /** a reachable floor spot (px) next to the nursery clutch (chosen when needed); null if none */
   nurserySpot(): [number, number] | null
+  /** there is no nursery: the carried egg lies next to the queen again */
+  eggBack?(): void
   /** the carried egg is put into the nursery (starts its hatch timer) */
   placeEgg(): void
   /** optional: a baby finished growing (`na.baby` is now false); the nest gives it a role */
@@ -450,14 +454,16 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
       } else if (role === 'forager') {
         // forager: carrying food -> to the store; else to the nearest food pile (null = idle like the others)
         if (na.food) { to = w.storeSpot(); if (to) job = 'toStore' }
-        else { to = w.foodSpot(); if (to) job = 'toFood' }
+        // (only when there is a place to put it: at the very start every worker stood there with food in its jaws and nobody dug)
+        else { to = w.foodSpot(); if (to && !w.storeSpot()) to = null; if (to) job = 'toFood' }
       } else if (role === 'digger' && w.digOn) {
         if (na.carry) { to = w.entrance(); job = 'haul' } // carry the pellet out to the ground
         else { to = w.face(); if (to) job = 'toFace' } // go to the dig front (null = idle like the others)
       } else if (role === 'nurse') {
         if (na.egg) { to = w.nurserySpot(); if (to) job = 'toNursery' } // carrying an egg
         else if (na.food) { to = w.queenSpot(); if (to) job = 'toQueen' } // carrying food for the queen
-        else if (w.eggWaiting()) { reserved = 'egg'; to = w.queenSpot(); if (to) job = 'toEgg' }
+        // (the egg stays with the queen until there is a place for it, or the first workers would all hold eggs and never dig)
+        else if (w.eggWaiting()) { reserved = 'egg'; to = w.nurserySpot() ? w.queenSpot() : null; if (to) job = 'toEgg' }
         else if (w.queenWants()) { reserved = 'feed'; to = w.storeSpot(); if (to) job = 'toStoreTake' }
       } else if (role === 'baby' && !na.fed) {
         // hungry: walk to the stack (once to look, again whenever it has food)
@@ -468,6 +474,24 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
         if (reserved === 'egg') w.cancelEgg()
         else if (reserved === 'feed') w.cancelFeed()
         reserved = ''
+      }
+      if (!to && carrying && na.food && role === 'forager' && w.putBack) {
+        // no store yet: put the food on the ground again and do something else (dig!)
+        na.food = false
+        w.putBack(na.surf.at(ant.x).x)
+        if (na.flex) nextRole(na)
+        na.trip = 0.5
+        na.poll = 0.5
+        return
+      }
+      if (!to && carrying && na.egg && w.eggBack) {
+        // no nursery (any more): the egg goes back to the queen
+        na.egg = false
+        w.eggBack()
+        if (na.flex) nextRole(na)
+        na.trip = 0.5
+        na.poll = 2
+        return
       }
       if (!to && carrying) {
         // carrying something but no place yet: stand still and ask again in 2 s
