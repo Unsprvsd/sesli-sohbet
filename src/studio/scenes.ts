@@ -597,7 +597,7 @@ export const SCENES: Scene[] = [
   {
     id: 'fish3tang',
     name: 'fish v3 (blue tang "Dory", video shape + decor colours)',
-    where: 'studio only (new fish: blue tang, not in the aquarium yet)',
+    where: 'app aquarium + studio',
     note: 'Same as fish v3 clownfish, for the blue tang (Dory): video Pexels 11403624, cut out by colour (tools/fish_sprite.py --color blue), 3D sheet tang3dv + parts sheets tang3dp / tang3dq. Royal blue body, black band = dark parts, short change to a yellow tail fin (tail colour knobs: tail starts at / tail change length), pale cyan flashes, glow, drawn side fin, painted eye. Click the water = food.',
     settings: FISH3_TANG,
     knobs: FISH3_KNOBS,
@@ -606,7 +606,7 @@ export const SCENES: Scene[] = [
   {
     id: 'fish3betta',
     name: 'fish v3 (betta, video shape + decor colours)',
-    where: 'studio only (new fish: betta, not in the aquarium yet)',
+    where: 'app aquarium + studio',
     note: 'Same as fish v3 clownfish, for the betta (Siamese fighting fish): video Pexels 37685390, cut out by colour (tools/fish_sprite.py --color red), 3D sheet betta3dv + parts sheets betta3dp / betta3dq. White body, vivid red waving fins with white tips; every fish has its own red patches ("new pattern"; amount = pattern knobs, colour = dark parts). Click the water = food.',
     settings: FISH3_BETTA,
     knobs: FISH3_KNOBS,

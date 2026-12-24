@@ -90,7 +90,7 @@ function isGullMsg(m: unknown): m is GullMsg {
 export type AquaMsg =
   | { type: 'tank'; signed: SignedTank }
   // buyer -> everyone: I want to buy a fish
-  | { type: 'buy'; reqId: string; kind: 'rainbow' | 'angel' | 'clown' | 'tang'; name: string; price: number }
+  | { type: 'buy'; reqId: string; kind: 'rainbow' | 'angel' | 'clown' | 'tang' | 'betta'; name: string; price: number }
   // anyone -> everyone: the tank's look (decor seed); newest `ts` wins (see aquarium/useLook.ts)
   | { type: 'look'; seed: number; by: string; ts: number }
   // admin -> everyone: answer for the buyer `to`
@@ -140,7 +140,7 @@ function isAquaMsg(m: unknown): m is AquaMsg {
   if (x.type === 'buy') {
     return (
       short(x.reqId, 40) &&
-      (x.kind === 'rainbow' || x.kind === 'angel' || x.kind === 'clown' || x.kind === 'tang') &&
+      (x.kind === 'rainbow' || x.kind === 'angel' || x.kind === 'clown' || x.kind === 'tang' || x.kind === 'betta') &&
       typeof x.name === 'string' &&
       x.name.length <= 60 &&
       num(x.price)
