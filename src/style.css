@@ -3396,13 +3396,19 @@ button.shop-item:disabled {
   outline: 1px solid var(--line-2);
 }
 .bb-result {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-height: 34px;
+}
+.bb-result .btn {
+  padding: 4px 14px;
 }
 .bb-line {
-  min-height: 24px;
+  /* as high as the result row: the tray does not jump at the end */
+  min-height: 34px;
+  line-height: 34px;
 }
 .bb-line.bb-win {
   color: var(--strong);

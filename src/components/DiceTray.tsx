@@ -18,6 +18,8 @@ type Props = {
   onThrow: (how: Omit<Throw, 'seed' | 'values'>) => void
   /** the dice of throw number n stopped */
   onRest: (throwNo: number) => void
+  /** no sound (I am deafened) */
+  quiet: boolean
 }
 
 /** The dice tray (src/ascii/scenes/dice.ts) as a component: hold + shake + let go. */
@@ -50,6 +52,7 @@ export default function DiceTray(props: Props) {
         t.drop()
         live.current.onHold(false)
       }
+      t.sound.quiet = live.current.quiet
       t.step(Math.min(0.05, (now - prev) / 1000))
       prev = now
       t.draw()
@@ -58,6 +61,7 @@ export default function DiceTray(props: Props) {
     return () => {
       cancelAnimationFrame(raf)
       ro.disconnect()
+      t.sound.close()
       table.current = null
     }
   }, [])

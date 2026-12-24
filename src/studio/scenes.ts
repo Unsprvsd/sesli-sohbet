@@ -333,6 +333,7 @@ export const SCENES: Scene[] = [
         n('sparks', 'sparks on a hit', 0, 2, 0.1)),
       ...grp('throw', n('gravity', 'gravity', 15, 80, 1, 'less = floats longer'), n('bounce', 'bounce', 0, 0.7, 0.02), n('friction', 'grip of the table', 0.1, 0.9, 0.02), n('speed', 'throw speed', 0.5, 1.6, 0.05)),
       ...grp('shaking', n('shakeMove', 'rattle', 0, 0.5, 0.02), n('shakeSpin', 'spin', 0, 20, 0.5)),
+      ...grp('sound', n('volume', 'volume', 0, 1, 0.05, '0 = no sound'), n('pitch', 'pitch', 0.5, 1.8, 0.05, 'lower = bigger, heavier dice'), n('body', 'wood of the table', 0, 2, 0.1), n('rattle', 'clicks while shaking', 0, 2, 0.1)),
     ],
     mount(canvas) {
       const d = startDice(canvas)

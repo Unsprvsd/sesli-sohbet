@@ -26,7 +26,7 @@ export type Throw = {
 
 export type Pose = { p: V3; q: Quat }
 /** poses[die][frame]; hits = knocks on the table (for sparks / sound) */
-export type Track = { dt: number; frames: number; poses: Pose[][]; hits: { t: number; x: number; z: number; force: number }[]; tries: number }
+export type Track = { dt: number; frames: number; poses: Pose[][]; hits: { t: number; x: number; z: number; force: number; on: 'table' | 'wall' | 'die' }[]; tries: number }
 
 export const PHYS = { gravity: 42, bounce: 0.42, friction: 0.38, speed: 1 }
 
@@ -165,6 +165,7 @@ function simulate(t: Throw, seed: number): Omit<Track, 'tries'> | null {
       const vn = (b.v[0] - a.v[0]) * m[0] + (b.v[1] - a.v[1]) * m[1] + (b.v[2] - a.v[2]) * m[2]
       if (vn < -0.2) {
         a.rest = b.rest = 0
+        if (vn < -1.5) hits.push({ t: step * STEP, x: (a.p[0] + b.p[0]) / 2, z: (a.p[2] + b.p[2]) / 2, force: -vn, on: 'die' })
         const imp = -(1 + 0.5) * vn * 0.5
         for (let k = 0; k < 3; k++) {
           a.v[k] -= m[k] * imp
@@ -181,6 +182,7 @@ function simulate(t: Throw, seed: number): Omit<Track, 'tries'> | null {
     for (const b of B) {
       if (b.rest >= SLEEP) continue
       let knock = 0
+      let on: 'table' | 'wall' = 'table'
       let kx = 0, kz = 0
       const arms = CORNERS.map((c) => rotate(b.q, c))
       for (const pl of planes) {
@@ -209,6 +211,7 @@ function simulate(t: Throw, seed: number): Omit<Track, 'tries'> | null {
           push(pl.n, j)
           if (!it && -vn > knock) {
             knock = -vn
+            on = wall ? 'wall' : 'table'
             kx = b.p[0] + a[0]
             kz = b.p[2] + a[2]
           }
@@ -221,7 +224,7 @@ function simulate(t: Throw, seed: number): Omit<Track, 'tries'> | null {
         }
         for (let k = 0; k < 3; k++) b.p[k] += pl.n[k] * deep * 0.5
       }
-      if (knock > 3) hits.push({ t: step * STEP, x: kx, z: kz, force: knock })
+      if (knock > 1.2) hits.push({ t: step * STEP, x: kx, z: kz, force: knock, on })
     }
     for (const b of B) {
       if (b.rest >= SLEEP) continue

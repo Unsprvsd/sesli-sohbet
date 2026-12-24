@@ -1450,7 +1450,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           )}
 
           {game?.kind === 'barbut' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
-            <BarbutRoom table={game} view={bb.view} isHost={bb.isHost} hostGone={bb.hostGone} onAction={bb.doAction} onLeave={() => setGame(null)} myPoints={gullScore} />
+            <BarbutRoom table={game} view={bb.view} isHost={bb.isHost} hostGone={bb.hostGone} onAction={bb.doAction} onLeave={() => setGame(null)} myPoints={gullScore} quiet={deafened} />
           )}
 
           {game?.kind === 'batak' && !(watchView && !watchMini) && !(previewView && !previewMini) && (

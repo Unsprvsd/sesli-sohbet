@@ -4,6 +4,7 @@
 // How they fly: src/dice/physics.ts.
 
 import { applyFinal } from '../tune'
+import { DiceSound } from '../../dice/sound'
 import { HAND_Y, MAX_DICE, PHYS, SIDES, TRAY, clampHand, handSpot, mixQuat, poseAt, qmul, randomQuat, rng, rollValues, rotate, throwTrack, type Pose, type Quat, type Throw, type Track, type V3 } from '../../dice/physics'
 
 export const DICE = {
@@ -40,6 +41,11 @@ export const DICE = {
   // shaking
   shakeMove: 0.16,
   shakeSpin: 9,
+  // sound (src/dice/sound.ts)
+  volume: 0.5,
+  pitch: 1,
+  body: 1, // how deep / woody the table sounds
+  rattle: 1, // clicks while shaking
 }
 applyFinal(DICE, 'dice')
 
@@ -161,6 +167,7 @@ export class DiceTable {
   onRest: ((values: number[]) => void) | null = null
   /** I let go: the throw to show here (and to send to the others) */
   onThrow: ((t: Throw) => void) | null = null
+  readonly sound = new DiceSound(() => DICE)
   W = 0
   H = 0
   private ctx: Ctx
@@ -314,6 +321,10 @@ export class DiceTable {
       // fast hand moves "charge" the shake; it calms down by itself
       const goal = Math.min(1, Math.hypot(h.vx, h.vz) / 16)
       h.shake += (goal - h.shake) * Math.min(1, dt * (goal > h.shake ? 8 : 1.6))
+      // the dice click against each other in the hand: faster shaking = more and louder clicks
+      if (h.age > 0.12 && Math.random() < dt * D.rattle * (5 + 24 * h.shake) * (this.values.length > 1 ? 1 : 0.5)) {
+        this.sound.play(Math.random() < 0.8 ? 'die' : 'wall', 0.1 + (0.12 + 0.3 * h.shake) * Math.random(), (h.x / TRAY.w) * 1.2)
+      }
       const lift = Math.min(1, h.age / 0.16), e = lift * lift * (3 - 2 * lift)
       const n = this.values.length, S = 0.35 + h.shake
       this.poses = this.poses.map((old, i) => {
@@ -353,6 +364,8 @@ export class DiceTable {
   }
 
   private burst(h: Track['hits'][number]) {
+    this.sound.play(h.on, h.force / (h.on === 'die' ? 14 : 17), (h.x / TRAY.w) * 1.2)
+    if (h.on === 'die' || h.force < 3) return
     const n = Math.round(Math.min(7, h.force * 0.45) * DICE.sparks)
     for (let i = 0; i < n && this.sparks.length < 80; i++) {
       const a = Math.random() * 2 * Math.PI, v = (0.8 + Math.random()) * Math.min(5, h.force * 0.3)
@@ -515,6 +528,7 @@ export function startDice(canvas: HTMLCanvasElement) {
     stop: () => {
       cancelAnimationFrame(raf)
       ro.disconnect()
+      table.sound.close()
       canvas.style.touchAction = oldTouch
       canvas.removeEventListener('pointerdown', down)
       canvas.removeEventListener('pointermove', move)

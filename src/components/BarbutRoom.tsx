@@ -31,9 +31,11 @@ type Props = {
   onLeave: () => void
   /** my gull points (for the bet box) */
   myPoints: number
+  /** I am deafened: no dice sound */
+  quiet: boolean
 }
 
-export default function BarbutRoom({ table, view, isHost, hostGone, onAction, onLeave, myPoints }: Props) {
+export default function BarbutRoom({ table, view, isHost, hostGone, onAction, onLeave, myPoints, quiet }: Props) {
   /** the throw whose dice already stopped on MY screen: the result is not told earlier */
   const [rested, setRested] = useState(0)
   const round = view?.round ?? ''
@@ -160,6 +162,7 @@ export default function BarbutRoom({ table, view, isHost, hostGone, onAction, on
                     onHold={(value) => onAction({ a: 'hold', value })}
                     onThrow={(how) => onAction({ a: 'throw', ...how })}
                     onRest={setRested}
+                    quiet={quiet}
                   />
                 </div>
                 {phase === 'end' ? (
