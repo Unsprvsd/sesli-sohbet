@@ -34,10 +34,10 @@ export const DICE = {
   floor: 0.9,
   sparks: 1,
   // throw (must be the same for everyone: it changes the flight, never the numbers)
-  gravity: 42,
+  gravity: 50,
   bounce: 0.42,
   friction: 0.38,
-  speed: 1,
+  speed: 1.2,
   // shaking
   shakeMove: 0.16,
   shakeSpin: 9,
@@ -220,9 +220,9 @@ export class DiceTable {
     const D = DICE
     Object.assign(PHYS, { gravity: D.gravity, bounce: D.bounce, friction: D.friction, speed: D.speed })
     const { sin, cos } = this.cam()
-    const fit = Math.min(this.W / (TRAY.w + 0.8), this.H / (TRAY.d * sin + 2.2 * cos + 0.9))
+    const fit = Math.min(this.W / (TRAY.w * 1.04), this.H / (TRAY.d * (1.05 * sin + 0.32 * cos)))
     this.s = Math.max(8, fit * D.size)
-    this.oy = this.H / 2 + 0.8 * cos * this.s
+    this.oy = this.H / 2 + TRAY.d * 0.133 * cos * this.s
     const key = `${this.s.toFixed(2)}|${window.devicePixelRatio}|${JSON.stringify(D)}`
     if (key === this.key || !this.W) return
     this.key = key

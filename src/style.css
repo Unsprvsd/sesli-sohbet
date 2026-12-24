@@ -3397,26 +3397,54 @@ button.shop-item:disabled {
 .dice-tray.mine:focus-visible {
   outline: 1px solid var(--line-2);
 }
-.bb-result {
+/* the chips lie in the middle, right above the tray */
+.bb-pot {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
   display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 20px;
+  pointer-events: none;
+}
+/* what happens + my buttons; always as high, so the tray does not jump */
+.bb-panel {
+  min-height: 74px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 20px;
-  min-height: 34px;
+  gap: 8px;
+  font-size: 13px;
 }
-.bb-result .btn {
+.bb-panel .btn {
   padding: 4px 14px;
 }
-.bb-line {
-  /* as high as the result row: the tray does not jump at the end */
-  min-height: 34px;
-  line-height: 34px;
+.bb-row,
+.bb-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
-.bb-line.bb-win {
+.bb-row {
+  gap: 8px 16px;
+}
+.bb-panel .bet-input {
+  width: 60px;
+}
+.bb-panel .chip {
+  padding: 2px 9px;
+}
+.bb-panel .turn-line.bb-win {
   color: var(--strong);
   font-weight: 700;
 }
-.bb-line.lose-text {
+.bb-panel .turn-line.lose-text {
   color: var(--danger);
 }
 .bb-rules {

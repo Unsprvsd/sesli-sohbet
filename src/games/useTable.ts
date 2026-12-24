@@ -2,8 +2,8 @@
 // whoever opened it — keeps the game in their browser, applies everyone's actions and sends
 // each player their own view (lobby action 'tb', only to that person). The rules come in as
 // a `Rules` object, so a new game needs no new network code.
-// Points: the stake is taken when a game starts; at the end the pot is paid out by itself.
-// A game that disappears without ending (the host left) gives the stake back.
+// Points: what I put into a round is taken when the round starts; when it ends, what I won is
+// paid by itself. A round that disappears without an end (the host left) gives it back.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TableUser } from './useUfo'
@@ -22,9 +22,11 @@ export function isTbMsg(m: unknown): m is TbMsg {
   return x.t === 'view' && typeof x.to === 'string' && !!x.view && typeof x.view === 'object'
 }
 
-/** what every game state / view has */
-type BaseState = { phase: string; round: string; stake: number; fun: boolean }
-type BaseView = BaseState & { me: number; payouts: Record<string, number> }
+/** what every game state / view has; `round` = id of the hand / game the points belong to */
+type BaseState = { phase: string; round: string }
+type BaseView = BaseState
+/** a finished round: who (seat id) put in and who won how much */
+export type RoundEnd = { round: string; puts: Record<string, number>; won: Record<string, number> }
 
 export type Rules<S extends BaseState, V extends BaseView, A extends { a: string }> = {
   kind: string
@@ -37,8 +39,12 @@ export type Rules<S extends BaseState, V extends BaseView, A extends { a: string
   isView: (v: unknown) => v is V
   /** the people who sat at a saved game (after a page reload) */
   seated: (s: S) => { pid: string; name: string }[]
-  /** I said "I'm in" (lobby) */
-  amIn: (v: V) => boolean
+  /** points I have in the running round (0 = none) */
+  paidIn: (v: V) => number
+  /** the last finished rounds */
+  history: (v: V) => RoundEnd[]
+  /** my points changed: something to do about it? (chips I no longer have) */
+  onPoints: (v: V, points: number) => A | null
 }
 
 /** a player who disappears during a game keeps the seat this long, then the rules decide */
@@ -119,24 +125,29 @@ export function useTable<S extends BaseState, V extends BaseView, A extends { a:
     (v: V) => {
       const l = readLedger()
       let changed = false
-      // an earlier game of mine that never ended (the host left): stake back
+      const close = (round: string, paid: number, points: number) => {
+        l[round] = { paid, state: 'done' }
+        changed = true
+        if (points) addScore(points)
+      }
+      // finished rounds (also ones whose end I did not see, or that I missed completely)
+      const known = rules.history(v)
+      for (const h of known) {
+        const e = l[h.round]
+        const put = Math.max(0, Math.floor(Number(h.puts[pid]) || 0))
+        const won = Math.max(0, Math.floor(Number(h.won[pid]) || 0))
+        if (e?.state === 'done' || (!e && !put)) continue
+        close(h.round, e?.paid ?? put, e ? won : won - put)
+      }
+      // a round of mine that disappeared without an end (the host left): what I put in comes back
       for (const [round, e] of Object.entries(l)) {
-        if (round === v.round || e.state !== 'paid') continue
-        e.state = 'done'
-        changed = true
-        addScore(e.paid)
+        if (round !== v.round && e.state === 'paid') close(round, e.paid, e.paid)
       }
-      if (!v.fun && v.round && v.me >= 0 && rules.running(v.phase) && !l[v.round]) {
-        l[v.round] = { paid: v.stake, state: 'paid' }
+      const put = rules.paidIn(v)
+      if (put > 0 && v.round && !l[v.round]) {
+        l[v.round] = { paid: put, state: 'paid' }
         changed = true
-        addScore(-v.stake)
-      }
-      const mine = l[v.round]
-      if (v.phase === 'end' && mine && mine.state !== 'done') {
-        mine.state = 'done'
-        changed = true
-        const won = Math.floor(Number(v.payouts[pid]) || 0)
-        if (won > 0) addScore(won)
+        addScore(-put)
       }
       if (changed) writeLedger(l)
     },
@@ -271,11 +282,15 @@ export function useTable<S extends BaseState, V extends BaseView, A extends { a:
     [rules, pid, send, hostApply],
   )
 
-  // "I'm in" but the points are gone (spent meanwhile): out again
-  const broke = !!view && view.phase === 'lobby' && !view.fun && points < view.stake && rules.amIn(view)
+  // my points went down (spent meanwhile): the chips follow; a moment later, so that a round
+  // that just ended is booked first
+  const fix = view ? rules.onPoints(view, points) : null
+  const fixKey = fix ? JSON.stringify(fix) : ''
   useEffect(() => {
-    if (broke) doAction({ a: 'in', value: false } as unknown as A)
-  }, [broke, doAction])
+    if (!fixKey) return
+    const t = window.setTimeout(() => doAction(JSON.parse(fixKey) as A), 1200)
+    return () => window.clearTimeout(t)
+  }, [fixKey, doAction])
 
   return { view, isHost, hostGone, doAction }
 }

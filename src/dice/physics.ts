@@ -8,7 +8,9 @@
 export type V3 = [number, number, number]
 export type Quat = [number, number, number, number]
 
-export const TRAY = { w: 10, d: 6 }
+// (a bigger tray = smaller dice on the screen: the tray always fills its place. The user wanted
+// the dice 25 % smaller than in the first 10 x 6 tray)
+export const TRAY = { w: 13.33, d: 8 }
 export const MAX_DICE = 6
 
 /** everything needed to show the same throw anywhere */
