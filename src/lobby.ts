@@ -15,6 +15,7 @@ import { isUfoMsg, type UfoListener, type UfoMsg } from './games/useUfo'
 import { isBjMsg, type BjListener, type BjMsg } from './games/useBlackjack'
 import { isPkMsg, type PkListener, type PkMsg } from './games/usePoker'
 import { isBtMsg, type BtListener, type BtMsg } from './games/useBatak'
+import { isTbMsg, type TbListener, type TbMsg } from './games/useTable'
 import { isMusicMsg, type MusicListener, type MusicMsg } from './music/useMusic'
 
 // What every user shares with everyone else.
@@ -266,6 +267,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
   const pkListenersRef = useRef(new Set<PkListener>())
   const btActionRef = useRef<MessageAction<BtMsg> | null>(null)
   const btListenersRef = useRef(new Set<BtListener>())
+  const tbActionRef = useRef<MessageAction<TbMsg> | null>(null)
+  const tbListenersRef = useRef(new Set<TbListener>())
   const musicActionRef = useRef<MessageAction<MusicMsg> | null>(null)
   const musicListenersRef = useRef(new Set<MusicListener>())
   /** lobby user id → their connections (peer ids), for messages to one person only */
@@ -350,6 +353,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     pkActionRef.current = pkAction
     const btAction = room.makeAction<BtMsg>('bt')
     btActionRef.current = btAction
+    const tbAction = room.makeAction<TbMsg>('tb')
+    tbActionRef.current = tbAction
     const musicAction = room.makeAction<MusicMsg>('music')
     musicActionRef.current = musicAction
     peersOfRef.current = (userId) => room.getUsers()[userId]?.peerIds ?? []
@@ -421,6 +426,10 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
         if (!isBtMsg(data)) return
         for (const fn of btListenersRef.current) fn(data, ctx.userId)
       }),
+      tbAction.onMessage((data, ctx) => {
+        if (!isTbMsg(data)) return
+        for (const fn of tbListenersRef.current) fn(data, ctx.userId)
+      }),
       room.onError((e) => {
         if (e.code === 'decrypt-failed') {
           setDecryptFailed(true)
@@ -454,6 +463,7 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
       aquaActionRef.current = null
       ufoActionRef.current = null
       btActionRef.current = null
+      tbActionRef.current = null
       musicActionRef.current = null
       room.leave()
     }
@@ -580,6 +590,23 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     }
   }, [])
 
+  /** Game tables (useTable): send a message. With `to` (a lobby user id) only that person gets it (their cards). */
+  const sendTb = useCallback((msg: TbMsg, to?: string) => {
+    if (to) {
+      const peers = peersOfRef.current(to)
+      if (!peers.length) return
+      tbActionRef.current?.send(msg, { target: peers }).catch(() => {})
+    } else tbActionRef.current?.send(msg).catch(() => {})
+  }, [])
+
+  /** Game tables (useTable): listen for messages from others. Returns "stop listening". */
+  const onTb = useCallback((fn: TbListener) => {
+    tbListenersRef.current.add(fn)
+    return () => {
+      tbListenersRef.current.delete(fn)
+    }
+  }, [])
+
   /** Music bot: send a room's music state to everyone. */
   const sendMusic = useCallback((msg: MusicMsg) => {
     musicActionRef.current?.send(msg).catch(() => {})
@@ -600,6 +627,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     onPk,
     sendBt,
     onBt,
+    sendTb,
+    onTb,
     sendUfo,
     onUfo,
     sendBj,

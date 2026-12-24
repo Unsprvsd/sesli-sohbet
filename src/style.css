@@ -3359,3 +3359,68 @@ button.shop-item:disabled {
     margin-left: -52px;
   }
 }
+
+/* ---------------------------------------------------------------- barbut (dice) */
+.bb-board {
+  gap: 8px;
+  overflow-y: auto;
+}
+.bb-seat {
+  min-width: 100px;
+  padding: 5px 12px;
+  gap: 2px;
+}
+.bb-seat.gone {
+  opacity: 0.55;
+}
+.bb-tray {
+  position: relative;
+  flex: 1;
+  min-height: 220px;
+}
+.dice-tray {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+.dice-tray.mine {
+  cursor: grab;
+}
+.dice-tray.mine:active {
+  cursor: grabbing;
+}
+.dice-tray.mine:focus-visible {
+  outline: 1px solid var(--line-2);
+}
+.bb-result {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.bb-line {
+  min-height: 24px;
+}
+.bb-line.bb-win {
+  color: var(--strong);
+  font-weight: 700;
+}
+.bb-line.lose-text {
+  color: var(--danger);
+}
+.bb-rules {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 28px;
+  font-size: 12px;
+}
+.bb-rules b {
+  color: var(--strong);
+}
+.bb-rules b.lose-text {
+  color: var(--danger);
+}

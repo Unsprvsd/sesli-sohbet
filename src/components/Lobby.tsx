@@ -4,6 +4,7 @@ import { useTank } from '../aquarium/useTank'
 import { ufoPid, useUfo } from '../games/useUfo'
 import { useBlackjack } from '../games/useBlackjack'
 import { useBatak } from '../games/useBatak'
+import { useTable } from '../games/useTable'
 import { usePoker } from '../games/usePoker'
 import { LOOK_PRICE, MAX_FISH, fishPrice } from '../aquarium/tank'
 import {
@@ -38,6 +39,7 @@ import { APP_NAME, AntIcon, CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, Lea
 import GameRoom, { GAMES, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
 import BlackjackRoom from './BlackjackRoom'
 import BatakRoom from './BatakRoom'
+import BarbutRoom, { BARBUT } from './BarbutRoom'
 import PokerRoom from './PokerRoom'
 import GiftBox from './GiftBox'
 import { useGifts } from '../useGifts'
@@ -137,6 +139,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onPk,
     sendBt,
     onBt,
+    sendTb,
+    onTb,
     sendMusic,
     onMusic,
   } = useLobby(name, password, srv, lobbyEpoch)
@@ -310,6 +314,20 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     seated: game?.kind === 'batak' ? rawUsers.filter((u) => u.game === game.id) : [],
     send: sendBt,
     listen: onBt,
+    points: gullScore,
+    addScore,
+    setHosting,
+  })
+
+  // --- barbut at my table (src/games/barbut.ts): the opener's browser picks the numbers
+  const bb = useTable(BARBUT, {
+    srv,
+    table: game?.kind === 'barbut' ? game.id : null,
+    selfId,
+    pid,
+    seated: game?.kind === 'barbut' ? rawUsers.filter((u) => u.game === game.id) : [],
+    send: sendTb,
+    listen: onTb,
     points: gullScore,
     addScore,
     setHosting,
@@ -1429,6 +1447,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               sendAqua={sendAqua}
               onAqua={onAqua}
             />
+          )}
+
+          {game?.kind === 'barbut' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+            <BarbutRoom table={game} view={bb.view} isHost={bb.isHost} hostGone={bb.hostGone} onAction={bb.doAction} onLeave={() => setGame(null)} myPoints={gullScore} />
           )}
 
           {game?.kind === 'batak' && !(watchView && !watchMini) && !(previewView && !previewMini) && (

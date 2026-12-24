@@ -252,16 +252,22 @@ export class DiceTable {
     if (!this.hand) return
     ;[this.hand.tx, this.hand.tz] = clampHand(...this.toTray(px, py), this.values.length)
   }
-  /** let go. `values` = the numbers (left out: fair random ones) */
-  release(values = rollValues(this.values.length)) {
+  /** let go: how the hand threw. The dice keep rattling until play() (in a game the numbers come from the table's host) */
+  letGo(seed = crypto.getRandomValues(new Uint32Array(1))[0]): Omit<Throw, 'seed' | 'values'> | null {
     const h = this.hand
-    if (!h) return
+    if (!h) return null
     const v = Math.hypot(h.vx, h.vz)
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0]
     const r = rng(seed)
     // hand almost still: throw towards the middle / the back of the tray
     const dx = v > 2 ? h.vx : -h.x * 0.4 + (r() - 0.5) * 3, dz = v > 2 ? h.vz : -h.z * 0.4 - 2
-    const t: Throw = { seed, values, power: Math.min(1, 0.25 + h.shake * 0.5 + v / 40), x: h.x, z: h.z, dx, dz }
+    return { power: Math.min(1, 0.25 + h.shake * 0.5 + v / 40), x: h.x, z: h.z, dx, dz }
+  }
+  /** let go and throw at once. `values` = the numbers (left out: fair random ones) */
+  release(values = rollValues(this.values.length)) {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0]
+    const how = this.letGo(seed)
+    if (!how) return
+    const t: Throw = { seed, values, ...how }
     this.play(t)
     this.onThrow?.(t)
   }
@@ -281,6 +287,16 @@ export class DiceTable {
     this.track = throwTrack(t)
     this.time = 0
     this.hit = 0
+  }
+
+  /** lay the dice where this throw ended, without the flight (for someone who comes later) */
+  settle(t: Throw) {
+    this.sync()
+    const track = throwTrack(t)
+    this.hand = null
+    this.track = null
+    this.values = [...t.values]
+    this.poses = track.poses.map((l) => l[l.length - 1])
   }
 
   step(dt: number) {
