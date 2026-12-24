@@ -3306,6 +3306,36 @@ button.shop-item:disabled {
 .bt-card.blocked {
   filter: brightness(0.4);
 }
+/* the trump, big, beside my cards */
+.bt-big-trump {
+  position: absolute;
+  right: 40px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.bt-big-trump .bt-sign {
+  font-size: 76px;
+  line-height: 70px;
+}
+/* no room beside 13 cards: smaller, above the right end of the hand */
+@container (max-width: 940px) {
+  .bt-big-trump {
+    right: 4px;
+    top: auto;
+    bottom: calc(100% + 4px);
+    transform: none;
+    flex-direction: row;
+  }
+  .bt-big-trump .bt-sign {
+    font-size: 36px;
+    line-height: 36px;
+  }
+}
 /* no room beside the top player: the score board gets its own row */
 @container (max-width: 720px) {
   .bt-sheet {

@@ -323,6 +323,12 @@ export default function BatakRoom({ table, view, isHost, hostGone, onAction, onL
             )}
             {me && inGame && phase !== 'score' && (
               <div className={`my-area ${myTurn ? 'turn' : ''}`}>
+                {view.trump && (
+                  <div className="bt-big-trump">
+                    <Sign suit={view.trump} />
+                    <small className="muted">trump</small>
+                  </div>
+                )}
                 <div className="hand bt-hand">
                   {sortHand(view.hand, view.trump).map((c) => {
                     const ok = view.legal.includes(c.uid)
