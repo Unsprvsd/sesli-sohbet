@@ -3453,8 +3453,8 @@ button.shop-item:disabled {
   top: 12px;
   display: flex;
   flex-direction: column;
-  font-size: 11px;
-  line-height: 17px;
+  font-size: 12.65px;
+  line-height: 19.5px;
 }
 .bb-rules b {
   display: inline-block;
@@ -3465,6 +3465,11 @@ button.shop-item:disabled {
   color: var(--muted);
   font-weight: 400;
 }
+/* the players keep clear of the rules (long names go to a second row) */
+.bb-board .opponents {
+  align-self: center;
+  max-width: calc(100% - 340px);
+}
 /* no room beside six players: one line above them */
 @container (max-width: 930px) {
   .bb-rules {
@@ -3472,6 +3477,9 @@ button.shop-item:disabled {
     flex-flow: row wrap;
     justify-content: center;
     gap: 2px 24px;
+  }
+  .bb-board .opponents {
+    max-width: 100%;
   }
 }
 .bb-rules b.lose-text {
