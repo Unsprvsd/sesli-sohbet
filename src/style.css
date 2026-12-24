@@ -3362,6 +3362,8 @@ button.shop-item:disabled {
 
 /* ---------------------------------------------------------------- barbut (dice) */
 .bb-board {
+  position: relative;
+  container-type: inline-size;
   gap: 8px;
   overflow-y: auto;
 }
@@ -3418,14 +3420,31 @@ button.shop-item:disabled {
   color: var(--danger);
 }
 .bb-rules {
+  position: absolute;
+  left: 0;
+  top: 12px;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 28px;
-  font-size: 12px;
+  flex-direction: column;
+  font-size: 11px;
+  line-height: 17px;
 }
 .bb-rules b {
+  display: inline-block;
+  min-width: 5ch;
   color: var(--strong);
+}
+.bb-rules b.muted {
+  color: var(--muted);
+  font-weight: 400;
+}
+/* no room beside six players: one line above them */
+@container (max-width: 930px) {
+  .bb-rules {
+    position: static;
+    flex-flow: row wrap;
+    justify-content: center;
+    gap: 2px 24px;
+  }
 }
 .bb-rules b.lose-text {
   color: var(--danger);

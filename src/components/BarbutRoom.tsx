@@ -90,6 +90,18 @@ export default function BarbutRoom({ table, view, isHost, hostGone, onAction, on
           <div className="hand-empty muted">connecting to the table…</div>
         ) : (
           <>
+            {/* the rules, always there, top left */}
+            <div className="bb-rules muted">
+              <span>
+                <b>wins</b> 3-3 5-5 6-6 6-5
+              </span>
+              <span>
+                <b className="lose-text">out</b> 1-1 2-2 4-4 2-1
+              </span>
+              <span>
+                <b className="muted">else</b> next player
+              </span>
+            </div>
             <div className="opponents">
               {players.map((p, i) => (
                 <div key={p.pid} data-pid={p.pid} className={`opp bb-seat ${inGame && view.turn === i ? 'turn' : ''} ${p.out ? 'gone' : ''} ${phase === 'end' && p.pid === view.winner ? 'winner' : ''}`}>
@@ -185,15 +197,6 @@ export default function BarbutRoom({ table, view, isHost, hostGone, onAction, on
                 )}
               </>
             )}
-            <div className="bb-rules muted">
-              <span>
-                <b>wins</b> 3-3 · 5-5 · 6-6 · 6-5
-              </span>
-              <span>
-                <b className="lose-text">out</b> 1-1 · 2-2 · 4-4 · 2-1
-              </span>
-              <span>anything else: next player</span>
-            </div>
           </>
         )}
       </div>
