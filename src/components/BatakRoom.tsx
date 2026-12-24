@@ -89,19 +89,22 @@ export default function BatakRoom({ table, view, isHost, hostGone, onAction, onL
     return i === view!.bidder && phase !== 'trump' ? `${p.tricks} of ${view!.high}` : phase === 'trump' ? (i === view!.bidder ? `bid ${view!.high}` : 'pass') : `${p.tricks} ${p.tricks === 1 ? 'trick' : 'tricks'}`
   }
 
-  const sheet = view && view.sheet.length > 0 && (
+  /** the score board: always there during a game, top left */
+  const sheet = view && (
     <table className="bt-sheet">
       <thead>
         <tr>
           <th>hand</th>
           {seats.map((p) => (
-            <th key={p.pid}>{p.name}</th>
+            <th key={p.pid} className={p === me ? 'mine' : ''} title={p.name}>
+              {p.name}
+            </th>
           ))}
         </tr>
       </thead>
       <tbody>
         {view.sheet.map((row, k) => (
-          <tr key={k}>
+          <tr key={k} className={phase === 'score' && k === view.sheet.length - 1 ? 'new' : ''}>
             <td className="muted">{k + 1}</td>
             {row.map((n, i) => (
               <td key={i} className={n < 0 ? 'lose-text' : ''}>
@@ -214,6 +217,7 @@ export default function BatakRoom({ table, view, isHost, hostGone, onAction, onL
         ) : (
           <>
             <div className="bt-table">
+              {sheet}
               {seats.map((p, i) => (
                 <div key={p.pid} data-pid={p.pid} className={`opp bt-seat ${place(i)} ${phase !== 'end' && phase !== 'score' && phase !== 'trick' && view.turn === i ? 'turn' : ''}`}>
                   <div className="opp-name">
@@ -287,7 +291,6 @@ export default function BatakRoom({ table, view, isHost, hostGone, onAction, onL
                     <div className="bet-title">
                       {seats[view.bidder]?.name} bid {view.high} and took {seats[view.bidder]?.tricks}
                     </div>
-                    {sheet}
                     <small className="muted">{view.handNo < HANDS ? 'next hand in a moment…' : 'final result in a moment…'}</small>
                   </div>
                 )}
@@ -296,7 +299,6 @@ export default function BatakRoom({ table, view, isHost, hostGone, onAction, onL
                     <div className="result-title">
                       <b>{first.map((p) => p.name).join(' + ')}</b> won
                     </div>
-                    {sheet}
                     {!view.fun && paid.length > 0 && (
                       <small className="muted">
                         {first.some((p) => p.bot) && 'bots win no points · '}

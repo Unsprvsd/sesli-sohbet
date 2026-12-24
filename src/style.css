@@ -1822,7 +1822,10 @@ button.shop-item:disabled {
   gap: 10px;
 }
 
+/* no text selection on a table: fast clicks on cards marked the texts white */
 .game-board {
+  user-select: none;
+  -webkit-user-select: none;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -3091,6 +3094,7 @@ button.shop-item:disabled {
   font-size: 12px;
 }
 .bt-table {
+  position: relative;
   flex: 1 0 auto;
   min-height: 270px;
   display: grid;
@@ -3232,22 +3236,34 @@ button.shop-item:disabled {
     animation: none;
   }
 }
+/* the score board: small, always in the top left corner */
 .bt-sheet {
+  position: absolute;
+  left: 0;
+  top: 0;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 15px;
 }
 .bt-sheet th,
 .bt-sheet td {
-  padding: 1px 12px;
+  padding: 1px 6px;
   text-align: right;
   font-weight: 400;
-  max-width: 130px;
+  max-width: 64px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .bt-sheet th {
   color: var(--muted);
+}
+.bt-sheet th.mine {
+  color: var(--strong);
+}
+/* the hand that just ended */
+.bt-sheet tr.new td {
+  background: var(--active);
 }
 .bt-total td {
   border-top: 1px solid var(--line-2);
@@ -3289,6 +3305,17 @@ button.shop-item:disabled {
 }
 .bt-card.blocked {
   filter: brightness(0.4);
+}
+/* no room beside the top player: the score board gets its own row */
+@container (max-width: 720px) {
+  .bt-sheet {
+    position: static;
+    grid-area: sheet;
+    justify-self: start;
+  }
+  .bt-table {
+    grid-template: 'sheet sheet sheet' auto 'top top top' auto 'left mid right' 1fr 'me me me' auto / 1fr 2fr 1fr;
+  }
 }
 @container (max-width: 700px) {
   .bt-table {
