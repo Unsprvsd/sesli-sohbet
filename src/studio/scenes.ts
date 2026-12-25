@@ -1044,6 +1044,12 @@ export const SCENES: Scene[] = [
         n('eatTime', 'baby eats (s)', 0.5, 10, 0.1),
         n('growTime', 'baby grows up in (s)', 2, 120, 1),
         color('egg', 'egg colour')),
+      ...grp('red colony (press "enemy queen")',
+        color('rivalColor', 'red ants'), color('rivalQueen', 'red queen'), color('rivalHurt', 'flash after a bite'),
+        n('warWorkers', 'workers a colony always gets', 2, 12, 1, 'only with two colonies'),
+        n('warPause', 'no new worker after a death (s)', 0, 300, 5),
+        n('patrol', 'trips to the ground between the nests', 0, 1, 0.05, 'that is where the colonies meet'),
+        n('heal', 'healing (health / s)', 0, 0.5, 0.01, 'calm ants only')),
       ...grp('beetle visitor (press "send beetle")',
         n('bugScale', 'beetle size (x an ant)', 1, 4, 0.05, 'default = the queen\'s size'),
         n('bugSpeed', 'beetle speed (x an ant)', 0.1, 1.5, 0.05),
@@ -1092,7 +1098,7 @@ export const SCENES: Scene[] = [
     ],
     mount(canvas) {
       const run = startAntNest(canvas)
-      return { stop: run.stop, actions: { 'new nest': run.newNest, 'play growth': run.play, 'dig from start': run.digFromStart, 'drop food': run.dropFood, 'send beetle': run.sendBeetle, 'three stages': () => { ANTNEST.view = 'three' }, overview: run.overview, 'zoom view': run.zoomView, 'follow ant': run.followAnt } }
+      return { stop: run.stop, actions: { 'new nest': run.newNest, 'play growth': run.play, 'dig from start': run.digFromStart, 'drop food': run.dropFood, 'send beetle': run.sendBeetle, 'enemy queen': run.rivalQueen, 'three stages': () => { ANTNEST.view = 'three' }, overview: run.overview, 'zoom view': run.zoomView, 'follow ant': run.followAnt } }
     },
   },
   {

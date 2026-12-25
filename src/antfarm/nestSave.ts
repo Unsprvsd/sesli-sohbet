@@ -5,7 +5,7 @@
 
 export type SavedAnt = {
   id?: number // the same ant on every screen
-  act?: string // what it does now (only for the others' screens): g groom, d dig, t talk
+  act?: string // what it does now (only for the others' screens): g groom, d dig, t talk, f fight
   x: number; y: number; up: [number, number] // place on the wall + the side of the wall
   dir: 1 | -1
   rh?: number
@@ -15,7 +15,7 @@ export type SavedAnt = {
   growT?: number
 }
 /** one letter per yes / no thing of an ant */
-export const ANT_FLAGS = { d: 'digger', f: 'forager', n: 'nurse', x: 'flex', b: 'baby', e: 'fed', g: 'egg', o: 'food', c: 'carry', w: 'wasBaby', a: 'ate' } as const
+export const ANT_FLAGS = { d: 'digger', f: 'forager', n: 'nurse', x: 'flex', b: 'baby', e: 'fed', g: 'egg', o: 'food', c: 'carry', w: 'wasBaby', a: 'ate', r: 'red' } as const
 
 export type NestSave = {
   v: 1
@@ -53,7 +53,7 @@ export type NestDelta = {
 }
 
 /** what the farm view keeps with it: when this nest began, which food was already put down */
-export type FarmProgress = { nest: NestSave; born: number; eggDone: boolean; fed: string[] }
+export type FarmProgress = { nest: NestSave; born: number; eggDone: boolean; eggDone2?: boolean; fed: string[] }
 
 const keyOf = (srv: string) => `sesli-sohbet:nest:${srv}`
 

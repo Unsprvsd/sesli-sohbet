@@ -273,6 +273,7 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
   const fightAlert = (na.alert ?? 0) > 0 && !na.bug && !na.baby && !na.ant.queen && !na.egg && !!w.fightSpot
   if (fightAlert && na.job !== 'toFight' && !na.route?.fall && (na.route || na.act)) {
     na.route = null
+    na.job = '' // (a job it held for the queen is given to somebody else: lifeTick in antnest.ts)
     na.act = ''
     na.partner = null
     na.touch = false
@@ -636,9 +637,10 @@ export function stepBrain(w: NestWorld, na: BrainAnt, dt: number, P: BrainParams
       }
       return
     } else {
-      // groom / greet: stand still until the time is up
+      // groom / greet / bite: stand still until the time is up
       ant.rest(dt, Heff)
       if (na.actT <= 0) {
+        if (na.act === 'fight' && !na.bug) na.trip = Math.min(na.trip, 1 + Math.random()) // (the fight is over: back to work, or it would stand there for ever)
         na.act = ''
         na.partner = null
       }

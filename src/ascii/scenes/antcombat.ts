@@ -187,21 +187,24 @@ export function bugBusy(bug: Fighter, fs: Fighter[], unit: number, C: typeof COM
 // WAR: two colonies, ant against ant. The same rules, but both sides are ants: everybody has enemies
 // (the other colony) and an alarm only spreads inside its own colony.
 
+/** may ant a see enemy b at all (the nest: not through the soil)? Left out = always */
+export type Sees = (a: Fighter, b: Fighter) => boolean
 /** the nearest living ant of another colony (null = none) */
-export function nearestEnemy(a: Fighter, fs: Fighter[]): Fighter | null {
+export function nearestEnemy(a: Fighter, fs: Fighter[], sees?: Sees): Fighter | null {
   let best: Fighter | null = null, bd = Infinity
   for (const o of fs) {
     if (!o.alive || o.colony === a.colony) continue
     const d = dist(a, o)
-    if (d < bd) { bd = d; best = o }
+    if (d < bd && (!sees || sees(a, o))) { bd = d; best = o }
   }
   return best
 }
 
 /** one tick of a war. `C` = the rules to use (a war scene keeps its own copy of COMBAT). */
-export function stepWar(fs: Fighter[], dt: number, unit: number, C: typeof COMBAT = COMBAT, rand: () => number = Math.random): FightEvent[] {
+export function stepWar(fs: Fighter[], dt: number, unit: number, C: typeof COMBAT = COMBAT, rand: () => number = Math.random, sees?: Sees): FightEvent[] {
   const ev: FightEvent[] = []
   const ants = fs.filter((f) => f.alive)
+  const colonies = new Set(ants.map((f) => f.colony)).size
   for (const f of fs) {
     f.cd = Math.max(0, f.cd - dt)
     f.hurt = Math.max(0, f.hurt - dt * 3)
@@ -220,9 +223,9 @@ export function stepWar(fs: Fighter[], dt: number, unit: number, C: typeof COMBA
     }
   }
   for (const a of ants) {
-    const e = nearestEnemy(a, ants)
-    if (!e) { a.alert = Math.max(0, a.alert - dt * 4); a.fleeing = false; continue }
-    const d = dist(a, e)
+    if (colonies < 2) { a.alert = Math.max(0, a.alert - dt * 4); a.fleeing = false; continue }
+    const e = nearestEnemy(a, ants, sees)
+    const d = e ? dist(a, e) : Infinity // (nobody in sight: it may still have heard the alarm)
     if (d < C.sight * unit) {
       if (a.alert <= 0 || a.alert < C.alertTime * 0.5) alert(a)
       else a.alert = C.alertTime
@@ -237,7 +240,7 @@ export function stepWar(fs: Fighter[], dt: number, unit: number, C: typeof COMBA
   }
   for (const a of ants) {
     if (!a.alive || a.fleeing || a.alert <= 0 || a.cd > 0) continue
-    const e = nearestEnemy(a, ants)
+    const e = nearestEnemy(a, ants, sees)
     if (!e || dist(a, e) > C.antReach * unit) continue
     const dmg = C.antBite * (1 + (rand() * 2 - 1) * C.biteSpread)
     e.hp -= dmg

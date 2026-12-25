@@ -14,7 +14,7 @@ const FOOD_FRESH_MS = 5 * 60_000
 const SIZE = { w: 1012, h: 504 }
 
 type Run = ReturnType<typeof startAntNest>
-type Nest = { key: string; lead: boolean; canvas: HTMLCanvasElement; run: Run; w: number; h: number; stretch: number; born: number; eggDone: boolean; fed: Set<string> }
+type Nest = { key: string; lead: boolean; canvas: HTMLCanvasElement; run: Run; w: number; h: number; stretch: number; born: number; eggDone: boolean; eggDone2: boolean; fed: Set<string> }
 
 let nest: Nest | null = null
 let host: HTMLElement | null = null
@@ -45,7 +45,7 @@ const place = () => {
 function store() {
   if (!nest || !(nest.lead || mayStore)) return
   const s = nest.run.save()
-  if (s) storeProgress(nest.key, { nest: s, born: nest.born, eggDone: nest.eggDone, fed: [...nest.fed].slice(-200) })
+  if (s) storeProgress(nest.key, { nest: s, born: nest.born, eggDone: nest.eggDone, eggDone2: nest.eggDone2, fed: [...nest.fed].slice(-200) })
 }
 const onHide = () => {
   if (document.hidden) store()
@@ -59,6 +59,11 @@ function buyings() {
   if (!farm.queenAt) return
   run.callQueen()
   if (!nest.eggDone && run.eggAtQueen()) nest.eggDone = true
+  // a second queen: the red colony
+  if (farm.rivalAt) {
+    run.callRival()
+    if (!nest.eggDone2 && run.eggAtQueen(true)) nest.eggDone2 = true
+  }
   for (const f of farm.foods) {
     if (nest.fed.has(f.id) || f.at < nest.born - FOOD_FRESH_MS) continue
     if (!run.dropFoodFrac(f.x, 1)) break // not ready yet: again next round
@@ -78,7 +83,7 @@ function start(key: string, lead: boolean, from: FarmProgress | null) {
     pileLook: 8, // 1 bought food = 1 unit, drawn as a small pile
   })
   const w = from?.nest.w ?? (host ? Math.max(640, host.clientWidth) : SIZE.w), h = from?.nest.h ?? (host ? Math.max(360, host.clientHeight) : SIZE.h)
-  const n: Nest = { key, lead, canvas, w, h, stretch: 1, born: from?.born ?? Date.now(), eggDone: from?.eggDone ?? false, fed: new Set(from?.fed ?? []), run: null as unknown as Run }
+  const n: Nest = { key, lead, canvas, w, h, stretch: 1, born: from?.born ?? Date.now(), eggDone: from?.eggDone ?? false, eggDone2: from?.eggDone2 ?? false, fed: new Set(from?.fed ?? []), run: null as unknown as Run }
   nest = n
   fit()
   ;(host ?? document.body).appendChild(canvas)

@@ -74,7 +74,8 @@ export function useFarm({ srv, users, sendAqua, onAqua }: Args) {
   )
 
   const create = useCallback(() => change((f) => (f.made ? f : { ...f, made: Date.now() })), [change])
-  const addQueen = useCallback(() => change((f) => (f.queenAt ? f : { ...f, queenAt: Date.now() })), [change])
+  /** the first queen founds the colony, a second one the red colony (its enemy) */
+  const addQueen = useCallback(() => change((f) => (!f.queenAt ? { ...f, queenAt: Date.now() } : f.rivalAt ? f : { ...f, rivalAt: Date.now() })), [change])
   const addFood = useCallback(
     () => change((f) => ({ ...f, foods: [...f.foods, { id: Math.random().toString(36).slice(2, 12), x: 0.08 + Math.random() * 0.84, at: Date.now() }] })),
     [change],

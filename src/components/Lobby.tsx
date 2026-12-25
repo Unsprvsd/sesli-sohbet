@@ -1701,9 +1701,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               ? {
                   queen: {
                     price: QUEEN_PRICE,
-                    whyNot: farm.queenAt ? 'the farm already has a queen' : gullScore < QUEEN_PRICE ? `you need ${QUEEN_PRICE} points (you have ${gullScore})` : '',
+                    rival: farm.queenAt > 0,
+                    whyNot: farm.rivalAt ? 'two colonies live here already' : gullScore < QUEEN_PRICE ? `you need ${QUEEN_PRICE} points (you have ${gullScore})` : '',
                     buy: () => {
-                      if (farm.queenAt || scoreNowRef.current < QUEEN_PRICE) return
+                      if (farm.rivalAt || scoreNowRef.current < QUEEN_PRICE) return
                       addScore(-QUEEN_PRICE)
                       addQueen()
                     },

@@ -3,7 +3,8 @@ import { Birds } from './Bits'
 import { MAX_FISH_NAME, type FishKind } from '../aquarium/tank'
 import { cleanName } from '../server'
 
-type AntItem = { price: number; whyNot: string; buy: () => void }
+/** rival = a second queen: her ants are the enemies of the first colony */
+type AntItem = { price: number; whyNot: string; buy: () => void; rival?: boolean }
 
 type Props = {
   /** my points (caught gulls / spiders / butterflies) */
@@ -197,7 +198,9 @@ export default function Shop(p: Props) {
           </div>
           {(
             [
-              ['queen', af.queen, 'a queen: she comes in at the surface with one egg; workers come out one by one and dig the nest'],
+              af.queen.rival
+                ? ['enemy queen', af.queen, 'a second queen: she comes in at the other end and founds a RED colony. The two colonies are enemies and fight when they meet']
+                : ['queen', af.queen, 'a queen: she comes in at the surface with one egg; workers come out one by one and dig the nest'],
               ['food', af.food, 'food: a pile appears at a random spot above the ground'],
               ['boost', af.boost, 'boost: everything in the nest runs 2x faster for 30 seconds'],
             ] as [string, AntItem, string][]
@@ -210,7 +213,7 @@ export default function Shop(p: Props) {
               title={it.whyNot || tip}
               onClick={() => {
                 it.buy()
-                if (label === 'queen') setOpen(false)
+                if (it === af.queen) setOpen(false)
               }}
             >
               <span>{label}</span>
