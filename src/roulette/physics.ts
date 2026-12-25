@@ -32,11 +32,15 @@ export type Track = {
   hits: Hit[]
 }
 
+/** everything (wheel + ball) is shown this much faster than it is worked out (user, 2026-12-26: 25 % faster) */
+const RATE = 1.25
 const DT = 1 / 120
-/** the wheel's own turn during a spin (s -> rad), from standing still to full speed */
+/** the wheel's own turn during a spin, from standing still to full speed (time as it is worked out) */
 const SPEED = 1.5
-export const wheelAt = (t: number) => SPEED * (t - 0.7 * (1 - Math.exp(-t / 0.7)))
-export const wheelSpeed = SPEED
+const turnAt = (t: number) => SPEED * (t - 0.7 * (1 - Math.exp(-t / 0.7)))
+/** ... in seconds on the screen */
+export const wheelAt = (t: number) => turnAt(t * RATE)
+export const wheelSpeed = SPEED * RATE
 
 export function rng(seed: number) {
   let a = seed >>> 0
@@ -78,7 +82,7 @@ export function spinTrack(seed: number): Track {
         if (w * w * R.track * out < slope * 0.98) drop = t
         continue
       }
-      const wheel = (wheelAt(t) - wheelAt(t - h)) / h
+      const wheel = (turnAt(t) - turnAt(t - h)) / h
       if (r > R.pocketOut) {
         // down the slope: gravity pulls it in, its speed holds it out
         w += (0.17 + 0.034 * w * w) * h * -Math.sign(w)
@@ -112,7 +116,7 @@ export function spinTrack(seed: number): Track {
         continue
       }
       // over the pockets: seen from the turning wheel
-      const before = a - wheelAt(t - h)
+      const before = a - turnAt(t - h)
       let v = w - wheel
       r += vr * h
       if (r < R.pocketIn + 0.025) {
@@ -148,11 +152,11 @@ export function spinTrack(seed: number): Track {
         } else v *= -0.45
       }
       w = wheel + v
-      a = wheelAt(t) + now
+      a = turnAt(t) + now
       // it lies: roll to the middle of the pocket
       calm = z === 0 && vz === 0 && Math.abs(v) < 0.55 ? calm + h : 0
       if (calm > 0.12) {
-        pocket = Math.round((a - wheelAt(t)) / PITCH)
+        pocket = Math.round((a - turnAt(t)) / PITCH)
         rest = t
       }
     }
@@ -160,17 +164,17 @@ export function spinTrack(seed: number): Track {
   }
   if (rest < 0) {
     rest = t
-    pocket = Math.round((a - wheelAt(t)) / PITCH)
+    pocket = Math.round((a - turnAt(t)) / PITCH)
   }
   // the last bit: softly to the middle of the pocket
-  const n0 = A.length, a0 = a - wheelAt(t) - pocket * PITCH, r0 = r, soft = 40
+  const n0 = A.length, a0 = a - turnAt(t) - pocket * PITCH, r0 = r, soft = 40
   for (let k = 1; k <= soft; k++) {
     const e = (1 - k / soft) ** 2, tt = t + k * DT
-    A.push(wheelAt(tt) + pocket * PITCH + a0 * e)
+    A.push(turnAt(tt) + pocket * PITCH + a0 * e)
     Rr.push(R.rest + (r0 - R.rest) * e)
     Z.push(0)
   }
-  const track: Track = { dt: DT, frames: n0 + soft, a: Float32Array.from(A), r: Float32Array.from(Rr), z: Float32Array.from(Z), drop, rest, pocket: ((pocket % POCKETS) + POCKETS) % POCKETS, hits }
+  const track: Track = { dt: DT / RATE, frames: n0 + soft, a: Float32Array.from(A), r: Float32Array.from(Rr), z: Float32Array.from(Z), drop: drop / RATE, rest: rest / RATE, pocket: ((pocket % POCKETS) + POCKETS) % POCKETS, hits: hits.map((h) => ({ ...h, t: h.t / RATE })) }
   if (kept.size > 20) kept.clear()
   kept.set(seed, track)
   return track

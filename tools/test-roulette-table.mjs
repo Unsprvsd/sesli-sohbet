@@ -14,7 +14,7 @@ const act = (s, i, action, t = 0) => T.act(s, 'p' + i, action, 'p0', t)
 { // a round: everybody ready = the wheel starts; bets are closed; paid once; same again
   const s = table(2); act(s, 0, { a: 'bet', nums: [17], amount: 5 }); act(s, 0, { a: 'bet', nums: RED, amount: 10 }); act(s, 1, { a: 'bet', nums: [16, 17, 19, 20], amount: 4 }); act(s, 0, { a: 'ready', value: true }); assert.equal(T.tick(s, 10, () => 17), false); act(s, 1, { a: 'ready', value: true })
   assert(T.tick(s, 10, () => 17)); assert.equal(s.phase, 'spin'); assert.equal(act(s, 0, { a: 'bet', nums: [17], amount: 5 }), false); const v = T.viewFor(s, 'p1', 20); assert(T.isView(JSON.parse(JSON.stringify(v)))); assert.equal(v.me, 1)
-  const ms = T.spinMs(s.spin); assert(ms > 7000 && ms < 13000); assert.equal(T.tick(s, 10 + ms), false); assert(T.tick(s, 10 + ms + 300)); assert.equal(s.phase, 'end'); assert.deepEqual(s.came, [17])
+  const ms = T.spinMs(s.spin); assert(ms > 5500 && ms < 10500); assert.equal(T.tick(s, 10 + ms), false); assert(T.tick(s, 10 + ms + 300)); assert.equal(s.phase, 'end'); assert.deepEqual(s.came, [17])
   assert.deepEqual(s.history.at(-1).puts, { p0: 15, p1: 4 }); assert.deepEqual(s.history.at(-1).won, { p0: 180, p1: 36 }); T.tick(s, 1e6); assert.equal(s.phase, 'bet'); assert.equal(s.players[0].bets.length, 0); assert(act(s, 0, { a: 'again' }, 1e6)); assert.equal(T.totalOf(s.players[0].bets), 15)
   // somebody leaves while the ball runs: still paid, then the seat is free
   T.tick(s, 1e6 + T.BET_MS, () => 0); T.setSeats(s, ppl(1).map((p) => ({ ...p, pid: 'p1' })), 1e6 + T.BET_MS + 1); assert.equal(s.players.length, 2); T.tick(s, 3e6); assert.deepEqual(s.history.at(-1).won, {}); T.tick(s, 4e6); assert.deepEqual(s.players.map((p) => p.pid), ['p1'])
