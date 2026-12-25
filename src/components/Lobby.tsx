@@ -40,6 +40,7 @@ import GameRoom, { GAMES, MAX_SEATS, toTable, type GameKind, type TableInfo } fr
 import BlackjackRoom from './BlackjackRoom'
 import BatakRoom from './BatakRoom'
 import BarbutRoom, { BARBUT } from './BarbutRoom'
+import KizmaRoom, { KIZMA } from './KizmaRoom'
 import PokerRoom from './PokerRoom'
 import GiftBox from './GiftBox'
 import { useGifts } from '../useGifts'
@@ -329,6 +330,20 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     selfId,
     pid,
     seated: game?.kind === 'barbut' ? rawUsers.filter((u) => u.game === game.id) : [],
+    send: sendTb,
+    listen: onTb,
+    points: gullScore,
+    addScore,
+    setHosting,
+  })
+
+  // --- kızma birader at my table (src/games/kizma.ts)
+  const kb = useTable(KIZMA, {
+    srv,
+    table: game?.kind === 'kizma' ? game.id : null,
+    selfId,
+    pid,
+    seated: game?.kind === 'kizma' ? rawUsers.filter((u) => u.game === game.id) : [],
     send: sendTb,
     listen: onTb,
     points: gullScore,
@@ -1455,6 +1470,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
           {game?.kind === 'barbut' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
             <BarbutRoom table={game} view={bb.view} isHost={bb.isHost} hostGone={bb.hostGone} onAction={bb.doAction} onLeave={() => setGame(null)} myPoints={gullScore} quiet={deafened} />
+          )}
+
+          {game?.kind === 'kizma' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+            <KizmaRoom table={game} view={kb.view} isHost={kb.isHost} hostGone={kb.hostGone} onAction={kb.doAction} onLeave={() => setGame(null)} myPoints={gullScore} quiet={deafened} />
           )}
 
           {game?.kind === 'batak' && !(watchView && !watchMini) && !(previewView && !previewMini) && (

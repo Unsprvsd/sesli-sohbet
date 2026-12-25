@@ -3485,3 +3485,131 @@ button.shop-item:disabled {
 .bb-rules b.lose-text {
   color: var(--danger);
 }
+
+/* ---------------------------------------------------------------- kızma birader (board + die) */
+.kb-board {
+  container-type: size;
+  overflow-y: auto;
+}
+.kb-table {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+}
+.kb-square {
+  position: relative;
+  flex: none;
+  /* as big as fits, with room for the die beside it */
+  width: min(calc(100cqh - 16px), 62cqw);
+  aspect-ratio: 1;
+}
+.kb-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* names: in the free places between the homes and the arms of the board */
+.kb-name {
+  position: absolute;
+  width: 32%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 13px;
+  line-height: 16px;
+  pointer-events: none;
+}
+.kb-name b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
+}
+.kb-name.turn b {
+  background: currentColor;
+}
+.kb-name.turn b::first-line {
+  color: #000;
+}
+.kb-name.tl { left: 0; top: 28.5%; }
+.kb-name.tr { right: 0; top: 28.5%; }
+.kb-name.bl { left: 0; bottom: 28.5%; }
+.kb-name.br { right: 0; bottom: 28.5%; }
+.kb-side {
+  flex: 1;
+  min-width: 0;
+  max-width: 460px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+.kb-rules {
+  display: flex;
+  flex-direction: column;
+  font-size: 12.65px;
+  line-height: 19.5px;
+}
+.kb-rules b {
+  display: inline-block;
+  min-width: 5ch;
+  color: var(--strong);
+}
+.kb-tray {
+  flex: none;
+  width: 100%;
+  aspect-ratio: 1.55;
+  min-height: 0;
+}
+.kb-line {
+  min-height: 110px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+/* narrow (phone): the die under the board */
+@container (max-width: 620px) {
+  .kb-table {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .kb-square {
+    width: min(100cqw, 62cqh);
+  }
+  .kb-side {
+    flex: none;
+    width: 100%;
+    align-self: center;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .kb-rules {
+    display: none;
+  }
+  .kb-tray {
+    max-width: 300px;
+    align-self: center;
+  }
+  .kb-line {
+    min-height: 60px;
+  }
+}
+/* phone page: it scrolls, so there is no height to measure */
+@media (max-width: 760px) {
+  .kb-board {
+    container-type: inline-size;
+    overflow: visible;
+  }
+  .kb-square {
+    width: min(100cqw, 460px);
+  }
+}

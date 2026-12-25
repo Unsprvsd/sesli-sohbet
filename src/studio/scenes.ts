@@ -62,6 +62,7 @@ function studioWaves(fishCv: HTMLCanvasElement, layer: () => WaveLayer | null) {
 import { CARDS, startCards } from '../ascii/scenes/cards'
 import { DECK, startDeck } from '../ascii/scenes/deck'
 import { DICE, startDice } from '../ascii/scenes/dice'
+import { LUDO, startLudo } from '../ascii/scenes/ludo'
 import { ANTNEST, startAntNest } from '../ascii/scenes/antnest'
 import { ANT, startAnt } from '../ascii/scenes/ant'
 import { ANTV2, startAntV2 } from '../ascii/scenes/antv2'
@@ -313,6 +314,24 @@ export const SCENES: Scene[] = [
     ],
     mount(canvas) {
       return { stop: startDeck(canvas) }
+    },
+  },
+  {
+    id: 'ludo',
+    name: 'ludo board (kızma birader)',
+    where: 'game table Kızma Birader',
+    note: 'Four bots play, so you see the pawns walk, hit and come home.',
+    settings: LUDO,
+    knobs: [
+      ...grp('colours', color('colorA', 'player 1'), color('colorB', 'player 2'), color('colorC', 'player 3'), color('colorD', 'player 4'), color('line', 'normal squares')),
+      ...grp('squares', n('square', 'size', 0.25, 0.48, 0.01), n('squareBright', 'ring brightness', 0.2, 1.4, 0.05), { key: 'fill', label: 'letters inside', kind: 'text' }, n('fillBright', 'inside brightness', 0, 1, 0.05)),
+      ...grp('pawns', n('pawnSize', 'size', 0.6, 1.4, 0.05), { key: 'pawnLetters', label: 'letters', kind: 'text', hint: 'dark -> bright' }, n('hop', 'hop height', 0, 1, 0.05)),
+      ...grp('light', n('shade', 'dark sides', 0, 0.95, 0.05), n('glow', 'glow strength', 0, 3, 0.1), n('glowSize', 'glow size (px)', 0, 14, 0.5), n('twinkle', 'flashing letters', 0, 3, 0.25)),
+      n('fontSize', 'letter size (px)', 4, 9, 0.5),
+    ],
+    mount(canvas) {
+      const d = startLudo(canvas)
+      return { stop: d.stop, actions: { 'new game': d.fresh } }
     },
   },
   {
