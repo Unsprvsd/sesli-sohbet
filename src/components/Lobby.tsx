@@ -639,7 +639,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const closeAsk = useCallback(() => setAsk(null), [])
   /** the same button again closes the panel */
   const openAsk = (e: React.MouseEvent, what: ChannelAsk['what'], kind: ChannelAsk['kind'], ch?: Channel) => {
-    const y = e.currentTarget.getBoundingClientRect().top
+    const y = (e.currentTarget.closest('.row') ?? e.currentTarget).getBoundingClientRect().top
     setAsk((a) => (a && a.what === what && a.kind === kind && a.ch?.id === ch?.id ? null : { what, kind, ch, y }))
   }
   const askList = ask?.kind === 'text' ? textChannels : voiceRooms

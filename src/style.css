@@ -2972,6 +2972,15 @@ button.shop-item:disabled {
 .channel-row input {
   flex: 1;
   min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  color: var(--text);
+  font: inherit;
+  padding: 4px 8px;
+  outline: none;
+}
+.channel-row input:focus {
+  border-color: var(--strong);
 }
 .channel-box .btn {
   padding: 4px 12px;
