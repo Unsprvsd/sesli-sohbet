@@ -3642,3 +3642,197 @@ button.shop-item:disabled {
     top: clamp(14px, calc(var(--y) + 34px), calc(100vh - 110px));
   }
 }
+
+/* ---------------------------------------------------------------- okey (tiles + rack) */
+.ok-board {
+  gap: 6px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.ok-tile {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+.ok-tile canvas,
+.ok-rack-pic {
+  position: absolute;
+  pointer-events: none;
+}
+/* the okey itself: a thin gold line */
+.ok-tile.mark::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 1px solid #f2c94c;
+  pointer-events: none;
+}
+.ok-table {
+  flex: 1 0 auto;
+  min-height: 210px;
+  display: grid;
+  grid-template: 'lt top rt' auto 'left mid right' 1fr 'lb . rb' auto / minmax(110px, 1fr) minmax(260px, 2fr) minmax(110px, 1fr);
+  gap: 6px;
+  align-items: center;
+  justify-items: center;
+}
+.ok-seat {
+  padding: 5px 12px;
+  gap: 2px;
+}
+.ok-seat.top { grid-area: top; }
+.ok-seat.left { grid-area: left; }
+.ok-seat.right { grid-area: right; }
+.ok-middle {
+  grid-area: mid;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 22px;
+}
+.ok-spot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+/* a thrown tile lies between its player and the next one */
+.ok-thrown {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 1px solid transparent;
+}
+.ok-thrown.by-bottom { grid-area: rb; }
+.ok-thrown.by-right { grid-area: rt; }
+.ok-thrown.by-top { grid-area: lt; }
+.ok-thrown.by-left { grid-area: lb; }
+.ok-end {
+  border: 1px dashed var(--line-2);
+}
+.ok-pile.take,
+.ok-thrown.take {
+  cursor: grab;
+  touch-action: none;
+}
+.ok-pile {
+  display: flex;
+  outline: 1px solid transparent;
+  outline-offset: 4px;
+}
+.ok-pile.take {
+  outline-color: var(--strong);
+  animation: ok-blink 1.4s ease-in-out infinite;
+}
+.ok-thrown.take,
+.ok-thrown.drop {
+  border-color: var(--strong);
+  animation: ok-blink 1.4s ease-in-out infinite;
+}
+.ok-end.drop {
+  border-color: var(--strong);
+}
+@keyframes ok-blink {
+  50% {
+    border-color: var(--line-2);
+    outline-color: var(--line-2);
+  }
+}
+.ok-tile.fall {
+  animation: ok-fall 0.22s ease-out;
+}
+.by-bottom .fall { --fx: -60px; --fy: 60px; }
+.by-right .fall { --fx: 40px; --fy: 60px; }
+.by-top .fall { --fx: 60px; --fy: -30px; }
+.by-left .fall { --fx: -40px; --fy: -60px; }
+@keyframes ok-fall {
+  from {
+    transform: translate(var(--fx, 0), var(--fy, 0));
+    opacity: 0;
+  }
+}
+.ok-my {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ok-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-height: 28px;
+  font-size: 13px;
+}
+.ok-buttons {
+  display: flex;
+  gap: 6px;
+}
+.ok-buttons .btn {
+  padding: 2px 10px;
+}
+.ok-rack {
+  position: relative;
+}
+.ok-mine {
+  position: absolute;
+  cursor: grab;
+  touch-action: none;
+  transition: left 0.16s ease-out, top 0.16s ease-out, transform 0.12s ease-out;
+}
+.ok-mine:hover {
+  transform: translateY(-3px);
+}
+.ok-mine.chosen {
+  transform: translateY(-10px);
+}
+.ok-mine.fresh::before {
+  content: '';
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  top: -5px;
+  height: 1px;
+  background: var(--strong);
+}
+.ok-mine.away {
+  opacity: 0.25;
+}
+.ok-drag {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+}
+.ok-result {
+  max-width: 100%;
+}
+.ok-groups {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+}
+.ok-group {
+  display: flex;
+  gap: 2px;
+}
+@media (max-width: 760px) {
+  .ok-board {
+    overflow: visible;
+  }
+  .ok-table {
+    grid-template-columns: minmax(70px, 1fr) minmax(170px, 2fr) minmax(70px, 1fr);
+  }
+  .ok-middle {
+    gap: 12px;
+  }
+  .ok-seat {
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+}
