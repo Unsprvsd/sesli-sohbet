@@ -120,9 +120,10 @@ export class RouletteWheel {
     return !!this.run && !this.run.done
   }
 
-  spin(s: Spin) {
+  /** `from` = seconds already gone (somebody comes to the table while the ball runs) */
+  spin(s: Spin, from = 0) {
     const track = spinTrack(s.seed)
-    this.run = { spin: s, track, start: this.angle, extra: extraTurn(track, s.number, this.angle), t: 0, hit: 0, done: false }
+    this.run = { spin: s, track, start: this.angle, extra: extraTurn(track, s.number, this.angle), t: from, hit: from > 0.3 ? track.hits.filter((h) => h.t < from).length : 0, done: false }
     this.number = -1
   }
 
@@ -452,8 +453,8 @@ export class RouletteTable {
     this.pic = c
   }
 
-  /** `hover` = numbers under the pointer, `win` = the number that came */
-  draw(g: Ctx, bets: Bet[], hover: number[] | null, win: number, blink: number) {
+  /** `hover` = numbers under the pointer, `win` = the number that came, `others` = the chips of the other players */
+  draw(g: Ctx, bets: Bet[], hover: number[] | null, win: number, blink: number, others: { bets: Bet[]; color: string }[] = []) {
     this.paint()
     const S = ROULETTE, { x, y } = this.a, dpr = dprNow()
     g.drawImage(this.pic!, x - 12, y - 12, this.pic!.width / dpr, this.pic!.height / dpr)
@@ -474,6 +475,13 @@ export class RouletteTable {
         if (!q.nums.includes(win)) continue
         lit(g, S.win, q.nums.length === 1 ? 0.6 + 0.4 * blink : 0.4, 1, () => { g.beginPath(); g.rect(x + q.x + 2, y + q.y + 2, q.w - 4, q.h - 4) }, q.nums.length === 1 ? S.winGlow * blink : 0)
       }
+    // the others' chips lie around the spot, smaller, each player in their own colour
+    others.forEach((o, i) => {
+      for (const b of o.bets) {
+        const [cx, cy] = this.spot(b.nums), a = Math.PI * 1.15 - (i / Math.max(3, others.length)) * TAU, d = Math.min(this.cw, this.ch) * 0.27
+        drawChip(g, cx + Math.cos(a) * d, cy + Math.sin(a) * d, d * 0.8, b.amount, this.font, win < 0 || b.nums.includes(win) ? 1 : 0.35, false, o.color)
+      }
+    })
     for (const b of bets) {
       const [cx, cy] = this.spot(b.nums)
       drawChip(g, cx, cy, Math.min(this.cw, this.ch) * 0.27, b.amount, this.font, win < 0 || b.nums.includes(win) ? 1 : 0.35)
@@ -483,8 +491,8 @@ export class RouletteTable {
 
 const CHIP_COLORS: [number, string][] = [[100, '#4a6fd8'], [25, '#3fa56b'], [5, '#e0584f'], [1, '#e8e8e8']]
 /** a poker chip with its amount (colours as in ChipStack.tsx) */
-export function drawChip(g: Ctx, x: number, y: number, r: number, amount: number, font: string, alpha = 1, on = false) {
-  const col = CHIP_COLORS.find(([v]) => amount >= v)?.[1] ?? '#e8e8e8'
+export function drawChip(g: Ctx, x: number, y: number, r: number, amount: number, font: string, alpha = 1, on = false, color?: string) {
+  const col = color ?? CHIP_COLORS.find(([v]) => amount >= v)?.[1] ?? '#e8e8e8'
   g.save()
   g.globalAlpha = alpha * 0.85
   g.fillStyle = '#000'
