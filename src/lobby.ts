@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { joinRoom, type MessageAction, type UserState } from 'trystero'
-import { APP_ID } from './config'
+import { APP_ID, RELAYS } from './config'
 import {
   loadCachedConfigFor,
   savePasswordTag,
@@ -43,6 +43,8 @@ export type Presence = {
   gameHost?: string | null
   /** my tab is in the background (its animations are paused): I should not lead the animals */
   away?: boolean
+  /** user ids I am connected to: someone who misses one of them knows it (useFindPeople.ts) */
+  sees?: string[]
 }
 
 /**
@@ -338,7 +340,7 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     setWarning(null)
 
     // identity: 'none' → a fresh identity per tab, so two tabs = two users.
-    const room = joinRoom({ appId: APP_ID, password, identity: 'none' }, `s-${srv}-lobby`)
+    const room = joinRoom({ appId: APP_ID, password, identity: 'none', relayConfig: RELAYS }, `s-${srv}-lobby`)
     const presence = room.makeUserState<Presence>('presence', {
       ...lastPresenceRef.current,
       name,
@@ -385,11 +387,17 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
       setUsers(list)
     }
     refreshRef.current = refresh
+    /** somebody came or went: tell the others whom I see now */
+    const people = () => {
+      refresh()
+      const sees = Object.keys(room.getUsers()).filter((id) => id !== selfUserId).slice(0, 30)
+      presence.set((prev) => ({ ...prev, sees })).catch(() => {})
+    }
 
     const offs = [
       presence.onChange(refresh),
-      room.onUserJoin(refresh),
-      room.onUserLeave(refresh),
+      room.onUserJoin(people),
+      room.onUserLeave(people),
       // Give newcomers the recent chat history.
       room.onPeerJoin(({ peerId }) => {
         // Give newcomers the newest channel list I know.

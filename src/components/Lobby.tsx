@@ -56,6 +56,7 @@ import { useLook } from '../aquarium/useLook'
 import { useFarm } from '../antfarm/useFarm'
 import { useNest } from '../antfarm/useNest'
 import { BOOST_PRICE, FOOD_PRICE, QUEEN_PRICE } from '../antfarm/farm'
+import { useFindPeople } from '../useFindPeople'
 import MusicBox from './MusicBox'
 import ChannelBox, { type ChannelAsk } from './ChannelBox'
 import { useMusic } from '../music/useMusic'
@@ -149,6 +150,11 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     sendMusic,
     onMusic,
   } = useLobby(name, password, srv, lobbyEpoch)
+  // The first connection to the others can fail: then join again (src/useFindPeople.ts)
+  const looking = useFindPeople(rawUsers, status, selfId, () => {
+    if (import.meta.env.DEV) (window as unknown as { __finds?: number }).__finds = ((window as unknown as { __finds?: number }).__finds ?? 0) + 1
+    setLobbyEpoch((e) => e + 1)
+  })
 
   // --- environments (aquarium) ------------------------------------------
   // A live scene in the middle of the screen; you stay in your voice room.
@@ -1102,7 +1108,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         </div>
         <div className="status-line">
           <span className={`dot ${online ? status : 'offline'}`} />
-          {!online ? 'no internet' : status === 'online' ? 'connected' : 'connecting…'}
+          {!online ? 'no internet' : status !== 'online' ? 'connecting…' : looking ? 'looking for others…' : 'connected'}
         </div>
 
         <h2 className="section">

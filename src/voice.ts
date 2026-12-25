@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { joinRoom, type MessageAction, type Room } from 'trystero'
-import { APP_ID } from './config'
+import { APP_ID, RELAYS } from './config'
 
 type Options = {
   roomId: string | null
@@ -99,7 +99,7 @@ export function useVoice(opts: Options) {
       streamRef.current = stream
       setTrackEnabled(stream, transmitRef.current)
 
-      const room = joinRoom({ appId: APP_ID, password, identity: 'none', rtcPolyfill: ScreenFriendlyPC }, `voice-${roomId}`)
+      const room = joinRoom({ appId: APP_ID, password, identity: 'none', rtcPolyfill: ScreenFriendlyPC, relayConfig: RELAYS }, `voice-${roomId}`)
       const watchAct = room.makeAction<WatchMsg>('screen-watch')
       roomRef.current = room
       activeRoom = room
