@@ -57,6 +57,7 @@ import { useFarm } from '../antfarm/useFarm'
 import { useNest } from '../antfarm/useNest'
 import { BOOST_PRICE, FOOD_PRICE, QUEEN_PRICE } from '../antfarm/farm'
 import MusicBox from './MusicBox'
+import ChannelBox, { type ChannelAsk } from './ChannelBox'
 import { useMusic } from '../music/useMusic'
 
 type Props = {
@@ -633,43 +634,45 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     await publishConfig(await signConfig(adminKey, next))
   }
 
-  const askName = (title: string, current = '') => {
-    const v = window.prompt(title, current)
-    return v === null ? '' : cleanName(v, MAX_CHANNEL_NAME)
+  // Add / rename / delete a room: a small panel beside the sidebar (no browser pop-ups).
+  const [ask, setAsk] = useState<ChannelAsk | null>(null)
+  const closeAsk = useCallback(() => setAsk(null), [])
+  /** the same button again closes the panel */
+  const openAsk = (e: React.MouseEvent, what: ChannelAsk['what'], kind: ChannelAsk['kind'], ch?: Channel) => {
+    const y = e.currentTarget.getBoundingClientRect().top
+    setAsk((a) => (a && a.what === what && a.kind === kind && a.ch?.id === ch?.id ? null : { what, kind, ch, y }))
   }
-
-  const addChannel = (kind: 'voice' | 'text') => {
-    const list = kind === 'voice' ? voiceRooms : textChannels
-    if (list.length >= MAX_CHANNELS) return alert(`You can have at most ${MAX_CHANNELS}.`)
-    const n = askName(kind === 'voice' ? 'New voice room name:' : 'New text channel name:')
-    if (!n) return
-    editConfig((c) => ({ ...c, [kind]: [...c[kind], { id: newId(), name: n }] }))
-  }
-
-  const renameChannel = (kind: 'voice' | 'text', ch: Channel) => {
-    const n = askName('New name:', ch.name)
-    if (!n || n === ch.name) return
+  const askList = ask?.kind === 'text' ? textChannels : voiceRooms
+  const askBlocked =
+    ask?.what === 'add' && askList.length >= MAX_CHANNELS
+      ? `you can have at most ${MAX_CHANNELS}`
+      : ask?.what === 'delete' && askList.length <= 1
+        ? 'at least one must stay'
+        : undefined
+  const doAsk = (typed: string) => {
+    if (!ask || askBlocked) return
+    const { what, kind, ch } = ask
+    const name = cleanName(typed, MAX_CHANNEL_NAME)
+    if (what !== 'delete' && !name) return
+    setAsk(null)
     editConfig((c) => ({
       ...c,
-      [kind]: c[kind].map((x) => (x.id === ch.id ? { ...x, name: n } : x)),
+      [kind]:
+        what === 'add'
+          ? [...c[kind], { id: newId(), name }]
+          : what === 'delete'
+            ? c[kind].filter((x) => x.id !== ch?.id)
+            : c[kind].map((x) => (x.id === ch?.id ? { ...x, name } : x)),
     }))
-  }
-
-  const deleteChannel = (kind: 'voice' | 'text', ch: Channel) => {
-    const list = kind === 'voice' ? voiceRooms : textChannels
-    if (list.length <= 1) return alert('At least one must stay.')
-    const what = kind === 'voice' ? 'voice room' : 'text channel'
-    if (!window.confirm(`Delete ${what} "${ch.name}"?`)) return
-    editConfig((c) => ({ ...c, [kind]: c[kind].filter((x) => x.id !== ch.id) }))
   }
 
   const adminButtons = (kind: 'voice' | 'text', ch: Channel) =>
     isAdmin && (
       <span className="admin-actions">
-        <button onClick={() => renameChannel(kind, ch)} title="Rename">
+        <button data-ask onClick={(e) => openAsk(e, 'rename', kind, ch)} title="Rename">
           edit
         </button>
-        <button onClick={() => deleteChannel(kind, ch)} title="Delete">
+        <button data-ask onClick={(e) => openAsk(e, 'delete', kind, ch)} title="Delete">
           del
         </button>
       </span>
@@ -1065,6 +1068,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   return (
     <div className="layout">
       <AsciiStream />
+      {ask && isAdmin && <ChannelBox key={`${ask.what}:${ask.kind}:${ask.ch?.id}`} ask={ask} maxLength={MAX_CHANNEL_NAME} blocked={askBlocked} onOk={doAsk} onClose={closeAsk} />}
       <AsciiSeagulls
         selfId={selfId}
         isLeader={!!selfId && gullLeader === selfId}
@@ -1104,7 +1108,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         <h2 className="section">
           Voice
           {isAdmin && (
-            <button className="add" onClick={() => addChannel('voice')} title="Add voice room">
+            <button className="add" data-ask onClick={(e) => openAsk(e, 'add', 'voice')} title="Add voice room">
               +
             </button>
           )}
@@ -1281,7 +1285,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         <h2 className="section">
           Text
           {isAdmin && (
-            <button className="add" onClick={() => addChannel('text')} title="Add text channel">
+            <button className="add" data-ask onClick={(e) => openAsk(e, 'add', 'text')} title="Add text channel">
               +
             </button>
           )}

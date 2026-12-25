@@ -2957,6 +2957,30 @@ button.shop-item:disabled {
   gap: 8px;
   font-size: 13px;
 }
+/* name / delete a room: the same panel, small, next to the button that opened it */
+.channel-box {
+  top: clamp(14px, calc(var(--y) - 10px), calc(100vh - 110px));
+  width: 300px;
+  z-index: 31;
+}
+.channel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.channel-row input {
+  flex: 1;
+  min-width: 0;
+}
+.channel-box .btn {
+  padding: 4px 12px;
+}
+.channel-del {
+  background: none;
+  border-color: var(--danger);
+  color: var(--danger);
+}
 .music-head {
   display: flex;
   justify-content: space-between;
@@ -3597,5 +3621,15 @@ button.shop-item:disabled {
   }
   .kb-square {
     width: min(100cqw, 460px);
+  }
+}
+
+/* phone: there is no room beside the sidebar */
+@media (max-width: 760px) {
+  .channel-box {
+    left: 14px;
+    right: 14px;
+    width: auto;
+    top: clamp(14px, calc(var(--y) + 34px), calc(100vh - 110px));
   }
 }
