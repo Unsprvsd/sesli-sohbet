@@ -323,11 +323,12 @@ export const SCENES: Scene[] = [
     note: 'Four bots play, so you see the pawns walk, hit and come home.',
     settings: LUDO,
     knobs: [
+      { key: 'pawn', label: 'pawn design', kind: 'choice', options: { 'crystal (pyramid + floating diamond)': 'crystal', 'sentinel (waist, ring, gem)': 'sentinel', 'obelisk (split blade)': 'obelisk' } },
       ...grp('colours', color('colorA', 'player 1'), color('colorB', 'player 2'), color('colorC', 'player 3'), color('colorD', 'player 4'), color('line', 'normal squares')),
-      ...grp('squares', n('square', 'size', 0.25, 0.48, 0.01), n('squareBright', 'ring brightness', 0.2, 1.4, 0.05), { key: 'fill', label: 'letters inside', kind: 'text' }, n('fillBright', 'inside brightness', 0, 1, 0.05)),
-      ...grp('pawns', n('pawnSize', 'size', 0.6, 1.4, 0.05), { key: 'pawnLetters', label: 'letters', kind: 'text', hint: 'dark -> bright' }, n('hop', 'hop height', 0, 1, 0.05)),
-      ...grp('light', n('shade', 'dark sides', 0, 0.95, 0.05), n('glow', 'glow strength', 0, 3, 0.1), n('glowSize', 'glow size (px)', 0, 14, 0.5), n('twinkle', 'flashing letters', 0, 3, 0.25)),
-      n('fontSize', 'letter size (px)', 4, 9, 0.5),
+      ...grp('lines', n('lineWidth', 'line width (px)', 0.5, 3, 0.25), n('lineBright', 'normal squares', 0.1, 1.5, 0.05), n('colorBright', 'coloured squares', 0.1, 1.5, 0.05), n('glow', 'glow strength', 0, 2, 0.1), n('glowSize', 'glow size (px)', 0, 20, 1), n('glints', 'running lights', 0, 4, 0.2)),
+      ...grp('squares', n('square', 'size', 0.3, 0.48, 0.01), n('cut', 'cut corners', 0, 0.3, 0.01), { key: 'arrows', label: 'arrows', kind: 'bool' }),
+      ...grp('letters', { key: 'letters', label: 'letters', kind: 'text' }, n('fontSize', 'letter size (px)', 3, 8, 0.5), n('fieldBright', 'in normal squares', 0, 1, 0.05), n('fieldColor', 'in coloured squares', 0, 1, 0.05)),
+      ...grp('pawns', n('pawnSize', 'size', 0.6, 1.4, 0.05), n('pawnLetters', 'letters on the sides', 0, 2, 0.1), n('pawnGlow', 'glow', 0, 3, 0.1), n('spin', 'head turns', 0, 3, 0.1), n('hop', 'hop height', 0, 1, 0.05)),
     ],
     mount(canvas) {
       const d = startLudo(canvas)

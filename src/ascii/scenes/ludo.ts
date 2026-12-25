@@ -1,36 +1,50 @@
-// LUDO BOARD — the board and the pawns of Kızma Birader in the "living letters" style:
-// small light letters, every letter its own colour by the light, soft glow, dark solid bodies.
-// The squares are painted once onto a picture, every pawn colour is one picture too; only
-// the moving things are drawn each frame. Rules: src/games/kizma.ts.
+// LUDO BOARD — the board and the pawns of Kızma Birader in the look of the cards (cards.ts,
+// deck.ts): pitch black, sharp cut corners, thin glowing lines, the inside filled with small
+// noisy letters. The pawns are small 3D crystals made of flat sides (PAWN_SHAPES): every side
+// is black + letters by the light, every edge is a thin bright line; the head floats and turns.
+// The board is painted once onto a picture; the pawns are drawn live. Rules: src/games/kizma.ts.
 
 import { applyFinal } from '../tune'
 import { FLY_MS, HOME, PAWNS, RING, STEP_MS, act, emptyState, running, setSeats, tick } from '../../games/kizma'
 
 export const LUDO = {
-  colorA: '#ff4b45',
-  colorB: '#3f97ff',
-  colorC: '#ffc928',
-  colorD: '#46d966',
-  line: '#b9c4d6', // normal squares
-  fontSize: 5,
-  square: 0.4, // radius, part of a cell
-  squareBright: 0.75,
-  fill: '.:-~=', // inside the squares
-  fillBright: 0.4,
-  pawnSize: 1,
-  pawnLetters: ':;=+*oe',
-  shade: 0.75, // how dark the side away from the light is
+  // the card colours (CARDS.neon)
+  colorA: '#ff2b2b',
+  colorB: '#1e9bff',
+  colorC: '#ffd21a',
+  colorD: '#22e05a',
+  line: '#f2f2ff', // normal squares
+  // lines
+  lineWidth: 1,
+  lineBright: 0.5, // normal squares
+  colorBright: 0.95, // coloured squares + homes
   glow: 1,
-  glowSize: 5,
+  glowSize: 7,
+  // squares
+  square: 0.42, // half width, part of a cell
+  cut: 0.15, // cut corners, part of a cell
+  arrows: true,
+  // letters
+  letters: '@%#&*+=$0123456789ABCDEFGHKLMNPRSTUVXYZ',
+  fontSize: 4,
+  fieldBright: 0.3, // normal squares
+  fieldColor: 0.55, // coloured squares + homes
+  // pawns
+  pawn: 'crystal', // a key of PAWN_SHAPES
+  pawnSize: 1,
+  pawnLetters: 1, // how bright the letters on the sides are
+  pawnGlow: 1,
+  spin: 0.7, // how fast the head turns
   hop: 0.35, // how high a pawn hops, part of a cell
-  twinkle: 1,
+  // light
+  glints: 1, // sparks of light that run along the lines
 }
 applyFinal(LUDO, 'ludo')
 
 type Ctx = CanvasRenderingContext2D
 type P = [number, number]
 const CELLS = 11.6
-const EDGE = 0.8
+const EDGE = 0.88 // (a bit more room above: the pawns are tall)
 
 const mixTo = (hex: string, k: number, alpha = 1) => {
   // k 0..1 = black -> the colour, 1..2 = the colour -> white
@@ -58,6 +72,33 @@ function placeOf(color: number, i: number, pos: number): P {
 type Side = { color: number; pawns: number[] }
 type Pawn = { color: number; i: number; pos: number; path: P[]; t0: number; fly: boolean }
 
+/** A pawn = parts from the foot up; a part = rings [height, radius] with n flat sides (in parts
+ *  of the pawn's height). `float` = hovers up and down a little, `turn` = turns with this speed. */
+type Part = { sides: number; rings: P[]; at?: number; float?: number; turn?: number }
+export const PAWN_SHAPES: Record<string, Part[]> = {
+  // a slim pyramid with a floating diamond
+  crystal: [
+    { sides: 6, rings: [[0, 0.32], [0.07, 0.32], [0.12, 0.25]] },
+    { sides: 4, rings: [[0.13, 0.25], [0.54, 0.07]], at: 0.15 },
+    { sides: 4, rings: [[0.55, 0], [0.76, 0.21], [1, 0]], float: 0.02, turn: 1 },
+  ],
+  // a chess pawn from the future: waist, floating ring, cut gem
+  sentinel: [
+    { sides: 8, rings: [[0, 0.31], [0.08, 0.31], [0.14, 0.22]] },
+    { sides: 8, rings: [[0.14, 0.22], [0.42, 0.1], [0.52, 0.18]] },
+    { sides: 8, rings: [[0.56, 0.25], [0.6, 0.25]], float: 0.012, turn: -0.6 },
+    { sides: 6, rings: [[0.63, 0.09], [0.78, 0.2], [0.92, 0.14], [0.98, 0.05]], float: 0.02, turn: 1 },
+  ],
+  // two halves of a blade with light between them
+  obelisk: [
+    { sides: 3, rings: [[0, 0.35], [0.06, 0.35]], at: 0.25 },
+    { sides: 3, rings: [[0.09, 0.29], [0.5, 0.2]], at: 0.25 },
+    { sides: 3, rings: [[0.55, 0.2], [1, 0]], at: 0.25, float: 0.02, turn: 1 },
+  ],
+}
+/** how far from above we look at the pawns */
+const TILT = 0.36
+
 export class LudoBoard {
   S = 0
   /** pawns I may move now (of my colour) and where they would land */
@@ -73,8 +114,7 @@ export class LudoBoard {
   private rot = 0
   private key = ''
   private back: HTMLCanvasElement | null = null
-  private sprites: HTMLCanvasElement[] = []
-  private pad = 0
+  private fields: CanvasPattern[] = []
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!
@@ -152,125 +192,230 @@ export class LudoBoard {
     return best
   }
 
-  // -------------------------------------------------------------- the pictures
-  private paper(w: number, h: number): [HTMLCanvasElement, Ctx] {
-    const c = document.createElement('canvas'), dpr = window.devicePixelRatio || 1
-    c.width = Math.ceil(w * dpr)
-    c.height = Math.ceil(h * dpr)
-    const g = c.getContext('2d')!
-    g.scale(dpr, dpr)
-    this.type(g)
-    return [c, g]
-  }
-  private type(g: Ctx, size = LUDO.fontSize, weight = 400) {
-    g.font = `${weight} ${size}px ${this.font}`
+  // -------------------------------------------------------------- lines + letters
+  /** a tile full of noisy letters in one colour, like the inside of the cards */
+  private field(color: string, seed: number): CanvasPattern {
+    const f = LUDO.fontSize, dpr = window.devicePixelRatio || 1, cols = 48, rows = 32
+    const c = document.createElement('canvas')
+    c.width = Math.round(cols * f * 0.64 * dpr)
+    c.height = Math.round(rows * f * dpr)
+    const g = c.getContext('2d')!, set = [...LUDO.letters]
+    g.font = `${f * dpr}px ${this.font}`
     g.textAlign = 'center'
     g.textBaseline = 'middle'
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++) {
+        g.fillStyle = mixTo(color, 0.65 + 0.5 * hash(x + seed * 13, y + 7))
+        g.fillText(set[Math.floor(hash(x, y + seed * 31) * set.length)] ?? '', ((x + 0.5) / cols) * c.width, ((y + 0.5) / rows) * c.height)
+      }
+    const p = this.ctx.createPattern(c, 'repeat')!
+    p.setTransform(new DOMMatrix().scale(1 / dpr))
+    return p
+  }
+  private trace(g: Ctx, pts: P[], close = true) {
+    g.beginPath()
+    pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
+    if (close) g.closePath()
+  }
+  /** a square with cut corners: two of them, or all four */
+  private cutBox(x: number, y: number, h: number, cut: number, all = false): P[] {
+    const c = cut, out: P[] = [[x - h + c, y - h]]
+    if (all) out.push([x + h - c, y - h], [x + h, y - h + c])
+    else out.push([x + h, y - h])
+    out.push([x + h, y + h - c], [x + h - c, y + h])
+    if (all) out.push([x - h + c, y + h], [x - h, y + h - c])
+    else out.push([x - h, y + h])
+    out.push([x - h, y - h + c])
+    return out
+  }
+  /** a thin clean line with a soft glow under it (for the painted board) */
+  private line(g: Ctx, pts: P[], color: string, bright: number, close = true, width = LUDO.lineWidth) {
+    g.save()
+    g.lineJoin = 'miter'
+    g.lineWidth = width
+    g.strokeStyle = mixTo(color, bright)
+    if (LUDO.glow > 0) {
+      g.shadowColor = mixTo(color, Math.min(1, bright), Math.min(1, LUDO.glow * 0.9))
+      g.shadowBlur = LUDO.glowSize * (window.devicePixelRatio || 1)
+    }
+    this.trace(g, pts, close)
+    g.stroke()
+    if (LUDO.glow > 1) g.stroke()
+    g.restore()
+  }
+  private fill(g: Ctx, pts: P[], pattern: CanvasPattern, bright: number) {
+    this.trace(g, pts)
+    g.fillStyle = '#000'
+    g.fill()
+    g.globalAlpha = Math.max(0, Math.min(1, bright))
+    g.fillStyle = pattern
+    g.fill()
+    g.globalAlpha = 1
   }
 
-  /** a ring of letters, brighter towards the light (top left) */
-  private ring(g: Ctx, x: number, y: number, r: number, color: string, bright: number, letter = 'o') {
-    const n = Math.max(8, Math.round((2 * Math.PI * r) / (LUDO.fontSize * 0.72)))
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2
-      const light = 0.5 + 0.5 * Math.cos(a + Math.PI * 0.75)
-      g.fillStyle = mixTo(color, bright * (1 - LUDO.shade * 0.6 * (1 - light)) + light * 0.25 * bright)
-      g.fillText(letter, x + Math.cos(a) * r, y + Math.sin(a) * r)
-    }
+  // -------------------------------------------------------------- the board
+  private box(p: P): P[] {
+    const [x, y] = this.px(p)
+    return this.cutBox(x, y, this.u * LUDO.square, this.u * LUDO.cut)
   }
-  private square(g: Ctx, p: P, color: string | null) {
-    const [x, y] = this.px(p), r = this.u * LUDO.square, f = LUDO.fontSize
-    const c = color ?? LUDO.line
-    g.shadowBlur = 0
-    g.fillStyle = mixTo(c, color ? 0.13 : 0.06)
-    g.beginPath()
-    g.arc(x, y, r, 0, 7)
-    g.fill()
-    const set = [...LUDO.fill]
-    for (let j = -r + f; j <= r - f * 0.8; j += f * 0.95)
-      for (let i = -r + f; i <= r - f * 0.8; i += f * 0.68) {
-        const d = Math.hypot(i, j) / (r - f * 0.7)
-        if (d > 1 || !set.length) continue
-        // a shallow bowl: lit on the side away from the light
-        const l = 0.5 + ((i + j) / r) * 0.45 + (hash(x + i, y + j) - 0.5) * 0.35
-        g.fillStyle = mixTo(c, LUDO.fillBright * (color ? 1.5 : 0.8) * (0.35 + 0.65 * Math.max(0, l)))
-        g.fillText(set[Math.max(0, Math.min(set.length - 1, Math.floor(l * set.length)))], x + i, y + j)
-      }
-    if (color) {
-      g.shadowColor = color
-      g.shadowBlur = LUDO.glowSize * LUDO.glow * (window.devicePixelRatio || 1)
-    }
-    this.ring(g, x, y, r, c, color ? 1.1 : LUDO.squareBright)
-    g.shadowBlur = 0
+  /** `to` = the next place: a small arrow points there */
+  private square(g: Ctx, p: P, color: number, to?: P) {
+    const box = this.box(p), c = color < 0 ? LUDO.line : colorOf(color)
+    this.fill(g, box, this.fields[color < 0 ? 4 : color], color < 0 ? LUDO.fieldBright : LUDO.fieldColor)
+    this.line(g, box, c, color < 0 ? LUDO.lineBright : LUDO.colorBright)
+    if (!to || !LUDO.arrows) return
+    const [x, y] = this.px(p), [tx, ty] = this.px(to), l = Math.hypot(tx - x, ty - y) || 1
+    const dx = (tx - x) / l, dy = (ty - y) / l, a = this.u * 0.15
+    // keep the letters away from the arrow
+    const arrow: P[] = [[x - dx * a * 0.5 - dy * a, y - dy * a * 0.5 + dx * a], [x + dx * a * 0.6, y + dy * a * 0.6], [x - dx * a * 0.5 + dy * a, y - dy * a * 0.5 - dx * a]]
+    g.save()
+    g.strokeStyle = '#000'
+    g.lineWidth = this.u * 0.14
+    this.trace(g, arrow, false)
+    g.stroke()
+    g.restore()
+    this.line(g, arrow, c, LUDO.colorBright * 1.15, false, LUDO.lineWidth * 1.25)
   }
 
   private paintBack() {
-    const [c, g] = this.paper(this.S, this.S), f = LUDO.fontSize
-    // the way: small letters between the squares
-    for (let i = 0; i < RING; i++) {
-      const a = this.px(ringPlace(i)), b = this.px(ringPlace((i + 1) % RING))
-      g.fillStyle = mixTo(LUDO.line, 0.5)
-      for (const t of [0.44, 0.5, 0.56]) g.fillText(a[1] === b[1] ? '-' : ':', a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-    }
-    for (let i = 0; i < RING; i++) this.square(g, ringPlace(i), i % 10 ? null : colorOf(i / 10))
+    const dpr = window.devicePixelRatio || 1, u = this.u
+    const c = document.createElement('canvas')
+    c.width = c.height = Math.ceil(this.S * dpr)
+    const g = c.getContext('2d')!
+    g.scale(dpr, dpr)
+    // the way: a thin line through all the squares
+    this.line(g, Array.from({ length: RING }, (_, i) => this.px(ringPlace(i))), LUDO.line, LUDO.lineBright * 0.7)
+    for (let i = 0; i < RING; i++) if (i % 10) this.square(g, ringPlace(i), -1)
     for (let k = 0; k < 4; k++) {
       const color = colorOf(k)
+      this.square(g, ringPlace(k * 10), k, ringPlace(k * 10 + 1))
+      for (let i = 0; i < PAWNS; i++) this.square(g, placeOf(k, i, RING + i), k, turnRight([i + 2, 5], k))
+      // the home: a plate full of letters, a second frame inside, four empty places
+      const [mx, my] = this.px(turnRight([1, 1], k)), h = u * 1.38
+      const plate = this.cutBox(mx, my, h, u * 0.42)
+      this.fill(g, plate, this.fields[k], LUDO.fieldColor * 0.8)
+      this.line(g, plate, color, LUDO.colorBright)
+      this.line(g, this.cutBox(mx, my, h - u * 0.12, u * 0.4), color, LUDO.colorBright * 0.4)
       for (let i = 0; i < PAWNS; i++) {
-        this.square(g, placeOf(k, i, RING + i), color)
-        this.square(g, placeOf(k, i, HOME), color)
-      }
-      // a thin frame of letters round the home
-      const [mx, my] = this.px(turnRight([1, 1], k)), h = this.u * 1.35
-      for (let t = -h; t <= h; t += f * 0.75) {
-        g.fillStyle = mixTo(color, 0.45 + 0.3 * hash(t, k))
-        g.fillText('-', mx + t, my - h)
-        g.fillText('-', mx + t, my + h)
-      }
-      for (let t = -h + f; t < h; t += f * 0.95) {
-        g.fillStyle = mixTo(color, 0.45 + 0.3 * hash(t, k + 9))
-        g.fillText('|', mx - h, my + t)
-        g.fillText('|', mx + h, my + t)
+        const [x, y] = this.px(placeOf(k, i, HOME)), r = u * 0.46
+        const d: P[] = [[x, y - r], [x + r, y], [x, y + r], [x - r, y]]
+        this.trace(g, d)
+        g.fillStyle = '#000'
+        g.fill()
+        this.line(g, d, color, LUDO.colorBright)
       }
     }
+    const [x, y] = this.px([5, 5])
+    const mid = this.cutBox(x, y, u * 0.47, u * 0.17, true)
+    this.trace(g, mid)
+    g.fillStyle = '#000'
+    g.fill()
+    this.line(g, mid, LUDO.line, 0.9)
     this.back = c
   }
 
-  /** half width of a pawn at height t (0 = foot, 1 = top), in parts of its height */
-  private static wide(t: number): number {
-    if (t < 0 || t > 1) return 0
-    const head = 0.19 ** 2 - (t - 0.8) ** 2
-    const body = t < 0.1 ? 0.28 : t < 0.66 ? 0.09 + 0.17 * (1 - (t - 0.1) / 0.56) ** 1.7 : 0
-    const collar = Math.abs(t - 0.6) < 0.035 ? 0.155 : 0
-    return Math.max(body, collar, head > 0 ? Math.sqrt(head) : 0)
-  }
-  private paintPawn(color: string): HTMLCanvasElement {
-    const h = this.u * 0.96 * LUDO.pawnSize, f = LUDO.fontSize
-    this.pad = Math.ceil(LUDO.glowSize * 2 + 4)
-    const w = h * 0.62 + this.pad * 2
-    const [c, g] = this.paper(w, h + this.pad * 2)
-    const mid = w / 2, foot = this.pad + h
-    // solid dark body, so nothing shines through
-    g.fillStyle = mixTo(color, 0.2)
+  // -------------------------------------------------------------- the pawns
+  /** at = the middle of the foot (px); k = extra light (0..1) */
+  private drawPawn(g: Ctx, color: number, at: P, now: number, seed: number, k: number) {
+    const H = this.u * 1.02 * LUDO.pawnSize, hex = colorOf(color), pattern = this.fields[color]
+    const t = now / 1000, down = Math.cos(TILT)
+    g.save()
+    g.translate(at[0], at[1])
+    g.lineJoin = 'round'
+    // the light it throws on the square
+    const pool = g.createRadialGradient(0, 0, 0, 0, 0, H * 0.5)
+    pool.addColorStop(0, mixTo(hex, 1, Math.min(1, 0.45 * LUDO.pawnGlow)))
+    pool.addColorStop(1, mixTo(hex, 1, 0))
+    g.save()
+    g.scale(1, 0.5)
+    g.fillStyle = pool
     g.beginPath()
-    for (let y = 0; y <= h; y++) g.rect(mid - LudoBoard.wide(y / h) * h, foot - y, LudoBoard.wide(y / h) * h * 2, 1.2)
+    g.arc(0, 0, H * 0.5, 0, 7)
     g.fill()
-    g.shadowColor = color
-    g.shadowBlur = LUDO.glowSize * LUDO.glow * (window.devicePixelRatio || 1)
-    const set = [...LUDO.pawnLetters]
-    for (let y = f * 0.4; y < h; y += f * 0.82) {
-      const t = y / h, half = LudoBoard.wide(t) * h
-      const slope = (LudoBoard.wide(t + 0.03) - LudoBoard.wide(t - 0.03)) / 0.06 // + = wider above = faces down
-      const n = Math.max(1, Math.round(half / (f * 0.56)))
-      for (let k = -n; k <= n; k++) {
-        const x = k / n, nz = Math.sqrt(Math.max(0, 1 - x * x))
-        const light = Math.max(0, -x * 0.5 - Math.max(-1, Math.min(1, slope)) * 0.45 + nz * 0.7)
-        const l = Math.min(1, light + (hash(k, y) - 0.5) * 0.12)
-        const edge = Math.abs(k) === n
-        g.fillStyle = mixTo(color, 1 - LUDO.shade + LUDO.shade * 1.1 * l + (l > 0.8 ? (l - 0.8) * 3.2 : 0) + (edge ? 0.18 : 0))
-        g.fillText(edge ? 'o' : set[Math.min(set.length - 1, Math.floor(l * set.length))] ?? 'o', mid + x * half * 0.94, foot - y)
+    g.restore()
+    for (const part of PAWN_SHAPES[LUDO.pawn] ?? PAWN_SHAPES.crystal) {
+      const n = part.sides, a0 = ((part.at ?? 0) / n) * Math.PI * 2 + (part.turn ?? 0) * LUDO.spin * t + (part.turn ? seed : 0)
+      const lift = (part.float ?? 0) * Math.sin(t * 1.8 + seed)
+      const spot = ([h, r]: P, i: number): P => {
+        const a = a0 + (i / n) * Math.PI * 2
+        return [Math.cos(a) * r * H, Math.sin(a) * r * H * TILT - (h + lift) * H * down]
+      }
+      const faces: { pts: P[]; light: number }[] = []
+      for (let j = 0; j + 1 < part.rings.length; j++) {
+        const low = part.rings[j], top = part.rings[j + 1]
+        for (let i = 0; i < n; i++) {
+          const pts = [spot(low, i), spot(top, i), spot(top, i + 1), spot(low, i + 1)]
+          // seen from behind? (the corners run the other way round)
+          const area = pts.reduce((sum, [x, y], m) => sum + x * pts[(m + 1) % 4][1] - pts[(m + 1) % 4][0] * y, 0)
+          if (area >= 0) continue
+          const a = a0 + ((i + 0.5) / n) * Math.PI * 2
+          const up = Math.atan2(low[1] - top[1], top[0] - low[0]) // leans back = faces the light above
+          faces.push({ pts, light: Math.max(0, (-0.62 * Math.cos(a) + 0.45 * Math.sin(a)) * Math.cos(up) + 0.6 * Math.sin(up)) })
+        }
+      }
+      const last = part.rings[part.rings.length - 1]
+      if (last[1] > 0) faces.push({ pts: Array.from({ length: n }, (_, i) => spot(last, i)), light: 0.75 })
+      for (const f of faces) {
+        this.trace(g, f.pts)
+        g.fillStyle = mixTo(hex, 0.04 + 0.3 * f.light)
+        g.fill()
+        g.globalAlpha = Math.min(1, LUDO.pawnLetters * (0.25 + 0.75 * f.light))
+        g.fillStyle = pattern
+        g.fill()
+        g.globalAlpha = 1
+      }
+      // edges: wide + faint first (the glow), then the thin bright line
+      for (const [w, alpha, bright] of [[5, 0.13 * LUDO.pawnGlow, 1], [2.6, 0.24 * LUDO.pawnGlow, 1], [LUDO.lineWidth, 1, 1.25 + k * 0.6]]) {
+        g.strokeStyle = mixTo(hex, bright, Math.min(1, alpha))
+        g.lineWidth = w
+        g.beginPath()
+        for (const f of faces) {
+          f.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
+          g.closePath()
+        }
+        g.stroke()
       }
     }
-    return c
+    g.restore()
+  }
+
+  /** four bright corners round a square (a pawn that may move, the place it would land) */
+  private corners(g: Ctx, p: P, h: number, color: string, alpha: number) {
+    const l = h * 0.45
+    g.beginPath()
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const x = p[0] + sx * h, y = p[1] + sy * h
+      g.moveTo(x - sx * l, y)
+      g.lineTo(x, y)
+      g.lineTo(x, y - sy * l)
+    }
+    for (const [w, a] of [[5, 0.2], [1.5, 1]]) {
+      g.lineWidth = w
+      g.strokeStyle = mixTo(color, 1.3, a * alpha)
+      g.stroke()
+    }
+  }
+
+  /** a short piece of light that runs once round a line */
+  private glint(g: Ctx, pts: P[], t: number, color: string) {
+    const n = pts.length, len = pts.map((p, i) => Math.hypot(pts[(i + 1) % n][0] - p[0], pts[(i + 1) % n][1] - p[1]))
+    const all = len.reduce((a, b) => a + b, 0)
+    const on = (d: number): P => {
+      d = ((d % all) + all) % all
+      let i = 0
+      while (d > len[i] && i < n - 1) d -= len[i++]
+      const a = pts[i], b = pts[(i + 1) % n], k = d / (len[i] || 1)
+      return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
+    }
+    for (let k = 0; k < 9; k++) {
+      const a = on(t * all - k * 3), b = on(t * all - (k + 1) * 3)
+      g.strokeStyle = mixTo(color, 1.85, Math.sin(Math.PI * t) * (1 - k / 9))
+      g.lineWidth = LUDO.lineWidth + (k ? 0.5 : 1.4)
+      g.beginPath()
+      g.moveTo(...a)
+      g.lineTo(...b)
+      g.stroke()
+    }
   }
 
   draw(now: number) {
@@ -279,52 +424,50 @@ export class LudoBoard {
     const key = `${this.S}|${dpr}|${this.rot}|${JSON.stringify(LUDO)}`
     if (key !== this.key) {
       this.key = key
+      this.fields = [0, 1, 2, 3].map((k) => this.field(colorOf(k), k + 1)).concat(this.field(LUDO.line, 9))
       this.paintBack()
-      this.sprites = [0, 1, 2, 3].map((k) => this.paintPawn(colorOf(k)))
     }
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, this.S, this.S)
     g.drawImage(this.back!, 0, 0, this.back!.width / dpr, this.back!.height / dpr)
-    this.type(g)
     const u = this.u
-    // a few letters flash now and then
-    for (let k = 0; k < 14 * LUDO.twinkle; k++) {
-      const beat = now / 1400 + hash(k, 3) * 9, n = Math.floor(beat), t = beat - n
-      const color = Math.floor(hash(k, n) * 4), spots = [0, RING, RING + 1, RING + 2, RING + 3]
-      const [x, y] = this.px(placeOf(color, 0, spots[Math.floor(hash(n, k) * 5)])), a = hash(k + 5, n) * 7
-      g.fillStyle = mixTo(colorOf(color), 1.8, Math.sin(Math.PI * t) ** 4)
-      g.fillText('o', x + Math.cos(a) * u * LUDO.square, y + Math.sin(a) * u * LUDO.square)
+    for (let k = 0; k < 5 * LUDO.glints; k++) {
+      const beat = now / 2600 + hash(k, 3) * 9, n = Math.floor(beat), at = Math.floor(hash(k, n) * (RING + 20))
+      const side = Math.floor(hash(n, k) * 4)
+      const color = at >= RING ? side : at % 10 ? -1 : at / 10
+      this.glint(g, this.box(at < RING ? ringPlace(at) : placeOf(side, 0, RING + (at % 4))), beat - n, color < 0 ? LUDO.line : colorOf(color))
     }
     if (this.number) {
-      const [x, y] = this.px([5, 5])
-      g.fillStyle = colorOf(this.numberColor)
-      g.shadowColor = colorOf(this.numberColor)
-      g.shadowBlur = 8 * LUDO.glow * dpr
-      this.type(g, u * 0.8, 700)
-      g.fillText(String(this.number), x, y + u * 0.04)
-      this.type(g)
-      g.shadowBlur = 0
+      // a thin empty outline, like the big letters on the cards
+      const [x, y] = this.px([5, 5]), color = colorOf(this.numberColor)
+      g.font = `700 ${u * 0.72}px ${this.font}`
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.lineJoin = 'miter'
+      for (const [w, a] of [[5, 0.2], [2.6, 0.35], [1.2, 1]]) {
+        g.lineWidth = w
+        g.strokeStyle = mixTo(color, 1.25, a)
+        g.strokeText(String(this.number), x, y + u * 0.04)
+      }
     }
     // where the pawn under the pointer would land
     const to = this.choices.get(this.hover)
     if (to !== undefined) {
-      const [x, y] = this.px(placeOf(this.myColor, this.hover, to))
-      this.ring(g, x, y, u * (LUDO.square + 0.07), '#ffffff', 1, '*')
+      const at = this.px(placeOf(this.myColor, this.hover, to))
+      this.trace(g, this.cutBox(at[0], at[1], u * LUDO.square, u * LUDO.cut))
+      g.fillStyle = 'rgba(255,255,255,0.18)'
+      g.fill()
+      this.corners(g, at, u * (LUDO.square + 0.07), '#ffffff', 1)
     }
     const list = this.pawns.map((p) => ({ p, ...this.spot(p, now) }))
     // back to front; the ones in the air last
     list.sort((a, b) => Number(a.up > 0) - Number(b.up > 0) || a.at[1] - b.at[1])
     for (const { p, at, up } of list) {
-      const can = p.color === this.myColor && this.choices.has(p.i)
+      const can = p.color === this.myColor && this.choices.has(p.i), over = can && p.i === this.hover
       const wave = can ? 0.5 + 0.5 * Math.sin(now / 190) : 0
-      if (can) this.ring(g, at[0], at[1], u * (LUDO.square + 0.02 + wave * 0.05), p.i === this.hover ? '#ffffff' : colorOf(p.color), 1.1 + wave * 0.5)
-      const s = this.sprites[p.color], w = s.width / dpr, h = s.height / dpr
+      if (can) this.corners(g, at, u * (LUDO.square + 0.05 + wave * 0.05), over ? '#ffffff' : colorOf(p.color), 0.6 + wave * 0.4)
       const lift = up + (can ? wave * u * 0.08 : 0)
-      g.fillStyle = `rgba(0,0,0,${0.55 - Math.min(0.35, lift / u / 3)})`
-      g.beginPath()
-      g.ellipse(at[0], at[1] + u * 0.2, u * 0.3, u * 0.11, 0, 0, 7)
-      g.fill()
-      g.drawImage(s, at[0] - w / 2, at[1] + u * 0.28 - lift - h + this.pad, w, h)
+      this.drawPawn(g, p.color, [at[0], at[1] + u * 0.2 - lift], now, p.color * 1.7 + p.i * 0.9, over ? 1 : can ? wave * 0.6 : 0)
     }
   }
 }
