@@ -30,7 +30,7 @@ export const LUDO = {
   fieldBright: 0.3, // normal squares
   fieldColor: 0.55, // coloured squares + homes
   // pawns
-  pawn: 'root', // a key of PAWN_SHAPES
+  pawn: 'sign', // a key of PAWN_SHAPES
   pawnSize: 1,
   pawnLetters: 1, // how bright the letters on the sides are
   pawnGlow: 0.25,
