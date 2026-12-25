@@ -1,10 +1,13 @@
-// ROULETTE — wheel + betting table in the look of the cards, the okey tiles and the ludo board:
-// pitch black, thin clean lines, small noisy letters inside, little glow. "Black" is white here.
+// ROULETTE — wheel + betting table in the look of the app itself: the quiet dark grey lines of the
+// menu (--line, --line-2 in style.css) and the playing cards (their faded colours, line width and
+// noisy letters; the ground stays black, only the letters have a colour; thin numbers like their corner signs). Nothing shines but the winning number.
+// "Black" is white here.
 // The bowl and the turning part are painted once from straight above and laid down (squeezed)
 // when drawn, so the letters are printed on the wheel and turn with it. How the ball runs:
 // src/roulette/physics.ts, the rules: src/games/roulette.ts.
 
 import { applyFinal } from '../tune'
+import { CARDS, fadeHex } from './cards'
 import { DiceSound } from '../../dice/sound'
 import { COLUMNS, FIELDS, WHEEL, keyOf, nameOf, paysOf, returnOf, shadeOf, spinNumber, type Bet, type Shade } from '../../games/roulette'
 import { DIAMONDS, PITCH, POCKETS, R, ballAt, extraTurn, spinTrack, wheelAngle, wheelSpeed, type Spin, type Track } from '../../roulette/physics'
@@ -15,23 +18,24 @@ export const ROULETTE = {
   black: '#f2f2ff',
   green: '#22e05a',
   line: '#f2f2ff',
-  win: '#ffd21a',
+  win: '#f2c94c', // the gold line of poker + batak
   // the wheel
   tilt: 58, // 90 = straight from above
   idle: 0.22, // how fast it turns when nothing happens (rad / s)
   ball: 0.026, // size of the ball, part of the wheel
-  trail: 0.8, // how much light the ball pulls behind it
+  trail: 0.5, // how much light the ball pulls behind it
   // lines
-  lineWidth: 1,
-  bright: 0.85,
-  dim: 0.4, // the less important lines
-  glow: 0.3,
+  bright: 0.3, // the main lines (0.23 = the menu's lines)
+  dim: 0.15, // the less important ones (0.15 = the quiet lines of the menu)
+  numbers: 0.95, // the numbers (their colours are faded like on the cards)
+  glow: 0, // glow of the lines
+  winGlow: 0.35, // ... of the winning number
   glowSize: 4,
   // letters
   letters: '@%#&*+=$0123456789ABCDEFGHKLMNPRSTUVXYZ',
   fontSize: 4,
-  field: 0.5, // in the pockets + number fields
-  fieldDim: 0.22, // in the bowl + the big fields
+  field: 0.62, // in the pockets + number fields
+  fieldDim: 0.1, // in the bowl + the big fields
   // rules
   partage: false, // on zero half of an even-money bet comes back
   // sound (the dice knocks)
@@ -51,7 +55,12 @@ const hash = (a: number, b: number) => {
   const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453
   return h - Math.floor(h)
 }
-export const shadeColor = (s: Shade) => ROULETTE[s]
+/** the colour of a number, faded exactly like the cards */
+export const shadeColor = (s: Shade) => fadeHex(ROULETTE[s])
+/** the colour of a number written on the table / wheel: as clear as the corner signs of the cards */
+const inkOf = (s: Shade) => tone(ROULETTE[s], ROULETTE.numbers * (s === 'black' ? 0.78 : 0.86))
+/** the line width of the cards */
+const thin = () => CARDS.neon.lineWidth
 const dprNow = () => window.devicePixelRatio || 1
 const trace = (g: Ctx, pts: P[], close = true) => {
   g.beginPath()
@@ -155,7 +164,7 @@ export class RouletteWheel {
       g.translate(size / 2, size / 2)
       return [c, g] as const
     }
-    const ring = (g: Ctx, r: number, color: string, bright: number, w = S.lineWidth, glow = S.glow) => lit(g, color, bright, w, () => { g.beginPath(); g.arc(0, 0, r * rad, 0, TAU) }, glow, scale)
+    const ring = (g: Ctx, r: number, color: string, bright: number, w = thin(), glow = S.glow) => lit(g, color, bright, w, () => { g.beginPath(); g.arc(0, 0, r * rad, 0, TAU) }, glow, scale)
     // ---- the bowl (stands still)
     {
       const [c, g] = paper()
@@ -190,10 +199,10 @@ export class RouletteWheel {
         trace(g, dia)
         g.fillStyle = '#000'
         g.fill()
-        lit(g, S.line, S.bright, S.lineWidth, () => trace(g, dia), S.glow, scale)
+        lit(g, S.line, S.bright, thin(), () => trace(g, dia), S.glow, scale)
         g.restore()
         const m = a + TAU / DIAMONDS / 2
-        lit(g, S.line, S.dim * 0.55, S.lineWidth, () => { g.beginPath(); g.moveTo(Math.cos(m) * R.rotor * rad * 1.03, Math.sin(m) * R.rotor * rad * 1.03); g.lineTo(Math.cos(m) * 0.895 * rad, Math.sin(m) * 0.895 * rad) }, 0, scale)
+        lit(g, S.line, S.dim * 0.55, thin(), () => { g.beginPath(); g.moveTo(Math.cos(m) * R.rotor * rad * 1.03, Math.sin(m) * R.rotor * rad * 1.03); g.lineTo(Math.cos(m) * 0.895 * rad, Math.sin(m) * 0.895 * rad) }, 0, scale)
       }
       this.bowl = c
     }
@@ -215,24 +224,24 @@ export class RouletteWheel {
         const n = WHEEL[i], shade = shadeOf(n), col = shadeColor(shade), a0 = (i - 0.5) * PITCH, a1 = (i + 0.5) * PITCH
         // the number stands on its own field, the pocket under it is full of letters
         wedge(R.pocketOut, R.rotor, a0, a1)
-        g.fillStyle = tone(col, shade === 'black' ? 0.07 : 0.2)
+        g.fillStyle = tone(col, shade === 'black' ? 0.04 : 0.1)
         g.fill()
         wedge(R.pocketIn, R.pocketOut, a0, a1)
-        g.fillStyle = tone(col, shade === 'black' ? 0.05 : 0.13)
+        g.fillStyle = tone(col, shade === 'black' ? 0.02 : 0.05)
         g.fill()
         g.globalAlpha = S.field * (shade === 'black' ? 0.6 : 1)
         g.fillStyle = fields[shade]
         g.fill()
         g.globalAlpha = 1
-        lit(g, S.line, S.bright * 0.75, S.lineWidth, () => { g.beginPath(); g.moveTo(Math.cos(a0) * R.pocketIn * rad, Math.sin(a0) * R.pocketIn * rad); g.lineTo(Math.cos(a0) * R.rotor * rad, Math.sin(a0) * R.rotor * rad) }, 0, scale)
+        lit(g, S.line, S.bright * 0.8, thin(), () => { g.beginPath(); g.moveTo(Math.cos(a0) * R.pocketIn * rad, Math.sin(a0) * R.pocketIn * rad); g.lineTo(Math.cos(a0) * R.rotor * rad, Math.sin(a0) * R.rotor * rad) }, 0, scale)
         g.save()
         g.rotate(i * PITCH)
         g.translate(((R.pocketOut + R.rotor) / 2) * rad, 0)
         g.rotate(Math.PI / 2)
-        g.font = `700 ${0.078 * rad}px ${this.font}`
+        g.font = `400 ${0.074 * rad}px ${this.font}`
         g.textAlign = 'center'
         g.textBaseline = 'middle'
-        g.fillStyle = tone(col, 1.12)
+        g.fillStyle = inkOf(shade)
         g.fillText(String(n), 0, 0)
         g.restore()
       }
@@ -248,13 +257,13 @@ export class RouletteWheel {
       g.fillStyle = letterField(g, this.font, S.line, 9, scale)
       g.fill()
       g.globalAlpha = 1
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * TAU, long = k % 4 === 0, r1 = (long ? 0.4 : k % 2 ? 0.27 : 0.34) * rad, b = (long ? 0.085 : 0.05) * TAU * 0.5, r0 = 0.13 * rad
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * TAU, long = k % 2 === 0, r1 = (long ? 0.39 : 0.29) * rad, b = (long ? 0.085 : 0.05) * TAU * 0.5, r0 = 0.13 * rad
         const ray: P[] = [[Math.cos(a - b) * r0, Math.sin(a - b) * r0], [Math.cos(a) * r1, Math.sin(a) * r1], [Math.cos(a + b) * r0, Math.sin(a + b) * r0]]
         trace(g, ray)
         g.fillStyle = '#000'
         g.fill()
-        lit(g, S.line, long ? S.bright : S.dim, S.lineWidth, () => trace(g, ray), S.glow, scale)
+        lit(g, S.line, long ? S.bright : S.dim, thin(), () => trace(g, ray), S.glow, scale)
       }
       ring(g, 0.165, S.line, S.bright)
       g.beginPath()
@@ -276,7 +285,7 @@ export class RouletteWheel {
       g.ellipse(cx, y, rad * (1 - d * 0.35), rad * (1 - d * 0.35) * flat, 0, 0, TAU)
       g.fillStyle = '#000'
       g.fill()
-      lit(g, S.line, S.dim, S.lineWidth, () => { g.beginPath(); g.ellipse(cx, y, rad * (1 - d * 0.35), rad * (1 - d * 0.35) * flat, 0, 0, TAU) })
+      lit(g, S.line, S.dim, thin(), () => { g.beginPath(); g.ellipse(cx, y, rad * (1 - d * 0.35), rad * (1 - d * 0.35) * flat, 0, 0, TAU) })
     }
     const lay = (pic: HTMLCanvasElement, a: number, sink: number) => {
       g.save()
@@ -304,9 +313,9 @@ export class RouletteWheel {
     }
     for (const f of faces) {
       trace(g, f)
-      g.fillStyle = '#0a0a0c'
+      g.fillStyle = '#000'
       g.fill()
-      lit(g, S.line, S.bright, S.lineWidth, () => trace(g, f))
+      lit(g, S.line, S.bright, thin(), () => trace(g, f))
     }
     this.drawBall(g, at, rad)
   }
@@ -335,16 +344,13 @@ export class RouletteWheel {
       const i = WHEEL.indexOf(run.spin.number), a = this.angle + i * PITCH, pulse = 0.55 + 0.45 * Math.cos(this.since * 4), pts: P[] = []
       for (let k = -4; k <= 4; k++) pts.push(at(a + (k / 8) * PITCH, R.rotor, 0))
       for (let k = 4; k >= -4; k--) pts.push(at(a + (k / 8) * PITCH, R.pocketIn, 0))
-      lit(g, S.win, 1, S.lineWidth * 1.5, () => trace(g, pts), 0.25 + 0.45 * pulse)
+      lit(g, S.win, 0.6 + 0.4 * pulse, 1, () => trace(g, pts), S.winGlow * pulse)
     }
-    const shine = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r)
-    shine.addColorStop(0, '#ffffff')
-    shine.addColorStop(1, '#8d8d96')
     g.fillStyle = '#000'
     g.beginPath()
     g.arc(x, y, r + 1.5, 0, TAU)
     g.fill()
-    g.fillStyle = shine
+    g.fillStyle = '#ededed'
     g.beginPath()
     g.arc(x, y, r, 0, TAU)
     g.fill()
@@ -423,23 +429,24 @@ export class RouletteTable {
       // the zero field has two cut corners on its outer side
       const box: P[] = q.nums.length === 1 && q.nums[0] === 0 ? [[q.x + cut, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x + cut, q.y + q.h], [q.x, q.y + q.h - cut], [q.x, q.y + cut]] : [[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]]
       trace(g, box)
-      g.fillStyle = q.shade && q.shade !== 'black' ? tone(col, small ? 0.1 : 0.13) : '#000'
+      g.fillStyle = q.shade && q.shade !== 'black' ? tone(col, 0.04) : '#000'
       g.fill()
       g.globalAlpha = small && !q.shade ? S.fieldDim * 0.8 : S.field * (q.shade === 'black' ? 0.45 : 0.7)
       g.fillStyle = letters[q.shade ?? 'black']
       g.fill()
       g.globalAlpha = 1
-      lit(g, S.line, S.bright * 0.6, S.lineWidth, () => trace(g, box))
+      lit(g, S.line, S.bright * 0.8, thin(), () => trace(g, box))
       // the text on a quiet black patch, as a thin outline for the numbers
-      const fs = small ? Math.min(this.ch * 0.34, this.cw * 0.34) : Math.min(this.ch * 0.5, this.cw * 0.52), mx = q.x + q.w / 2, my = q.y + q.h / 2
-      g.font = `700 ${fs}px ${this.font}`
+      const fs = small ? Math.min(this.ch * 0.26, this.cw * 0.26) : Math.min(this.ch * 0.42, this.cw * 0.46), mx = q.x + q.w / 2, my = q.y + q.h / 2
+      g.font = `400 ${fs}px ${this.font}`
       g.textAlign = 'center'
       g.textBaseline = 'middle'
       g.lineJoin = 'round'
       g.strokeStyle = '#000'
       g.lineWidth = fs * 0.35
       g.strokeText(q.label, mx, my + 1)
-      g.fillStyle = small ? tone(col, 1) : tone(col, 1.1)
+      // big fields like the words in the menu, numbers like the corner signs of the cards
+      g.fillStyle = q.shade ? inkOf(q.shade) : '#8a8a8a'
       g.fillText(q.label, mx, my + 1)
     }
     this.pic = c
@@ -453,19 +460,19 @@ export class RouletteTable {
     const mark = (nums: number[], draw: (q: Cell) => void) => this.cells.filter((c) => c.nums.length === 1 && nums.includes(c.nums[0])).forEach(draw)
     if (hover) {
       mark(hover, (q) => {
-        g.fillStyle = 'rgba(255,255,255,0.16)'
+        g.fillStyle = 'rgba(255,255,255,0.09)'
         g.fillRect(x + q.x + 1, y + q.y + 1, q.w - 2, q.h - 2)
       })
       const own = this.cells.find((c) => c.nums.length > 1 && c.nums === hover)
       if (own) {
-        g.fillStyle = 'rgba(255,255,255,0.12)'
+        g.fillStyle = 'rgba(255,255,255,0.07)'
         g.fillRect(x + own.x + 1, y + own.y + 1, own.w - 2, own.h - 2)
       }
     }
     if (win >= 0)
       for (const q of this.cells) {
         if (!q.nums.includes(win)) continue
-        lit(g, S.win, q.nums.length === 1 ? 1 : 0.55, S.lineWidth * (q.nums.length === 1 ? 2 : 1), () => { g.beginPath(); g.rect(x + q.x + 2, y + q.y + 2, q.w - 4, q.h - 4) }, q.nums.length === 1 ? 0.3 + 0.4 * blink : 0)
+        lit(g, S.win, q.nums.length === 1 ? 0.6 + 0.4 * blink : 0.4, 1, () => { g.beginPath(); g.rect(x + q.x + 2, y + q.y + 2, q.w - 4, q.h - 4) }, q.nums.length === 1 ? S.winGlow * blink : 0)
       }
     for (const b of bets) {
       const [cx, cy] = this.spot(b.nums)
@@ -479,7 +486,7 @@ const CHIP_COLORS: [number, string][] = [[100, '#4a6fd8'], [25, '#3fa56b'], [5, 
 export function drawChip(g: Ctx, x: number, y: number, r: number, amount: number, font: string, alpha = 1, on = false) {
   const col = CHIP_COLORS.find(([v]) => amount >= v)?.[1] ?? '#e8e8e8'
   g.save()
-  g.globalAlpha = alpha
+  g.globalAlpha = alpha * 0.85
   g.fillStyle = '#000'
   g.beginPath()
   g.arc(x, y, r + 1.5, 0, TAU)
@@ -495,10 +502,10 @@ export function drawChip(g: Ctx, x: number, y: number, r: number, amount: number
   g.arc(x, y, r * 0.82, 0, TAU)
   g.stroke()
   g.setLineDash([])
-  g.font = `700 ${Math.max(7, r * (amount >= 100 ? 0.7 : 0.85))}px ${font}`
+  g.font = `400 ${Math.max(7, r * (amount >= 100 ? 0.7 : 0.85))}px ${font}`
   g.textAlign = 'center'
   g.textBaseline = 'middle'
-  g.fillStyle = '#fff'
+  g.fillStyle = '#ededed'
   g.fillText(String(amount), x, y + 0.5)
   if (on) {
     g.strokeStyle = '#fff'
@@ -638,21 +645,21 @@ export function startRoulette(canvas: HTMLCanvasElement) {
     table.draw(g, bets, over, result, 0.5 + 0.5 * Math.cos(time * 4))
     const x = W * 0.43 + (W * 0.55) / 14, right = W * 0.98, fs = Math.max(11, Math.min(14, W * 0.0095))
     // what came before, newest first
-    came.forEach((n, i) => text(String(n), x + i * fs * 2.3 + fs, H * 0.09, i ? fs : fs * 1.5, shadeColor(shadeOf(n)), 'center', i ? 400 : 700))
+    came.forEach((n, i) => text(String(n), x + i * fs * 2.3 + fs, H * 0.09, i ? fs : fs * 1.5, i ? tone(shadeColor(shadeOf(n)), 1) : inkOf(shadeOf(n)), 'center', 400))
     // the line above the table
     const cover = over ? `${nameOf(over)} · pays ${paysOf(over)} to 1` : ''
     const line = wheel.spinning ? 'no more bets…' : result >= 0 ? `${result} ${shadeOf(result) === 'green' ? '' : shadeOf(result)} · ${staked ? (back ? `you get ${back}` : 'nothing this time') : 'no bets'}` : cover || 'put chips on the table (on a line = both fields), then spin'
-    text(line, x, H * 0.17, fs * 1.15, result >= 0 && back > staked ? ROULETTE.win : '#ededed', 'left', 700)
+    text(line, x, H * 0.17, fs * 1.15, result >= 0 && back > staked ? ROULETTE.win : '#ededed', 'left', 400)
     text(`${bank} play chips${total() && result < 0 ? ` · ${total()} on the table` : ''}`, right, H * 0.17, fs, '#7c7c7c', 'right')
     for (const c of chips) drawChip(g, c.x, c.y, c.r, c.v, font, c.v > bank ? 0.3 : 1, c.v === chip)
     for (const b of buttons) {
       const off = wheel.spinning || (b.id === 'clear' && (!bets.length || result >= 0)) || (b.id === 'again' && !before.length), main = b.id === 'spin' && !off, hot = !off && inBox(b, point)
-      g.fillStyle = main ? '#fff' : hot ? '#1c1c1c' : '#000'
+      g.fillStyle = main ? '#ededed' : hot ? '#1c1c1c' : '#000'
       g.fillRect(b.x, b.y, b.w, b.h)
-      g.strokeStyle = off ? '#262626' : '#5a5a5a'
+      g.strokeStyle = off ? '#262626' : '#3a3a3a'
       g.lineWidth = 1
       g.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1)
-      text(b.label, b.x + b.w / 2, b.y + b.h / 2 + 1, fs, main ? '#000' : off ? '#4a4a4a' : '#ededed', 'center', 700)
+      text(b.label, b.x + b.w / 2, b.y + b.h / 2 + 1, fs, main ? '#000' : off ? '#4a4a4a' : '#ededed', 'center', 400)
     }
   }
   raf = requestAnimationFrame(frame)

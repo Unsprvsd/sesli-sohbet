@@ -327,7 +327,7 @@ export const SCENES: Scene[] = [
     knobs: [
       ...grp('colours', color('red', 'red'), color('black', 'black (white here)'), color('green', 'zero'), color('line', 'lines'), color('win', 'winning number')),
       ...grp('wheel', n('tilt', 'look from above (degrees)', 35, 90, 1), n('idle', 'quiet turning', 0, 1, 0.02), n('ball', 'ball size', 0.012, 0.045, 0.001), n('trail', 'light behind the ball', 0, 2, 0.1)),
-      ...grp('lines', n('lineWidth', 'line width (px)', 0.5, 3, 0.25), n('bright', 'main lines', 0.2, 1.4, 0.05), n('dim', 'quiet lines', 0, 1, 0.05), n('glow', 'glow strength', 0, 1, 0.05), n('glowSize', 'glow size (px)', 0, 14, 0.5)),
+      ...grp('lines', n('bright', 'main lines', 0.05, 1, 0.01, '0.23 = the lines of the menu'), n('dim', 'quiet lines', 0, 1, 0.01), n('numbers', 'numbers', 0.3, 1.3, 0.05), n('glow', 'glow of the lines', 0, 1, 0.05), n('winGlow', 'glow of the winning number', 0, 1, 0.05), n('glowSize', 'glow size (px)', 0, 14, 0.5)),
       ...grp('letters', { key: 'letters', label: 'letters', kind: 'text' }, n('fontSize', 'letter size (px)', 3, 8, 0.5), n('field', 'pockets + numbers', 0, 1, 0.02), n('fieldDim', 'bowl + big fields', 0, 1, 0.02)),
       ...grp('rules', { key: 'partage', label: 'zero: half of red / black, even / odd, low / high comes back', kind: 'bool' }),
       ...grp('sound (the dice knocks)', n('volume', 'volume', 0, 1, 0.05), n('pitch', 'pitch', 0.5, 2.5, 0.05), n('body', 'wood', 0, 2, 0.1)),
