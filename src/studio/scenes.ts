@@ -63,6 +63,7 @@ import { CARDS, startCards } from '../ascii/scenes/cards'
 import { DECK, startDeck } from '../ascii/scenes/deck'
 import { DICE, startDice } from '../ascii/scenes/dice'
 import { LUDO, startLudo } from '../ascii/scenes/ludo'
+import { OKEY, startOkey } from '../ascii/scenes/okey'
 import { ANTNEST, startAntNest } from '../ascii/scenes/antnest'
 import { ANT, startAnt } from '../ascii/scenes/ant'
 import { ANTV2, startAntV2 } from '../ascii/scenes/antv2'
@@ -314,6 +315,25 @@ export const SCENES: Scene[] = [
     ],
     mount(canvas) {
       return { stop: startDeck(canvas) }
+    },
+  },
+  {
+    id: 'okey',
+    name: 'okey tiles (106 + rack)',
+    where: 'studio only (for an okey game later)',
+    note: '4 colours x 1-13, the false joker (star), the back, and a rack with a hand: move the mouse over it. The "black" tiles are white, because the table is black. "compare designs" shows all designs, big and at real size.',
+    settings: OKEY,
+    knobs: [
+      { key: 'design', label: 'tile design', kind: 'choice', options: { 'slab (thick, empty number)': 'slab', 'card (flat)': 'card', 'solid (number made of letters)': 'solid', 'cut (cut corners)': 'cut' } },
+      ...grp('colours', color('red', 'red'), color('blue', 'blue'), color('yellow', 'yellow'), color('black', 'black (white here)'), color('joker', 'false joker'), color('line', 'tile + rack')),
+      ...grp('tile', n('size', 'width (px)', 30, 90, 1), n('tall', 'height / width', 1.1, 1.8, 0.02), n('thick', 'thickness', 0, 0.3, 0.01), n('cut', 'cut corners', 0.05, 0.35, 0.01)),
+      ...grp('number + sign', n('number', 'number size', 0.35, 0.85, 0.01), n('numberBright', 'brightness', 0.4, 1.8, 0.05), { key: 'sign', label: 'sign under it', kind: 'choice', options: { 'circle (classic)': 'ring', 'every colour its own': 'shapes' } }, n('signSize', 'sign size', 0.05, 0.25, 0.01)),
+      ...grp('lines', n('lineWidth', 'line width (px)', 0.5, 3, 0.25), n('edgeBright', 'edge brightness', 0.1, 1.5, 0.05), n('tint', 'edge in its colour', 0, 1, 0.05), n('glow', 'glow strength', 0, 1, 0.05), n('numberGlow', 'glow of the numbers', 0, 1, 0.02), n('glowSize', 'glow size (px)', 0, 14, 0.5)),
+      ...grp('letters', { key: 'letters', label: 'letters', kind: 'text' }, n('fontSize', 'letter size (px)', 3, 8, 0.5), n('field', 'on the tile', 0, 1, 0.02), n('fill', 'inside the number (solid)', 0, 1.5, 0.05), n('rack', 'on the rack', 0, 1, 0.02)),
+    ],
+    mount(canvas) {
+      const d = startOkey(canvas)
+      return { stop: d.stop, actions: { 'compare designs': d.compare } }
     },
   },
   {
