@@ -250,17 +250,6 @@ export default function KizmaRoom({ table, view, isHost, hostGone, onAction, onL
               ))}
             </div>
             <div className="kb-side">
-              <div className="kb-rules muted">
-                <span>
-                  <b>6</b> pawn out, throw again
-                </span>
-                <span>
-                  <b>hit</b> the other goes home
-                </span>
-                <span>
-                  <b>goal</b> exact number
-                </span>
-              </div>
               <div className="bb-tray kb-tray">
                 <DiceTray
                   count={1}
@@ -268,6 +257,7 @@ export default function KizmaRoom({ table, view, isHost, hostGone, onAction, onL
                   throwNo={view.throwNo}
                   age={phase === 'roll' ? view.age : 99999}
                   mine={mine && phase === 'throw'}
+                  lit={me && colorOf(me.color)}
                   shaking={phase === 'throw' && !mine && view.holding}
                   onHold={(value) => onAction({ a: 'hold', value })}
                   onThrow={(how) => onAction({ a: 'throw', ...how })}

@@ -11,6 +11,8 @@ type Props = {
   age: number
   /** I may take the dice now */
   mine: boolean
+  /** the frame shines in this colour while I may throw */
+  lit?: string
   /** somebody else shakes them now */
   shaking: boolean
   onHold: (on: boolean) => void
@@ -52,6 +54,7 @@ export default function DiceTray(props: Props) {
         t.drop()
         live.current.onHold(false)
       }
+      t.lit = (live.current.mine && live.current.lit) || null
       t.sound.quiet = live.current.quiet
       t.step(Math.min(0.05, (now - prev) / 1000))
       prev = now

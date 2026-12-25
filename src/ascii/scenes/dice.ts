@@ -167,6 +167,8 @@ export class DiceTable {
   onRest: ((values: number[]) => void) | null = null
   /** I let go: the throw to show here (and to send to the others) */
   onThrow: ((t: Throw) => void) | null = null
+  /** the tray's frame shines in this colour (it is my turn to throw) */
+  lit: string | null = null
   readonly sound = new DiceSound(() => DICE)
   W = 0
   H = 0
@@ -393,6 +395,17 @@ export class DiceTable {
       quad(0, 0)
       g.strokeStyle = tone(D.line, 0.42)
       quad(0, 0.22)
+      if (this.lit) {
+        // slowly brighter and darker: a soft glow under the thin line
+        const k = 0.5 + 0.5 * Math.sin(performance.now() / 330)
+        g.save()
+        g.shadowColor = tone(this.lit, 1)
+        g.shadowBlur = (5 + 9 * k) * (window.devicePixelRatio || 1)
+        g.lineWidth = 1.5
+        g.strokeStyle = tone(this.lit, 1.15, 0.55 + 0.45 * k)
+        quad(0, 0.22)
+        g.restore()
+      }
     }
     g.textAlign = 'center'
     g.textBaseline = 'middle'

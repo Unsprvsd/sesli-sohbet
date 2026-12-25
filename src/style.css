@@ -3550,17 +3550,6 @@ button.shop-item:disabled {
   justify-content: center;
   gap: 12px;
 }
-.kb-rules {
-  display: flex;
-  flex-direction: column;
-  font-size: 12.65px;
-  line-height: 19.5px;
-}
-.kb-rules b {
-  display: inline-block;
-  min-width: 5ch;
-  color: var(--strong);
-}
 .kb-tray {
   flex: none;
   width: 100%;
@@ -3591,9 +3580,6 @@ button.shop-item:disabled {
     align-self: center;
     justify-content: flex-start;
     gap: 6px;
-  }
-  .kb-rules {
-    display: none;
   }
   .kb-tray {
     max-width: 300px;
