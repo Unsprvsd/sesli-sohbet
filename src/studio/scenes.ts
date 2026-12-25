@@ -323,7 +323,7 @@ export const SCENES: Scene[] = [
     note: 'Four bots play, so you see the pawns walk, hit and come home.',
     settings: LUDO,
     knobs: [
-      { key: 'pawn', label: 'pawn design', kind: 'choice', options: { 'sign (flat, like the card signs)': 'sign', 'trooper (helmet + visor)': 'trooper', 'stack (floating plates + cube)': 'stack', 'crystal (pyramid + floating diamond)': 'crystal', 'sentinel (waist, ring, gem)': 'sentinel', 'obelisk (split blade)': 'obelisk' } },
+      { key: 'pawn', label: 'pawn design', kind: 'choice', options: { 'root (your drawing)': 'root', 'sign (flat, like the card signs)': 'sign', 'trooper (helmet + visor)': 'trooper', 'stack (floating plates + cube)': 'stack', 'crystal (pyramid + floating diamond)': 'crystal', 'sentinel (waist, ring, gem)': 'sentinel', 'obelisk (split blade)': 'obelisk' } },
       ...grp('colours', color('colorA', 'player 1'), color('colorB', 'player 2'), color('colorC', 'player 3'), color('colorD', 'player 4'), color('line', 'normal squares')),
       ...grp('lines', n('lineWidth', 'line width (px)', 0.5, 3, 0.25), n('lineBright', 'normal squares', 0.1, 1.5, 0.05), n('colorBright', 'coloured squares', 0.1, 1.5, 0.05), n('glow', 'glow strength', 0, 2, 0.05), n('glowSize', 'glow size (px)', 0, 20, 1), n('glints', 'running lights', 0, 4, 0.2)),
       ...grp('squares', n('square', 'size', 0.3, 0.48, 0.01), n('cut', 'cut corners', 0, 0.3, 0.01), { key: 'arrows', label: 'arrows', kind: 'bool' }),
