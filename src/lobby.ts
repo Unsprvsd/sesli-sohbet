@@ -188,6 +188,12 @@ export const MAX_MESSAGE_LENGTH = 500
 const MAX_PER_ROOM = 200
 const HISTORY_SENT_TO_NEWCOMERS = 100
 
+/** Everybody also says who they are with a plain message this often. (The library's own shared
+ *  state is stamped with the PC's clock: it silently throws away what comes from a PC whose
+ *  clock is some seconds wrong, so two friends could hear but not see each other.) */
+const WHO_MS = 15_000
+const isWho = (p: unknown): p is Presence => !!p && typeof p === 'object' && typeof (p as Presence).name === 'string' && (p as Presence).name.length > 0 && (p as Presence).name.length <= 40
+
 const initialPresence = (name: string): Presence => ({
   name,
   voiceRoom: null,
@@ -279,6 +285,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
   /** lobby user id → their connections (peer ids), for messages to one person only */
   const peersOfRef = useRef<(userId: string) => string[]>(() => [])
   const refreshRef = useRef<() => void>(() => {})
+  /** tell the others my presence as it is now (made new with every join) */
+  const tellRef = useRef<() => void>(() => {})
   const messagesRef = useRef<ChatMessage[]>([])
   // Survives reconnects, so my state is restored after rejoining.
   const lastPresenceRef = useRef<Presence>(initialPresence(name))
@@ -364,6 +372,7 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     nestActionRef.current = nestAction
     const musicAction = room.makeAction<MusicMsg>('music')
     musicActionRef.current = musicAction
+    const whoAction = room.makeAction<Presence>('who')
     peersOfRef.current = (userId) => room.getUsers()[userId]?.peerIds ?? []
     presenceRef.current = presence
     chatRef.current = chat
@@ -371,17 +380,27 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     gullActionRef.current = gullAction
 
     let selfUserId = ''
+    let sees: string[] = []
+    /** what the others told me about themselves, by user id */
+    const told = new Map<string, Presence>()
+    const mine = (): Presence => ({ ...lastPresenceRef.current, name, sees })
+    const tell = (peerId?: string) => {
+      whoAction.send(mine(), peerId ? { target: peerId } : undefined).catch(() => {})
+    }
+    tellRef.current = tell
 
     const refresh = () => {
       const online = new Set(Object.keys(room.getUsers()))
       const all = presence.getAll()
       const list: OnlineUser[] = []
 
-      for (const [id, p] of Object.entries(all)) {
-        if (id === selfUserId || !online.has(id) || !p?.name) continue
+      for (const id of online) {
+        // (the library's state is only for friends with an older version of the app)
+        const p = told.get(id) ?? all[id]
+        if (id === selfUserId || !p?.name) continue
         list.push({ ...p, id, self: false })
       }
-      if (selfUserId) list.push({ ...presence.get(), id: selfUserId, self: true })
+      if (selfUserId) list.push({ ...mine(), id: selfUserId, self: true })
 
       list.sort((a, b) => a.name.localeCompare(b.name, 'tr'))
       setUsers(list)
@@ -390,16 +409,26 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     /** somebody came or went: tell the others whom I see now */
     const people = () => {
       refresh()
-      const sees = Object.keys(room.getUsers()).filter((id) => id !== selfUserId).slice(0, 30)
+      sees = Object.keys(room.getUsers()).filter((id) => id !== selfUserId).slice(0, 30)
+      tell()
       presence.set((prev) => ({ ...prev, sees })).catch(() => {})
     }
 
     const offs = [
       presence.onChange(refresh),
       room.onUserJoin(people),
-      room.onUserLeave(people),
+      room.onUserLeave(({ userId }) => {
+        told.delete(userId)
+        people()
+      }),
+      whoAction.onMessage((data, ctx) => {
+        if (!isWho(data)) return
+        told.set(ctx.userId, data)
+        refresh()
+      }),
       // Give newcomers the recent chat history.
       room.onPeerJoin(({ peerId }) => {
+        tell(peerId)
         // Give newcomers the newest channel list I know.
         if (signedRef.current) configAction.send(signedRef.current, { target: peerId }).catch(() => {})
         const history = messagesRef.current.slice(-HISTORY_SENT_TO_NEWCOMERS)
@@ -453,7 +482,7 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
           setWarning('Someone on this server uses a different password. Check your password.')
         } else if (e.code === 'relay-failed') {
           setWarning('Could not reach the signaling network. Check your internet connection.')
-        }
+        } else console.warn(`lobby: ${e.code} - ${e.message}`)
       }),
     ]
 
@@ -468,11 +497,15 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
       // Announce myself, keeping any changes made while connecting.
       presence
         .set((prev) => ({ ...lastPresenceRef.current, ...prev, name }))
-        .then(refresh)
+        .then(refresh, refresh)
+      tell()
     })
+    const whoTimer = window.setInterval(() => tell(), WHO_MS)
 
     return () => {
       offs.forEach((off) => off())
+      window.clearInterval(whoTimer)
+      tellRef.current = () => {}
       presenceRef.current = null
       chatRef.current = null
       configActionRef.current = null
@@ -500,8 +533,9 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     lastPresenceRef.current = { ...lastPresenceRef.current, ...patch }
     const presence = presenceRef.current
     if (!presence) return
-    await presence.set((prev) => ({ ...prev, ...patch }))
+    tellRef.current()
     refreshRef.current()
+    await presence.set((prev) => ({ ...prev, ...patch })).catch(() => {})
   }, [])
 
   const sendChat = useCallback(

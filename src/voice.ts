@@ -50,6 +50,8 @@ export function useVoice(opts: Options) {
   const { screen, watchUid } = opts
   const [error, setError] = useState<string | null>(null)
   const [peerCount, setPeerCount] = useState(0)
+  /** user ids whose voice reaches me (joined with commas): they are here, even if the lobby does not show them */
+  const [heard, setHeard] = useState('')
   const [ready, setReady] = useState(false)
   /** Screens I'm receiving, by lobby user id. */
   const [screens, setScreens] = useState<Record<string, MediaStream>>({})
@@ -111,6 +113,7 @@ export function useVoice(opts: Options) {
       const voiceMeta = { uid: selfId }
       const screenMeta = { uid: selfId, kind: 'screen' as const }
       const updateCount = () => setPeerCount(Object.keys(room.getPeers()).length)
+      const updateHeard = () => setHeard([...new Set([...remotes.values()].map((r) => r.uid))].sort().join())
 
       const removeAudio = (peerId: string) => {
         const r = remotes.get(peerId)
@@ -118,6 +121,7 @@ export function useVoice(opts: Options) {
           r.audio.pause()
           r.audio.srcObject = null
           remotes.delete(peerId)
+          updateHeard()
         }
       }
       const removeScreen = (peerId: string) => {
@@ -164,6 +168,7 @@ export function useVoice(opts: Options) {
           audio.play().catch(() => {})
           remotes.set(peerId, { audio, uid: meta.uid })
           updateCount()
+          updateHeard()
         }),
         // Someone wants to (stop) watch(ing) my screen.
         watchAct.onMessage((data, { peerId }) => {
@@ -267,7 +272,7 @@ export function useVoice(opts: Options) {
     for (const r of remotesRef.current.values()) r.audio.volume = volumes[r.uid] ?? 1
   }, [volumes])
 
-  return { error, peerCount, ready, screens }
+  return { error, peerCount, ready, screens, heard }
 }
 
 /** Screen share quality presets. Higher = more upload per viewer. */

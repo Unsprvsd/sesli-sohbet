@@ -60,6 +60,7 @@ import { useFarm } from '../antfarm/useFarm'
 import { useNest } from '../antfarm/useNest'
 import { BOOST_PRICE, FOOD_PRICE, QUEEN_PRICE } from '../antfarm/farm'
 import { useFindPeople } from '../useFindPeople'
+import { useClockCheck } from '../useClockCheck'
 import MusicBox from './MusicBox'
 import ChannelBox, { type ChannelAsk } from './ChannelBox'
 import { useMusic } from '../music/useMusic'
@@ -154,7 +155,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onMusic,
   } = useLobby(name, password, srv, lobbyEpoch)
   // The first connection to the others can fail: then join again (src/useFindPeople.ts)
-  const looking = useFindPeople(rawUsers, status, selfId, () => {
+  const wrongClock = useClockCheck()
+  const [heard, setHeard] = useState('')
+  const looking = useFindPeople(rawUsers, status, selfId, heard, () => {
     if (import.meta.env.DEV) (window as unknown as { __finds?: number }).__finds = ((window as unknown as { __finds?: number }).__finds ?? 0) + 1
     setLobbyEpoch((e) => e + 1)
   })
@@ -927,6 +930,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onSpeaking,
     onLoud,
   })
+  useEffect(() => setHeard(voice.heard), [voice.heard])
 
   // Share my room / mute / deafen state with everyone.
   useEffect(() => {
@@ -1023,12 +1027,12 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     const timer = setTimeout(
       () =>
         onFail(
-          'Server not found. Check the name and password. Someone from the server must be online.',
+          wrongClock || 'Server not found. Check the name and password. Someone from the server must be online.',
         ),
       FIND_TIMEOUT_MS,
     )
     return () => clearTimeout(timer)
-  }, [config, decryptFailed, onFail])
+  }, [config, decryptFailed, onFail, wrongClock])
 
   // Keep the join log on screen a moment after the server is found.
   const [entered, setEntered] = useState(false)
@@ -1077,6 +1081,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               </div>
             )}
           </div>
+          {wrongClock && <div className="warning">{wrongClock}</div>}
           {!config && (
             <button className="btn ghost" onClick={onLogout}>
               Cancel
@@ -1444,6 +1449,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             </div>
           )}
           {warning && <div className="warning">{warning}</div>}
+          {wrongClock && <div className="warning">{wrongClock}</div>}
           {voice.error && <div className="warning">{voice.error}</div>}
           {sameDeviceTab && !deafened && (
             <div className="warning">
