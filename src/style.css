@@ -3646,6 +3646,7 @@ button.shop-item:disabled {
 /* ---------------------------------------------------------------- okey (tiles + rack) */
 .ok-board {
   gap: 6px;
+  padding-bottom: 12px; /* (the rack's picture is a bit bigger than the rack) */
   overflow-y: auto;
   overflow-x: hidden;
 }
