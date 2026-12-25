@@ -18,8 +18,8 @@ export const LUDO = {
   lineWidth: 1,
   lineBright: 0.5, // normal squares
   colorBright: 0.95, // coloured squares + homes
-  glow: 1,
-  glowSize: 7,
+  glow: 0.3,
+  glowSize: 4,
   // squares
   square: 0.42, // half width, part of a cell
   cut: 0.15, // cut corners, part of a cell
@@ -30,14 +30,16 @@ export const LUDO = {
   fieldBright: 0.3, // normal squares
   fieldColor: 0.55, // coloured squares + homes
   // pawns
-  pawn: 'crystal', // a key of PAWN_SHAPES
+  pawn: 'sign', // a key of PAWN_SHAPES
   pawnSize: 1,
   pawnLetters: 1, // how bright the letters on the sides are
-  pawnGlow: 1,
+  pawnGlow: 0.25,
+  pawnGap: 2.5, // black space round a pawn (px), so it does not melt into its square
+  pawnEdges: 0.45, // the lines inside a pawn (its outline is always bright)
   spin: 0.7, // how fast the head turns
   hop: 0.35, // how high a pawn hops, part of a cell
   // light
-  glints: 1, // sparks of light that run along the lines
+  glints: 0.6, // sparks of light that run along the lines
 }
 applyFinal(LUDO, 'ludo')
 
@@ -74,8 +76,29 @@ type Pawn = { color: number; i: number; pos: number; path: P[]; t0: number; fly:
 
 /** A pawn = parts from the foot up; a part = rings [height, radius] with n flat sides (in parts
  *  of the pawn's height). `float` = hovers up and down a little, `turn` = turns with this speed. */
-type Part = { sides: number; rings: P[]; at?: number; float?: number; turn?: number }
+type Part = { sides: number; rings: P[]; at?: number; float?: number; turn?: number } | Flat
+/** ... or a flat sign standing upright, like the signs on the cards: the right half of its
+ *  outline as [x, height], mirrored; `holes` = the same, left black with a thin line */
+type Flat = { flat: P[]; holes?: P[][]; float?: number }
 export const PAWN_SHAPES: Record<string, Part[]> = {
+  // flat like a card sign: cut head, neck gap, wide shoulders, foot plate
+  sign: [
+    { flat: [[0, 0], [0.3, 0], [0.3, 0.07], [0.25, 0.12], [0, 0.12]] },
+    { flat: [[0, 0.17], [0.22, 0.17], [0.09, 0.5], [0.16, 0.55], [0.16, 0.6], [0, 0.6]] },
+    { flat: [[0, 0.65], [0.1, 0.65], [0.19, 0.74], [0.19, 0.89], [0.1, 0.98], [0, 0.98]], float: 0.015 },
+  ],
+  // a helmet with a visor over an armour collar
+  trooper: [
+    { flat: [[0, 0], [0.2, 0], [0.31, 0.12], [0.31, 0.27], [0.21, 0.38], [0.1, 0.38], [0, 0.28]], holes: [[[0, 0.08], [0.07, 0.15], [0, 0.22]]] },
+    { flat: [[0, 0.38], [0.09, 0.45], [0.2, 0.49], [0.25, 0.6], [0.25, 0.8], [0.14, 0.98], [0, 0.98]], holes: [[[0, 0.62], [0.05, 0.66], [0.19, 0.7], [0.19, 0.78], [0, 0.74]]], float: 0.012 },
+  ],
+  // three plates that get smaller and a cube on top
+  stack: [
+    { sides: 4, rings: [[0, 0.36], [0.13, 0.36]], at: 0 },
+    { sides: 4, rings: [[0.2, 0.28], [0.33, 0.28]], at: 0, float: 0.006 },
+    { sides: 4, rings: [[0.4, 0.2], [0.53, 0.2]], at: 0, float: 0.012 },
+    { sides: 4, rings: [[0.62, 0.17], [0.88, 0.17]], at: 0, float: 0.02, turn: 1 },
+  ],
   // a slim pyramid with a floating diamond
   crystal: [
     { sides: 6, rings: [[0, 0.32], [0.07, 0.32], [0.12, 0.25]] },
@@ -316,8 +339,8 @@ export class LudoBoard {
 
   // -------------------------------------------------------------- the pawns
   /** at = the middle of the foot (px); k = extra light (0..1) */
-  private drawPawn(g: Ctx, color: number, at: P, now: number, seed: number, k: number) {
-    const H = this.u * 1.02 * LUDO.pawnSize, hex = colorOf(color), pattern = this.fields[color]
+  private drawPawn(g: Ctx, color: number, at: P, now: number, seed: number, k: number, shape = LUDO.pawn, H = this.u * 1.02 * LUDO.pawnSize) {
+    const hex = colorOf(color), pattern = this.fields[color]
     const t = now / 1000, down = Math.cos(TILT)
     g.save()
     g.translate(at[0], at[1])
@@ -333,7 +356,28 @@ export class LudoBoard {
     g.arc(0, 0, H * 0.5, 0, 7)
     g.fill()
     g.restore()
-    for (const part of PAWN_SHAPES[LUDO.pawn] ?? PAWN_SHAPES.crystal) {
+    for (const part of PAWN_SHAPES[shape] ?? PAWN_SHAPES.crystal) {
+      if ('flat' in part) {
+        const lift = (part.float ?? 0) * Math.sin(t * 1.8 + seed)
+        // (stands a bit in front of the middle, so the foot is on the square)
+        const mirror = (half: P[]): P[] => [...half, ...half.filter(([x]) => x > 0).reverse().map(([x, h]): P => [-x, h])].map(([x, h]) => [x * H, H * 0.06 - (h + lift) * H * 0.97])
+        const body = mirror(part.flat), holes = (part.holes ?? []).map(mirror)
+        this.gap(g, [body])
+        this.trace(g, body)
+        g.fillStyle = mixTo(hex, 0.1)
+        g.fill()
+        g.globalAlpha = Math.min(1, LUDO.pawnLetters * 0.75)
+        g.fillStyle = pattern
+        g.fill()
+        g.globalAlpha = 1
+        for (const h of holes) {
+          this.trace(g, h)
+          g.fillStyle = '#000'
+          g.fill()
+        }
+        this.edges(g, [body, ...holes], hex, 1.2 + k * 0.6)
+        continue
+      }
       const n = part.sides, a0 = ((part.at ?? 0) / n) * Math.PI * 2 + (part.turn ?? 0) * LUDO.spin * t + (part.turn ? seed : 0)
       const lift = (part.float ?? 0) * Math.sin(t * 1.8 + seed)
       const spot = ([h, r]: P, i: number): P => {
@@ -355,6 +399,7 @@ export class LudoBoard {
       }
       const last = part.rings[part.rings.length - 1]
       if (last[1] > 0) faces.push({ pts: Array.from({ length: n }, (_, i) => spot(last, i)), light: 0.75 })
+      this.gap(g, faces.map((f) => f.pts))
       for (const f of faces) {
         this.trace(g, f.pts)
         g.fillStyle = mixTo(hex, 0.04 + 0.3 * f.light)
@@ -364,19 +409,66 @@ export class LudoBoard {
         g.fill()
         g.globalAlpha = 1
       }
-      // edges: wide + faint first (the glow), then the thin bright line
-      for (const [w, alpha, bright] of [[5, 0.13 * LUDO.pawnGlow, 1], [2.6, 0.24 * LUDO.pawnGlow, 1], [LUDO.lineWidth, 1, 1.25 + k * 0.6]]) {
-        g.strokeStyle = mixTo(hex, bright, Math.min(1, alpha))
-        g.lineWidth = w
-        g.beginPath()
-        for (const f of faces) {
-          f.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
-          g.closePath()
-        }
-        g.stroke()
-      }
+      // the outline = edges that belong to only one side we see: bright; the others: dim
+      const id = (p: P) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`
+      const all = new Map<string, { line: P[]; n: number }>()
+      for (const f of faces)
+        f.pts.forEach((p, i) => {
+          const q = f.pts[(i + 1) % f.pts.length], a = id(p), b = id(q)
+          if (a === b) return
+          const e = all.get(a < b ? a + b : b + a)
+          if (e) e.n++
+          else all.set(a < b ? a + b : b + a, { line: [p, q], n: 1 })
+        })
+      const lines = [...all.values()]
+      this.edges(g, lines.filter((e) => e.n > 1).map((e) => e.line), hex, 1, LUDO.pawnEdges, false)
+      this.edges(g, lines.filter((e) => e.n === 1).map((e) => e.line), hex, 1.2 + k * 0.6, 1, false)
     }
     g.restore()
+  }
+
+  private gap(g: Ctx, shapes: P[][]) {
+    if (LUDO.pawnGap <= 0) return
+    g.strokeStyle = '#000'
+    g.lineWidth = LUDO.pawnGap * 2
+    for (const pts of shapes) {
+      this.trace(g, pts)
+      g.stroke()
+    }
+  }
+
+  /** thin clean lines; a wide faint copy under them = the glow */
+  private edges(g: Ctx, lines: P[][], hex: string, bright: number, alpha = 1, close = true) {
+    g.lineCap = 'round'
+    for (const [w, a, b] of [[4, 0.3 * LUDO.pawnGlow * alpha, 1], [LUDO.lineWidth, alpha, bright]]) {
+      if (a <= 0) continue
+      g.strokeStyle = mixTo(hex, b, Math.min(1, a))
+      g.lineWidth = w
+      g.beginPath()
+      for (const l of lines) {
+        l.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
+        if (close) g.closePath()
+      }
+      g.stroke()
+    }
+    g.lineCap = 'butt'
+  }
+
+  /** studio: every pawn design next to each other, big and as small as on the board */
+  drawAll(now: number) {
+    this.draw(now) // (prepares the letters)
+    const g = this.ctx, names = Object.keys(PAWN_SHAPES), w = this.S / 3
+    g.fillStyle = '#000'
+    g.fillRect(0, 0, this.S, this.S)
+    names.forEach((name, i) => {
+      const x = w * ((i % 3) + 0.5), y = this.S * (i < 3 ? 0.36 : 0.86), c = i % 4
+      this.drawPawn(g, c, [x - w * 0.12, y], now, i, 0, name, w * 0.95)
+      this.drawPawn(g, c, [x + w * 0.36, y], now, i, 0, name)
+      g.font = `13px ${this.font}`
+      g.textAlign = 'center'
+      g.fillStyle = name === LUDO.pawn ? '#fff' : '#7c7c7c'
+      g.fillText(name, x, y + this.S * 0.075)
+    })
   }
 
   /** four bright corners round a square (a pawn that may move, the place it would land) */
@@ -389,7 +481,7 @@ export class LudoBoard {
       g.lineTo(x, y)
       g.lineTo(x, y - sy * l)
     }
-    for (const [w, a] of [[5, 0.2], [1.5, 1]]) {
+    for (const [w, a] of [[4, 0.3 * LUDO.glow], [1.25, 1]]) {
       g.lineWidth = w
       g.strokeStyle = mixTo(color, 1.3, a * alpha)
       g.stroke()
@@ -409,8 +501,8 @@ export class LudoBoard {
     }
     for (let k = 0; k < 9; k++) {
       const a = on(t * all - k * 3), b = on(t * all - (k + 1) * 3)
-      g.strokeStyle = mixTo(color, 1.85, Math.sin(Math.PI * t) * (1 - k / 9))
-      g.lineWidth = LUDO.lineWidth + (k ? 0.5 : 1.4)
+      g.strokeStyle = mixTo(color, 1.6, 0.8 * Math.sin(Math.PI * t) * (1 - k / 9))
+      g.lineWidth = LUDO.lineWidth + (k ? 0 : 0.5)
       g.beginPath()
       g.moveTo(...a)
       g.lineTo(...b)
@@ -444,7 +536,7 @@ export class LudoBoard {
       g.textAlign = 'center'
       g.textBaseline = 'middle'
       g.lineJoin = 'miter'
-      for (const [w, a] of [[5, 0.2], [2.6, 0.35], [1.2, 1]]) {
+      for (const [w, a] of [[4, 0.35 * LUDO.glow], [1.2, 1]]) {
         g.lineWidth = w
         g.strokeStyle = mixTo(color, 1.25, a)
         g.strokeText(String(this.number), x, y + u * 0.04)
@@ -491,9 +583,10 @@ export function startLudo(canvas: HTMLCanvasElement) {
   const ro = new ResizeObserver(() => board.resize())
   ro.observe(canvas)
   board.resize()
-  let raf = 0
+  let raf = 0, compare = false
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame)
+    if (compare) return board.drawAll(now)
     if (!running(game.phase)) fresh()
     if (tick(game, Date.now())) {
       board.set(game.seats, now)
@@ -510,5 +603,6 @@ export function startLudo(canvas: HTMLCanvasElement) {
       canvas.style.objectFit = ''
     },
     fresh,
+    compare: () => void (compare = !compare),
   }
 }
