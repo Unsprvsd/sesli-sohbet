@@ -17,6 +17,7 @@ export const GAMES = [
   { kind: 'barbut', name: 'Barbut', note: 'two dice, bets every hand · 2–6 players' },
   { kind: 'kizma', name: 'Kızma Birader', note: 'ludo · 2–4 players, bots take the free seats' },
   { kind: 'okey', name: 'Okey', note: '4 players · bots take the free seats' },
+  { kind: 'okey101', name: '101 Okey', note: 'open with 101 · 4 players, bots take the free seats' },
 ] as const
 
 export type GameKind = (typeof GAMES)[number]['kind']

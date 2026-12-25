@@ -3837,3 +3837,109 @@ button.shop-item:disabled {
     font-size: 12px;
   }
 }
+
+/* ---------------------------------------------------------------- okey 101 (melds on the table) */
+.o1-seats {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.o1-seat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.o1-seat .ok-seat {
+  min-width: 170px;
+}
+.o1-top {
+  min-width: 28px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+}
+.o1-top .fall { --fx: -30px; --fy: 0px; }
+.o1-middle {
+  flex: 1 0 auto;
+  min-height: 170px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+}
+.o1-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.o1-melds {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.o1-none {
+  margin: auto;
+}
+.o1-own {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.o1-own > small {
+  width: 7ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.o1-meld {
+  display: inline-flex;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid transparent;
+}
+.o1-meld.fits {
+  border-color: var(--strong);
+  cursor: pointer;
+}
+.o1-ready {
+  color: var(--strong);
+}
+.o1-fine {
+  font-weight: 400;
+}
+/* stands in a meld on my rack: a thin line under it */
+.ok-mine.good::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: -3px;
+  height: 2px;
+  background: var(--strong);
+}
+.ok-sheet {
+  position: static;
+}
+@media (max-width: 760px) {
+  .o1-seats {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .o1-seat .ok-seat {
+    min-width: 0;
+  }
+  .o1-middle {
+    gap: 6px;
+  }
+  .o1-melds {
+    padding: 5px;
+  }
+}
