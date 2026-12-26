@@ -66,6 +66,7 @@ import MusicBox from './MusicBox'
 import ChannelBox, { type ChannelAsk } from './ChannelBox'
 import { useMusic } from '../music/useMusic'
 import { useRoomSounds } from '../sounds/useRoomSounds'
+import { useMessageSound } from '../sounds/useMessageSound'
 
 type Props = {
   name: string
@@ -1025,6 +1026,15 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     }
     return out
   }, [messages, lastSeen, name, loginTime])
+  useMessageSound({
+    messages,
+    me: name,
+    loginTime,
+    rooms: textChannels.map((c) => c.id),
+    reading: chatOpen ? channelId : null,
+    deafened,
+    volume: soundVolume,
+  })
   const someoneMissing = !!myRoom && voice.ready && voice.peerCount < expectedPeers
   const sameDeviceTab = useSameDeviceTabs(myRoom ? `${srv}-${myRoom}` : null)
 

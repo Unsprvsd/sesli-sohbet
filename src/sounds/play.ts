@@ -1,8 +1,10 @@
 // SOUNDS OF THE MAIN SCREEN. Each sound is put together from short recorded parts, so the studio
 // (audio-studio.html) can tune it live; Final → final.json "audio-<name>".
-// join.wav = a dice click + two beeps cut from an ElevenLabs recording.
+// join.wav = a dice click + two beeps cut from an ElevenLabs recording; the typing = the dice clicks.
 
 import { applyFinal } from '../ascii/tune'
+import clicksUrl from '../dice/sounds/click.wav'
+import clickSpots from '../dice/sounds/click.json'
 import joinUrl from './join.wav'
 
 /** a sound is at most this long (s); the studio shows this much */
@@ -50,47 +52,100 @@ export const SOUNDS = {
     from: 0,
     to: SOUND_SECONDS,
   },
+  /** a new text message: a few keys typed quickly, the last one is Enter (deeper) */
+  message: {
+    volume: 0.5,
+    pitch: 1,
+    tone: 4500,
+    key1: 0.5,
+    key2: 0.4,
+    key3: 0.55,
+    key4: 0.8,
+    at1: 0,
+    at2: 0.085,
+    at3: 0.155,
+    at4: 0.29,
+    /** how high each key sounds (1 = as recorded) */
+    rate1: 0.85,
+    rate2: 1,
+    rate3: 0.9,
+    rate4: 0.62,
+    length1: 0.6,
+    length2: 0.6,
+    length3: 0.6,
+    length4: 0.8,
+    from: 0,
+    to: SOUND_SECONDS,
+  },
 }
 for (const [name, s] of Object.entries(SOUNDS)) applyFinal(s, `audio-${name}`)
 
 export type SoundName = keyof typeof SOUNDS
+/** every sound has these; the other settings belong to its parts */
+export type SoundSettings = { volume: number; pitch: number; tone: number; from: number; to: number } & Record<string, number>
 
-/** the parts in join.wav: start, length (s) and the recorded note */
-const CLICK = { at: 0, len: 0.0497, hz: 1 }
-const LOW = { at: 0.0701, len: 0.1202, hz: 440 }
-const HIGH = { at: 0.2107, len: 0.137, hz: 877 }
+/** one recorded piece: which file, start + length (s), its note (Hz; 1 = no note) */
+type Rec = { url: string; at: number; len: number; hz: number }
+const CLICK: Rec = { url: joinUrl, at: 0, len: 0.0497, hz: 1 }
+const LOW: Rec = { url: joinUrl, at: 0.0701, len: 0.1202, hz: 440 }
+const HIGH: Rec = { url: joinUrl, at: 0.2107, len: 0.137, hz: 877 }
+const key = (i: number): Rec => ({ url: clicksUrl, at: clickSpots[i][0], len: clickSpots[i][1], hz: 1 })
+
+/** a part of a sound and the names of its settings; `note` in Hz picks the nearest recording */
+type Part = {
+  id: string
+  label: string
+  at: string
+  lengthKey?: string
+  note?: { key: string; unit: 'Hz' | 'x'; min: number; max: number }
+  rec: (note: number) => Rec
+}
+const beepPart = (n: number): Part => ({
+  id: `beep${n}`, label: `beep ${n}`, at: `at${n}`, lengthKey: `length${n}`,
+  note: { key: `note${n}`, unit: 'Hz', min: 220, max: 1200 },
+  rec: (hz) => (hz < 620 ? LOW : HIGH), // less bending, more natural
+})
+const keyPart = (n: number, spot: number): Part => ({
+  id: `key${n}`, label: `key ${n}`, at: `at${n}`, lengthKey: `length${n}`,
+  note: { key: `rate${n}`, unit: 'x', min: 0.4, max: 2 },
+  rec: () => key(spot),
+})
+const CLICK_BEEPS: Part[] = [{ id: 'click', label: 'click', at: 'atClick', rec: () => CLICK }, beepPart(1), beepPart(2)]
+const PARTS: Record<SoundName, Part[]> = {
+  join: CLICK_BEEPS,
+  leave: CLICK_BEEPS,
+  message: [keyPart(1, 0), keyPart(2, 1), keyPart(3, 2), keyPart(4, 5)],
+}
+
 /** makes "volume 1" a quiet sound */
 const BASE = 0.36
 
-let parts: Promise<AudioBuffer> | null = null
-function load(): Promise<AudioBuffer> {
-  parts ??= fetch(joinUrl)
+const files = new Map<string, Promise<AudioBuffer>>()
+function load(url: string): Promise<AudioBuffer> {
+  const old = files.get(url)
+  if (old) return old
+  const file = fetch(url)
     .then((r) => r.arrayBuffer())
     .then((b) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(b))
-  parts.catch(() => (parts = null)) // no sound now; the next one tries again
-  return parts
+  files.set(url, file)
+  file.catch(() => files.delete(url)) // no sound now; the next one tries again
+  return file
 }
 
-export type PartName = 'click' | 'beep1' | 'beep2'
-/** the three parts of a sound: when each starts, how long it is (s), which recording it plays */
+/** the parts of a sound as they are now: when each starts, how long it is (s), how loud (its setting `id`) */
 export function partsOf(name: SoundName) {
-  const S = SOUNDS[name]
-  const part = (id: PartName, rec: typeof CLICK, at: number, level: number, rate: number, length: number) =>
-    ({ id, rec, at, level, rate, length, dur: (rec.len / rate) * length })
-  /** the recording nearest to the note: less bending, more natural */
-  const beep = (id: PartName, hz: number, at: number, level: number, length: number) => {
-    const rec = hz < 620 ? LOW : HIGH
-    return part(id, rec, at, level, (hz / rec.hz) * S.pitch, length)
-  }
-  return [
-    part('click', CLICK, S.atClick, S.click, S.pitch, 1),
-    beep('beep1', S.note1, S.at1, S.beep1, S.length1),
-    beep('beep2', S.note2, S.at2, S.beep2, S.length2),
-  ]
+  const S: SoundSettings = SOUNDS[name]
+  return PARTS[name].map((p) => {
+    const note = p.note ? S[p.note.key] : 1
+    const rec = p.rec(note)
+    const rate = (note / rec.hz) * S.pitch
+    const length = p.lengthKey ? S[p.lengthKey] : 1
+    return { ...p, rec, rate, length, level: S[p.id], start: S[p.at], dur: (rec.len / rate) * length }
+  })
 }
 
 /** puts the whole sound together on `out` */
-function build(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, name: SoundName) {
+async function build(ctx: BaseAudioContext, out: AudioNode, name: SoundName) {
   const S = SOUNDS[name]
   const soft = ctx.createBiquadFilter()
   soft.type = 'lowpass'
@@ -99,21 +154,23 @@ function build(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, name:
   const all = ctx.createGain()
   all.gain.value = BASE * S.volume
   soft.connect(all).connect(out)
-  for (const p of partsOf(name)) {
-    if (p.level <= 0) continue
+  const parts = partsOf(name)
+  const sounds = await Promise.all(parts.map((p) => load(p.rec.url)))
+  parts.forEach((p, i) => {
+    if (p.level <= 0) return
     const src = ctx.createBufferSource()
-    src.buffer = buffer
+    src.buffer = sounds[i]
     src.playbackRate.value = p.rate
     const g = ctx.createGain()
-    g.gain.setValueAtTime(p.level, p.at)
+    g.gain.setValueAtTime(p.level, p.start)
     if (p.length < 1) {
       // a cut beep still fades out softly
-      g.gain.setValueAtTime(p.level, p.at + p.dur * 0.6)
-      g.gain.linearRampToValueAtTime(0, p.at + p.dur)
+      g.gain.setValueAtTime(p.level, p.start + p.dur * 0.6)
+      g.gain.linearRampToValueAtTime(0, p.start + p.dur)
     }
     src.connect(g).connect(soft)
-    src.start(p.at, p.rec.at, p.rec.len * p.length)
-  }
+    src.start(p.start, p.rec.at, p.rec.len * p.length)
+  })
 }
 
 /** the whole sound (not cut), made again only when its settings changed */
@@ -122,11 +179,8 @@ export function renderSound(name: SoundName): Promise<AudioBuffer> {
   const key = JSON.stringify({ ...SOUNDS[name], from: 0, to: 0 })
   const old = made.get(name)
   if (old?.key === key) return old.sound
-  const sound = load().then((parts) => {
-    const off = new OfflineAudioContext(1, Math.ceil(SOUND_SECONDS * 44100), 44100)
-    build(off, off.destination, parts, name)
-    return off.startRendering()
-  })
+  const off = new OfflineAudioContext(1, Math.ceil(SOUND_SECONDS * 44100), 44100)
+  const sound = build(off, off.destination, name).then(() => off.startRendering())
   sound.catch(() => made.delete(name))
   made.set(name, { key, sound })
   return sound
@@ -157,8 +211,8 @@ export async function renderCut(name: SoundName): Promise<Float32Array> {
   return (await off.startRendering()).getChannelData(0)
 }
 
-/** several people at once = one sound */
-const GAP_MS = 1500
+/** several people / messages quickly after each other = one sound */
+const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, message: 3000 }
 const last = new Map<SoundName, number>()
 let ctx: AudioContext | null = null
 /** how often each sound was played (tests) */
@@ -168,7 +222,7 @@ export const played: Partial<Record<SoundName, number>> = {}
 export async function playSound(name: SoundName, volume: number, always = false) {
   if (volume <= 0) return
   const now = performance.now()
-  if (!always && now - (last.get(name) ?? -GAP_MS) < GAP_MS) return
+  if (!always && now - (last.get(name) ?? -1e9) < GAP_MS[name]) return
   // the browser allows sound only after the first click on the page
   if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return
   last.set(name, now)

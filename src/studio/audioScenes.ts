@@ -4,9 +4,21 @@
 import { SOUNDS, SOUND_SECONDS, type SoundName } from '../sounds/play'
 import { startAudio } from './audio'
 import { exportWav } from './exportWav'
+import type { Knob } from '../ascii/tune'
 import { grp, n, type Scene } from './knobs'
 
-const sound = (name: SoundName, where: string): Scene => ({
+/** knobs of the sounds made of a key click + two beeps */
+const CLICK_BEEPS: Knob[] = [
+  ...grp('parts', n('click', 'key click', 0, 1.5, 0.05, '0 = none'), n('beep1', 'first beep', 0, 1.5, 0.05, '0 = none'), n('beep2', 'second beep', 0, 1.5, 0.05, '0 = none')),
+  ...grp('notes', n('note1', 'first beep (Hz)', 220, 1200, 1), n('note2', 'second beep (Hz)', 220, 1200, 1)),
+  ...grp('timing', n('atClick', 'key click starts (s)', 0, 0.75, 0.005), n('at1', 'first beep starts (s)', 0, 0.75, 0.005), n('at2', 'second beep starts (s)', 0, 0.75, 0.005)),
+  ...grp('length', n('length1', 'first beep', 0.2, 1, 0.01, '1 = as recorded'), n('length2', 'second beep', 0.2, 1, 0.01, '1 = as recorded')),
+]
+/** knobs of the typing sound */
+const KEYS: Knob[] = [1, 2, 3, 4].flatMap((k) =>
+  grp(k === 4 ? 'key 4 (Enter)' : `key ${k}`, n(`key${k}`, 'level', 0, 1.5, 0.05, '0 = none'), n(`at${k}`, 'starts (s)', 0, 0.75, 0.005), n(`rate${k}`, 'pitch', 0.4, 2, 0.01, 'lower = bigger key'), n(`length${k}`, 'length', 0.2, 1, 0.01, '1 = as recorded')))
+
+const sound = (name: SoundName, where: string, parts: Knob[]): Scene => ({
   id: `audio-${name}`,
   name,
   where,
@@ -15,10 +27,7 @@ const sound = (name: SoundName, where: string): Scene => ({
   knobs: [
     ...grp('cut', n('from', 'start (s)', 0, SOUND_SECONDS, 0.005), n('to', 'end (s)', 0, SOUND_SECONDS, 0.005)),
     ...grp('loudness + tone', n('volume', 'volume', 0, 3, 0.05), n('pitch', 'pitch (all)', 0.5, 1.6, 0.02, 'lower = deeper and calmer'), n('tone', 'treble up to (Hz)', 500, 8000, 100, 'lower = softer, duller')),
-    ...grp('parts', n('click', 'key click', 0, 1.5, 0.05, '0 = none'), n('beep1', 'first beep', 0, 1.5, 0.05, '0 = none'), n('beep2', 'second beep', 0, 1.5, 0.05, '0 = none')),
-    ...grp('notes', n('note1', 'first beep (Hz)', 220, 1200, 1), n('note2', 'second beep (Hz)', 220, 1200, 1)),
-    ...grp('timing', n('atClick', 'key click starts (s)', 0, 0.75, 0.005), n('at1', 'first beep starts (s)', 0, 0.75, 0.005), n('at2', 'second beep starts (s)', 0, 0.75, 0.005)),
-    ...grp('length', n('length1', 'first beep', 0.2, 1, 0.01, '1 = as recorded'), n('length2', 'second beep', 0.2, 1, 0.01, '1 = as recorded')),
+    ...parts,
   ],
   mount(canvas, _stage, changed) {
     const a = startAudio(canvas, name, changed)
@@ -27,6 +36,7 @@ const sound = (name: SoundName, where: string): Scene => ({
 })
 
 export const SCENES: Scene[] = [
-  sound('join', 'someone comes into my voice room'),
-  sound('leave', 'someone leaves my voice room'),
+  sound('join', 'someone comes into my voice room', CLICK_BEEPS),
+  sound('leave', 'someone leaves my voice room', CLICK_BEEPS),
+  sound('message', 'a new text message (when I am not reading that channel)', KEYS),
 ]

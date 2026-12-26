@@ -5,7 +5,7 @@
 //  the two lines          only the bright part between them is played
 //  click / space = play, Ctrl+Z = undo the last mouse change. It plays by itself after a change.
 
-import { SOUNDS, SOUND_SECONDS, partsOf, playSound, renderSound, type PartName, type SoundName } from '../sounds/play'
+import { SOUNDS, SOUND_SECONDS, partsOf, playSound, renderSound, type SoundName, type SoundSettings } from '../sounds/play'
 
 /** the part that stays is at least this long (s) */
 const MIN = 0.03
@@ -17,25 +17,17 @@ const ROWS = 45
 /** pixels of height for level 1 at volume 1 (the top of a part follows the mouse) */
 const LEVEL_PX = 200
 
-/** which settings belong to a part */
-const PART = {
-  click: { label: 'click', at: 'atClick', length: null, note: null },
-  beep1: { label: 'beep 1', at: 'at1', length: 'length1', note: 'note1' },
-  beep2: { label: 'beep 2', at: 'at2', length: 'length2', note: 'note2' },
-} as const
-
 type Grab =
   | { kind: 'cut'; line: 'from' | 'to' }
-  | { kind: 'length'; part: 'beep1' | 'beep2' }
-  | { kind: 'part'; part: PartName }
+  | { kind: 'length'; part: string }
+  | { kind: 'part'; part: string }
   | { kind: 'empty' }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const snap = (v: number, step: number) => Math.round(Math.round(v / step) * step * 1000) / 1000
 
 export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: () => void = () => {}) {
-  const S = SOUNDS[name]
-  type Settings = typeof S
+  const S: SoundSettings = SOUNDS[name]
   const g = canvas.getContext('2d')!
   let wave: Float32Array | null = null
   let key = '' // the settings seen last
@@ -53,7 +45,7 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
   }
 
   // --- undo (mouse changes only; anything else, e.g. a knob or A / B, starts a new list)
-  let undo: Settings[] = []
+  let undo: SoundSettings[] = []
   let mine = JSON.stringify(S)
   const remember = () => {
     if (JSON.stringify(S) !== mine) undo = []
@@ -85,15 +77,15 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
     const cut: Grab = { kind: 'cut', line: a < b ? 'from' : 'to' }
     const near = Math.min(a, b)
     if (near <= 7) return cut
-    const parts = partsOf(name).map((p) => ({ id: p.id, a: xOf(p.at), b: xOf(p.at + p.dur) }))
-    for (const p of parts) if (p.id !== 'click' && Math.abs(x - p.b) <= 7) return { kind: 'length', part: p.id }
+    const parts = partsOf(name).map((p) => ({ id: p.id, long: !!p.lengthKey, a: xOf(p.start), b: xOf(p.start + p.dur) }))
+    for (const p of parts) if (p.long && Math.abs(x - p.b) <= 7) return { kind: 'length', part: p.id }
     // parts on top of each other: the one whose middle is nearest
     const over = parts.filter((p) => x >= p.a - 3 && x <= p.b + 3).sort((p, q) => Math.abs(x - (p.a + p.b) / 2) - Math.abs(x - (q.a + q.b) / 2))[0]
     if (over) return { kind: 'part', part: over.id }
     return near <= 14 ? cut : { kind: 'empty' }
   }
 
-  let press: { grab: Grab; x: number; y: number; from: Settings; axis: '' | 'x' | 'y' } | null = null
+  let press: { grab: Grab; x: number; y: number; from: SoundSettings; axis: '' | 'x' | 'y' } | null = null
   let hover: Grab = { kind: 'empty' }
   let mouse = { x: 0, y: 0, inside: false }
 
@@ -106,7 +98,7 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
     } else if (grab.kind === 'length') {
       const p = partsOf(name).find((q) => q.id === grab.part)!
       const full = p.dur / p.length
-      const k = PART[grab.part].length
+      const k = p.lengthKey!
       S[k] = snap(clamp(from[k] + dt / full, 0.2, 1), 0.01)
     } else if (grab.kind === 'empty') {
       S.volume = snap(clamp(from.volume + up / LEVEL_PX, 0, 3), 0.01)
@@ -114,7 +106,7 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
       S[grab.part] = snap(clamp(from[grab.part] + up / (LEVEL_PX * Math.max(0.3, S.volume)), 0, 1.5), 0.01)
     } else {
       const p = partsOf(name).find((q) => q.id === grab.part)!
-      const k = PART[grab.part].at
+      const k = p.at
       S[k] = snap(clamp(from[k] + dt, 0, Math.min(0.75, SOUND_SECONDS - p.dur)), 0.005)
     }
     edited()
@@ -159,15 +151,16 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
     if (press || !e.deltaY) return
     const grab = grabAt(pointer(e).x)
     if (grab.kind !== 'part' && grab.kind !== 'length') return
-    const k = PART[grab.part].note
-    if (!k) return
+    const note = partsOf(name).find((q) => q.id === grab.part)!.note
+    if (!note) return
     e.preventDefault()
     const now = performance.now()
     if (now - lastWheel > 600) remember() // one turn of the wheel = one undo step
     lastWheel = now
     // half a semitone per step; a touchpad sends many small steps
     const steps = clamp(-e.deltaY / 100, -1, 1)
-    S[k] = Math.round(clamp(S[k] * 2 ** (steps / 24), 220, 1200) * 10) / 10
+    const v = clamp(S[note.key] * 2 ** (steps / 24), note.min, note.max)
+    S[note.key] = note.unit === 'Hz' ? Math.round(v * 10) / 10 : Math.round(v * 1000) / 1000
     edited()
   }
 
@@ -191,9 +184,10 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
     if (grab.kind === 'cut') return `cut ${S[grab.line].toFixed(3)}s`
     if (grab.kind === 'empty') return press?.axis ? `volume ${S.volume.toFixed(2)}` : ''
     const p = partsOf(name).find((q) => q.id === grab.part)!
-    const { label, note } = PART[grab.part]
+    const { label, note } = p
+    const high = note ? ` · ${note.unit === 'Hz' ? `${Math.round(S[note.key])} Hz` : `pitch ${S[note.key].toFixed(2)}`}` : ''
     if (grab.kind === 'length') return `${label} · length ${p.dur.toFixed(3)}s`
-    return `${label} · level ${p.level.toFixed(2)} · ${p.at.toFixed(3)}s${note ? ` · ${Math.round(S[note])} Hz` : ''}`
+    return `${label} · level ${p.level.toFixed(2)} · ${p.start.toFixed(3)}s${high}`
   }
 
   const loop = () => {
@@ -244,18 +238,18 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
       const t = ((c + 0.5) / cols) * SOUND_SECONDS
       const stays = t >= S.from && t <= S.to
       const playing = stays && head < S.to && Math.abs(t - head) < 0.012
-      const held = sel && t >= sel.at && t <= sel.at + sel.dur
+      const held = sel && t >= sel.start && t <= sel.start + sel.dur
       g.fillStyle = playing || (held && stays) ? '#fff' : stays ? '#a8a8a8' : held ? '#666' : '#333'
       for (let r = -rows; r <= rows; r++) g.fillText(rows === 0 ? '-' : Math.abs(r) === rows ? '+' : '#', x0 + (c + 0.5) * CW, mid + r * CH)
     }
 
     // under the wave: a bracket for every part, its right end = the length grip
     parts.forEach((p, i) => {
-      const pa = xOf(p.at), pb = xOf(p.at + p.dur), on = p.id === part
+      const pa = xOf(p.start), pb = xOf(p.start + p.dur), on = p.id === part
       const y = bottom + 10 + i * 5
       g.fillStyle = on ? '#fff' : '#7c7c7c'
       g.fillRect(pa, y, pb - pa, on ? 2 : 1)
-      if (p.id !== 'click') g.fillRect(pb - 2, y - 4, 3, 9)
+      if (p.lengthKey) g.fillRect(pb - 2, y - 4, 3, 9)
       if (on) {
         g.fillStyle = 'rgba(255,255,255,0.35)'
         g.fillRect(pb, top, 1, bottom - top)
