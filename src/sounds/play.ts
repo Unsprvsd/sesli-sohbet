@@ -5,10 +5,13 @@
 import { applyFinal } from '../ascii/tune'
 import clicksUrl from '../dice/sounds/click.wav'
 import clickSpots from '../dice/sounds/click.json'
+import gullsUrl from './gulls.mp3'
 import joinUrl from './join.wav'
 
-/** a sound is at most this long (s); the studio shows this much */
+/** a small sound is at most this long (s); the studio shows this much */
 export const SOUND_SECONDS = 0.8
+/** the seagull recording is longer */
+const FLOCK_SECONDS = 5.4
 
 export const SOUNDS = {
   /** someone came into my voice room: key click, low beep, higher beep */
@@ -105,6 +108,18 @@ export const SOUNDS = {
     from: 0,
     to: SOUND_SECONDS,
   },
+  /** a bought seagull flock flies over everyone's screen (a real sounding ElevenLabs recording) */
+  flock: {
+    volume: 0.35,
+    pitch: 1,
+    tone: 8000,
+    gulls: 1,
+    at: 0,
+    rate: 1,
+    length: 1,
+    from: 0,
+    to: FLOCK_SECONDS,
+  },
   /** a new text message: a few keys typed quickly, the last one is Enter (deeper) */
   message: {
     volume: 0.5,
@@ -151,6 +166,8 @@ export const SOUNDS = {
 for (const [name, s] of Object.entries(SOUNDS)) applyFinal(s, `audio-${name}`)
 
 export type SoundName = keyof typeof SOUNDS
+/** how much time the sound has (s) = what the studio shows */
+export const secondsOf = (name: SoundName) => (name === 'flock' ? FLOCK_SECONDS : SOUND_SECONDS)
 /** every sound has these; the other settings belong to its parts */
 export type SoundSettings = { volume: number; pitch: number; tone: number; from: number; to: number } & Record<string, number>
 
@@ -187,6 +204,10 @@ const PARTS: Record<SoundName, Part[]> = {
   'mic-on': CLICK_BEEPS,
   'mic-off': CLICK_BEEPS,
   gift: CLICK_BEEPS,
+  flock: [{
+    id: 'gulls', label: 'gulls', at: 'at', lengthKey: 'length', note: { key: 'rate', unit: 'x', min: 0.4, max: 2 },
+    rec: () => ({ url: gullsUrl, at: 0, len: 5.2, hz: 1 }),
+  }],
   message: [keyPart(1, 0), keyPart(2, 1), keyPart(3, 2), keyPart(4, 5), keyPart(5, 1), keyPart(6, 0), keyPart(7, 4), keyPart(8, 5)],
 }
 
@@ -252,7 +273,7 @@ export function renderSound(name: SoundName): Promise<AudioBuffer> {
   const key = JSON.stringify({ ...SOUNDS[name], from: 0, to: 0 })
   const old = made.get(name)
   if (old?.key === key) return old.sound
-  const off = new OfflineAudioContext(1, Math.ceil(SOUND_SECONDS * 44100), 44100)
+  const off = new OfflineAudioContext(1, Math.ceil(secondsOf(name) * 44100), 44100)
   const sound = build(off, off.destination, name).then(() => off.startRendering())
   sound.catch(() => made.delete(name))
   made.set(name, { key, sound })
@@ -285,7 +306,7 @@ export async function renderCut(name: SoundName): Promise<Float32Array> {
 }
 
 /** several people / messages quickly after each other = one sound */
-const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, gift: 300, message: 3000 }
+const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, gift: 300, flock: 6000, message: 3000 }
 const last = new Map<SoundName, number>()
 let ctx: AudioContext | null = null
 /** how often each sound was played (tests) */

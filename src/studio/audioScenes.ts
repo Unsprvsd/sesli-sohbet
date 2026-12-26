@@ -1,7 +1,7 @@
 // AUDIO STUDIO (audio-studio.html) — every sound effect of the app, one entry per sound.
 // A new sound = its settings in SOUNDS (src/sounds/play.ts) + an entry here + "audio-<name>": {} in final.json.
 
-import { SOUNDS, SOUND_SECONDS, type SoundName } from '../sounds/play'
+import { SOUNDS, secondsOf, type SoundName } from '../sounds/play'
 import { startAudio } from './audio'
 import { exportWav } from './exportWav'
 import type { Knob } from '../ascii/tune'
@@ -25,7 +25,7 @@ const sound = (name: SoundName, where: string, parts: Knob[]): Scene => ({
   note: 'Mouse on a part: up / down = louder / quieter, left / right = move, its right edge = length, wheel = note. Empty place: up / down = volume. The two lines = cut. Ctrl+Z = undo. Space or a click = listen.',
   settings: SOUNDS[name],
   knobs: [
-    ...grp('cut', n('from', 'start (s)', 0, SOUND_SECONDS, 0.005), n('to', 'end (s)', 0, SOUND_SECONDS, 0.005)),
+    ...grp('cut', n('from', 'start (s)', 0, secondsOf(name), 0.005), n('to', 'end (s)', 0, secondsOf(name), 0.005)),
     ...grp('loudness + tone', n('volume', 'volume', 0, 3, 0.05), n('pitch', 'pitch (all)', 0.5, 1.6, 0.02, 'lower = deeper and calmer'), n('tone', 'treble up to (Hz)', 500, 8000, 100, 'lower = softer, duller')),
     ...parts,
   ],
@@ -39,6 +39,9 @@ export const SCENES: Scene[] = [
   sound('join', 'someone comes into my voice room', CLICK_BEEPS),
   sound('leave', 'someone leaves my voice room', CLICK_BEEPS),
   sound('gift', 'points sent as a gift (the giver and the receiver hear it)', CLICK_BEEPS),
+  sound('flock', 'a seagull flock from "$ spend" flies over everyone', [
+    ...grp('gulls', n('gulls', 'level', 0, 1.5, 0.05), n('at', 'starts (s)', 0, 5, 0.05), n('rate', 'pitch', 0.4, 2, 0.01, 'lower = bigger birds, slower'), n('length', 'length', 0.2, 1, 0.01, '1 = as recorded, less = fades out earlier')),
+  ]),
   sound('mic-on', 'I turn my microphone on (only I hear it)', CLICK_BEEPS),
   sound('mic-off', 'I turn my microphone off (only I hear it)', CLICK_BEEPS),
   sound('message', 'a new text message (when I am not reading that channel)', KEYS),

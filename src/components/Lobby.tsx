@@ -480,6 +480,12 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   )
   // --- points shop: seagull flock ----------------------------------------
   // I pay FLOCK_COST -> 'flock' message (id + seed) to everyone + play it here too.
+  /** how loud the small sounds are now (0 = sound off); set below, where the settings are */
+  const soundRef = useRef(0)
+  /** not in a background tab: there the birds don't fly, so calls out of nowhere would only confuse */
+  const flockSound = useCallback(() => {
+    if (document.visibilityState === 'visible') void playSound('flock', soundRef.current)
+  }, [])
   const releaseFlockRef = useRef<((id: string, seed: number) => void) | null>(null)
   const buyFlock = () => {
     if (gullScore < FLOCK_COST) return
@@ -488,11 +494,18 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     addScore(-FLOCK_COST)
     sendGull({ t: 'flock', id, seed })
     releaseFlockRef.current?.(id, seed)
+    flockSound()
   }
+  // someone else bought one: I hear it too
+  useEffect(
+    () =>
+      onGull((msg) => {
+        if (msg.t === 'flock') flockSound()
+      }),
+    [onGull, flockSound],
+  )
 
   // --- gifts: click a name in the online list, send them some of my points (src/useGifts.ts)
-  /** how loud the small sounds are now (0 = sound off); set below, where the settings are */
-  const soundRef = useRef(0)
   const giftSound = useCallback(() => void playSound('gift', soundRef.current), [])
   const gifts = useGifts({ srv, me: name, selfId, nameOf, onGull, sendGull, addScore, onMine: giftSound })
   const [giftTo, setGiftTo] = useState<string | null>(null)

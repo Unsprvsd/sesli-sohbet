@@ -5,7 +5,7 @@
 //  the two lines          only the bright part between them is played
 //  click / space = play, Ctrl+Z = undo the last mouse change. It plays by itself after a change.
 
-import { SOUNDS, SOUND_SECONDS, partsOf, playSound, renderSound, type SoundName, type SoundSettings } from '../sounds/play'
+import { SOUNDS, partsOf, playSound, renderSound, secondsOf, type SoundName, type SoundSettings } from '../sounds/play'
 
 /** the part that stays is at least this long (s) */
 const MIN = 0.03
@@ -28,6 +28,7 @@ const snap = (v: number, step: number) => Math.round(Math.round(v / step) * step
 
 export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: () => void = () => {}) {
   const S: SoundSettings = SOUNDS[name]
+  const SPAN = secondsOf(name)
   const g = canvas.getContext('2d')!
   let wave: Float32Array | null = null
   let key = '' // the settings seen last
@@ -63,8 +64,8 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
     const cols = Math.floor((W * 0.8) / CW)
     return { cols, x0: (W - cols * CW) / 2, w: cols * CW }
   }
-  const xOf = (t: number) => box().x0 + (t / SOUND_SECONDS) * box().w
-  const secondsOf = (px: number) => (px / box().w) * SOUND_SECONDS
+  const xOf = (t: number) => box().x0 + (t / SPAN) * box().w
+  const timeOf = (px: number) => (px / box().w) * SPAN
   /** the picture is scaled on the page: pointer -> picture */
   const pointer = (e: MouseEvent) => {
     const r = canvas.getBoundingClientRect()
@@ -91,10 +92,10 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
 
   const drag = (x: number, y: number) => {
     const { grab, from } = press!
-    const dt = secondsOf(x - press!.x), up = press!.y - y
+    const dt = timeOf(x - press!.x), up = press!.y - y
     if (grab.kind === 'cut') {
       if (grab.line === 'from') S.from = snap(clamp(from.from + dt, 0, S.to - MIN), 0.005)
-      else S.to = snap(clamp(from.to + dt, S.from + MIN, SOUND_SECONDS), 0.005)
+      else S.to = snap(clamp(from.to + dt, S.from + MIN, SPAN), 0.005)
     } else if (grab.kind === 'length') {
       const p = partsOf(name).find((q) => q.id === grab.part)!
       const full = p.dur / p.length
@@ -107,7 +108,7 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
     } else {
       const p = partsOf(name).find((q) => q.id === grab.part)!
       const k = p.at
-      S[k] = snap(clamp(from[k] + dt, 0, Math.min(0.75, SOUND_SECONDS - p.dur)), 0.005)
+      S[k] = snap(clamp(from[k] + dt, 0, Math.max(0, Math.min(SPAN - 0.05, SPAN - p.dur))), 0.005)
     }
     edited()
   }
@@ -235,9 +236,9 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
       const i0 = Math.floor((c / cols) * wave.length), i1 = Math.floor(((c + 1) / cols) * wave.length)
       for (let i = i0; i < i1; i++) peak = Math.max(peak, Math.abs(wave[i]))
       const rows = Math.min(Math.floor((H * 0.4) / CH), Math.round(peak * ROWS))
-      const t = ((c + 0.5) / cols) * SOUND_SECONDS
+      const t = ((c + 0.5) / cols) * SPAN
       const stays = t >= S.from && t <= S.to
-      const playing = stays && head < S.to && Math.abs(t - head) < 0.012
+      const playing = stays && head < S.to && Math.abs(t - head) < SPAN * 0.015
       const held = sel && t >= sel.start && t <= sel.start + sel.dur
       g.fillStyle = playing || (held && stays) ? '#fff' : stays ? '#a8a8a8' : held ? '#666' : '#333'
       for (let r = -rows; r <= rows; r++) g.fillText(rows === 0 ? '-' : Math.abs(r) === rows ? '+' : '#', x0 + (c + 0.5) * CW, mid + r * CH)
@@ -272,7 +273,8 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
     }
     g.textAlign = 'center'
     g.fillStyle = '#7c7c7c'
-    for (let k = 0; k <= Math.round(SOUND_SECONDS * 10); k++) g.fillText(`${(k / 10).toFixed(1)}s`, x0 + (k / 10 / SOUND_SECONDS) * w, H * 0.95)
+    const tick = SPAN > 2 ? 1 : 0.1
+    for (let k = 0; k * tick <= SPAN + 1e-6; k++) g.fillText(`${(k * tick).toFixed(1)}s`, x0 + ((k * tick) / SPAN) * w, H * 0.95)
 
     // the value beside the mouse
     const text = active ? hint(active) : ''
@@ -303,7 +305,7 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
     whole: () => {
       remember()
       S.from = 0
-      S.to = SOUND_SECONDS
+      S.to = SPAN
       mine = JSON.stringify(S)
     },
     stop: () => {
