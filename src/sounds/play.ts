@@ -52,6 +52,41 @@ export const SOUNDS = {
     from: 0,
     to: SOUND_SECONDS,
   },
+  /** I turned my mic on / off (only I hear it): key click + ONE short beep, high = on, low = off */
+  'mic-on': {
+    volume: 0.4,
+    pitch: 1,
+    tone: 5000,
+    click: 0.4,
+    beep1: 0.6,
+    beep2: 0,
+    note1: 659,
+    note2: 880,
+    atClick: 0,
+    at1: 0.045,
+    at2: 0.14,
+    length1: 0.6,
+    length2: 0.6,
+    from: 0,
+    to: SOUND_SECONDS,
+  },
+  'mic-off': {
+    volume: 0.4,
+    pitch: 1,
+    tone: 5000,
+    click: 0.4,
+    beep1: 0.6,
+    beep2: 0,
+    note1: 330,
+    note2: 247,
+    atClick: 0,
+    at1: 0.045,
+    at2: 0.14,
+    length1: 0.6,
+    length2: 0.6,
+    from: 0,
+    to: SOUND_SECONDS,
+  },
   /** a new text message: a few keys typed quickly, the last one is Enter (deeper) */
   message: {
     volume: 0.5,
@@ -131,6 +166,8 @@ const CLICK_BEEPS: Part[] = [{ id: 'click', label: 'click', at: 'atClick', rec: 
 const PARTS: Record<SoundName, Part[]> = {
   join: CLICK_BEEPS,
   leave: CLICK_BEEPS,
+  'mic-on': CLICK_BEEPS,
+  'mic-off': CLICK_BEEPS,
   message: [keyPart(1, 0), keyPart(2, 1), keyPart(3, 2), keyPart(4, 5), keyPart(5, 1), keyPart(6, 0), keyPart(7, 4), keyPart(8, 5)],
 }
 
@@ -229,7 +266,7 @@ export async function renderCut(name: SoundName): Promise<Float32Array> {
 }
 
 /** several people / messages quickly after each other = one sound */
-const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, message: 3000 }
+const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, message: 3000 }
 const last = new Map<SoundName, number>()
 let ctx: AudioContext | null = null
 /** how often each sound was played (tests) */

@@ -67,6 +67,7 @@ import ChannelBox, { type ChannelAsk } from './ChannelBox'
 import { useMusic } from '../music/useMusic'
 import { useRoomSounds } from '../sounds/useRoomSounds'
 import { useMessageSound } from '../sounds/useMessageSound'
+import { playSound } from '../sounds/play'
 
 type Props = {
   name: string
@@ -1416,7 +1417,11 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           <div className="controls">
             <button
               className={`ctl ${micMuted ? 'off' : ''}`}
-              onClick={() => setMuted((m) => !m)}
+              onClick={() => {
+                // no sound when the click changes nothing I could hear or see (sound off, shut by someone)
+                if (!deafened && !shutActive) void playSound(muted ? 'mic-on' : 'mic-off', soundVolume)
+                setMuted(!muted)
+              }}
               disabled={deafened || shutActive}
               title={
                 shutActive ? 'Someone spent points to shut your mic' : micMuted ? 'Unmute' : 'Mute'

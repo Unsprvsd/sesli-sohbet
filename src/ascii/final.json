@@ -1,4 +1,6 @@
 {
+  "audio-mic-on": {},
+  "audio-mic-off": {},
   "audio-message": {
     "from": 0,
     "to": 0.8,
