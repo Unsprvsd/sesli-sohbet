@@ -1,20 +1,74 @@
 // Noise gate (runs on the browser's audio thread): silence while nobody talks.
-// Opens fast, waits a bit, closes slowly. The sound is 10 ms late, so the gate is already
-// open when the first letter of a word arrives.
+// Opens fast, waits a bit, closes slowly. The sound is sent a little late, so the gate is
+// already open when the first letter of a word arrives.
+//
+// voiceOnly: loud is not enough, it must also sound like a voice. A voice (vowels) repeats itself
+// 70–500 times a second for a while; a key press is one short, irregular click. So clicks
+// never open the gate. (While I talk the gate is open: then keys can be heard a little.)
+const LOW = 6 // every 6 samples become one (48 kHz → 8 kHz): enough to find the pitch, cheap
+const WINDOW = 240 // 30 ms at 8 kHz
+const LAG_MIN = 16 // 500 Hz
+const LAG_MAX = 114 // 70 Hz
+const STEP = 80 // look every 10 ms
+
 class Gate extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     // dB; at the lowest value the gate is always open
     return [{ name: 'threshold', defaultValue: -50, minValue: -70, maxValue: 0, automationRate: 'k-rate' }]
   }
-  constructor() {
+  constructor(options) {
     super()
-    this.late = new Float32Array(Math.round(sampleRate * 0.01))
+    const o = options.processorOptions ?? {}
+    this.voiceOnly = !!o.voiceOnly
+    // stays open this long after the last voice; longer for voiceOnly: "s", "t" at a word's end are no "voice"
+    this.stay = sampleRate * (this.voiceOnly ? 0.5 : 0.3)
+    this.late = new Float32Array(Math.round((sampleRate * (o.lateMs ?? 10)) / 1000))
     this.at = 0
     this.power = 0
     this.hold = 0
     this.gain = 0
     this.up = 1 / (sampleRate * 0.005)
     this.down = 1 / (sampleRate * 0.12)
+    // voice check
+    this.past = new Float32Array(WINDOW + LAG_MAX)
+    this.sum = 0
+    this.count = 0
+    this.fresh = 0
+    this.frames = 0 // voice-like looks in a row
+  }
+  /** adds sound to the voice check; true = this sounds like a voice */
+  isVoice(input) {
+    for (let i = 0; i < input.length; i++) {
+      this.sum += input[i]
+      if (++this.count < LOW) continue
+      this.past.copyWithin(0, 1)
+      this.past[this.past.length - 1] = this.sum / LOW
+      this.sum = this.count = 0
+      if (++this.fresh < STEP) continue
+      this.fresh = 0
+      this.frames = this.repeats() > 0.6 ? this.frames + 1 : 0
+    }
+    return this.frames >= 3
+  }
+  /** how well the last 30 ms repeat themselves at a voice's pitch, 0..1 */
+  repeats() {
+    const x = this.past
+    let own = 0
+    for (let i = LAG_MAX; i < x.length; i++) own += x[i] * x[i]
+    if (own < 1e-7) return 0
+    let best = 0
+    for (let lag = LAG_MIN; lag <= LAG_MAX; lag++) {
+      let same = 0
+      let other = 0
+      for (let i = LAG_MAX; i < x.length; i++) {
+        same += x[i] * x[i - lag]
+        other += x[i - lag] * x[i - lag]
+      }
+      // both parts equally loud: a click that dies away does not count
+      const r = (2 * same) / (own + other)
+      if (r > best) best = r
+    }
+    return best
   }
   process(inputs, outputs, params) {
     const input = inputs[0][0]
@@ -26,8 +80,9 @@ class Gate extends AudioWorkletProcessor {
     this.power += (sum / n - this.power) * 0.35
     const db = 10 * Math.log10(this.power + 1e-12)
     const threshold = params.threshold[0]
+    const voice = !this.voiceOnly || (!!input && this.isVoice(input))
     // once open it stays open down to 6 dB lower: no flutter at the edge
-    if (threshold <= -70 || db > threshold || (this.hold > 0 && db > threshold - 6)) this.hold = sampleRate * 0.3
+    if (threshold <= -70 || (voice && (db > threshold || (this.hold > 0 && db > threshold - 6)))) this.hold = this.stay
     else this.hold = Math.max(0, this.hold - n)
     const open = this.hold > 0
     for (let i = 0; i < n; i++) {

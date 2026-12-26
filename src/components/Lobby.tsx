@@ -744,6 +744,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   // --- settings remembered in this browser ------------------------------
   const [deviceId, setDeviceId] = useSetting('micDeviceId', '')
   const [micFilter, setMicFilter] = useSetting('micFilter', true)
+  const [micVoiceOnly, setMicVoiceOnly] = useSetting('micVoiceOnly', true)
   const [micGate, setMicGate] = useSetting('micGate', GATE_DEFAULT)
   const [pttEnabled, setPttEnabled] = useSetting('pttEnabled', false)
   const [pttKey, setPttKey] = useSetting('pttKey', 'KeyV')
@@ -932,6 +933,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     volumes: volumesById,
     deviceId,
     filter: micFilter,
+    voiceOnly: micVoiceOnly,
     gate: micGate,
     epoch: voiceEpoch,
     onSpeaking,
@@ -1864,6 +1866,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           onDeviceId={setDeviceId}
           micFilter={micFilter}
           onMicFilter={setMicFilter}
+          micVoiceOnly={micVoiceOnly}
+          onMicVoiceOnly={setMicVoiceOnly}
           micGate={micGate}
           onMicGate={setMicGate}
           pttEnabled={pttEnabled}

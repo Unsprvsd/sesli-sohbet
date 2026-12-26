@@ -28,7 +28,13 @@ export type Mic = {
   close: () => void
 }
 
-type MicOptions = { deviceId: string; filter: boolean; gate: number }
+type MicOptions = {
+  deviceId: string
+  filter: boolean
+  gate: number
+  /** the gate opens only for a voice, not for key presses and clicks (40 ms more delay) */
+  voiceOnly: boolean
+}
 
 let wasm: Promise<ArrayBuffer> | null = null
 function getWasm() {
@@ -41,12 +47,12 @@ function getWasm() {
 
 const stop = (s: MediaStream) => s.getTracks().forEach((t) => t.stop())
 
-export async function openMic({ deviceId, filter, gate }: MicOptions): Promise<Mic> {
+export async function openMic({ deviceId, filter, gate, voiceOnly }: MicOptions): Promise<Mic> {
   if (filter && typeof AudioWorkletNode !== 'undefined') {
     // the browser's own noise filter is off here: two filters in a row make a voice sound hollow
     const raw = await getUserMic(deviceId, false)
     try {
-      return await withFilter(raw, gate)
+      return await withFilter(raw, gate, voiceOnly)
     } catch (e) {
       console.warn('noise filter does not work here, using the plain mic', e)
       stop(raw)
@@ -64,7 +70,7 @@ export async function openMic({ deviceId, filter, gate }: MicOptions): Promise<M
   }
 }
 
-async function withFilter(raw: MediaStream, gateDb: number): Promise<Mic> {
+async function withFilter(raw: MediaStream, gateDb: number, voiceOnly: boolean): Promise<Mic> {
   const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' }) // RNNoise knows only 48 kHz
   try {
     const wasmBinary = await inTime(
@@ -77,7 +83,12 @@ async function withFilter(raw: MediaStream, gateDb: number): Promise<Mic> {
     const clean = new RnnoiseWorkletNode(ctx, { maxChannels: 1, wasmBinary })
     clean.channelCount = 1
     clean.channelCountMode = 'explicit'
-    const gate = new AudioWorkletNode(ctx, 'voice-gate', { channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1] })
+    const gate = new AudioWorkletNode(ctx, 'voice-gate', {
+      channelCount: 1,
+      channelCountMode: 'explicit',
+      outputChannelCount: [1],
+      processorOptions: { voiceOnly, lateMs: voiceOnly ? 50 : 10 },
+    })
     const threshold = gate.parameters.get('threshold')!
     threshold.value = gateDb
     const meter = ctx.createAnalyser()

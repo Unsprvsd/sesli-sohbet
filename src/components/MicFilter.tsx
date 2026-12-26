@@ -5,6 +5,8 @@ type Props = {
   deviceId: string
   filter: boolean
   onFilter: (on: boolean) => void
+  voiceOnly: boolean
+  onVoiceOnly: (on: boolean) => void
   gate: number
   onGate: (db: number) => void
 }
@@ -12,7 +14,7 @@ type Props = {
 const TEST_S = 6
 
 /** Settings: noise filter on / off, how loud I must be, and a mic test (record, then compare). */
-export default function MicFilter({ deviceId, filter, onFilter, gate, onGate }: Props) {
+export default function MicFilter({ deviceId, filter, onFilter, voiceOnly, onVoiceOnly, gate, onGate }: Props) {
   const [left, setLeft] = useState(0) // seconds still to record, 0 = not recording
   const [level, setLevel] = useState(-100)
   const [clips, setClips] = useState<{ raw: string; clean: string } | null>(null)
@@ -30,7 +32,7 @@ export default function MicFilter({ deviceId, filter, onFilter, gate, onGate }: 
       audio.current?.pause()
       setClips(null)
     },
-    [deviceId, filter],
+    [deviceId, filter, voiceOnly],
   )
   useEffect(
     () => () => {
@@ -55,7 +57,7 @@ export default function MicFilter({ deviceId, filter, onFilter, gate, onGate }: 
       setLeft(0)
     }
     try {
-      const m = await openMic({ deviceId, filter: true, gate })
+      const m = await openMic({ deviceId, filter: true, voiceOnly, gate })
       if (gone) return m.close()
       mic.current = m
       if (!m.filtered) {
@@ -99,6 +101,10 @@ export default function MicFilter({ deviceId, filter, onFilter, gate, onGate }: 
       </label>
       {filter && (
         <>
+          <label className="row">
+            <input type="checkbox" checked={voiceOnly} onChange={(e) => onVoiceOnly(e.target.checked)} />
+            Open only for a voice (keyboard and clicks stay out)
+          </label>
           <label>
             <span>Mic opens at: {gate <= GATE_OFF ? 'always open' : `${gate} dB`}</span>
             <input type="range" min={GATE_OFF} max={GATE_MAX} step={1} value={gate} onChange={(e) => onGate(Number(e.target.value))} />

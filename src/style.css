@@ -1611,6 +1611,8 @@ button.shop-item:disabled {
   flex-direction: column;
   gap: 14px;
   max-width: 420px;
+  max-height: calc(100vh - 32px); /* small windows: scroll inside */
+  overflow-y: auto;
 }
 
 .settings h2 {

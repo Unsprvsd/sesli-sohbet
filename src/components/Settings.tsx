@@ -7,6 +7,8 @@ type Props = {
   onDeviceId: (id: string) => void
   micFilter: boolean
   onMicFilter: (on: boolean) => void
+  micVoiceOnly: boolean
+  onMicVoiceOnly: (on: boolean) => void
   micGate: number
   onMicGate: (db: number) => void
   pttEnabled: boolean
@@ -73,7 +75,7 @@ export default function Settings(p: Props) {
           </small>
         )}
 
-        <MicFilter deviceId={p.deviceId} filter={p.micFilter} onFilter={p.onMicFilter} gate={p.micGate} onGate={p.onMicGate} />
+        <MicFilter deviceId={p.deviceId} filter={p.micFilter} onFilter={p.onMicFilter} voiceOnly={p.micVoiceOnly} onVoiceOnly={p.onMicVoiceOnly} gate={p.micGate} onGate={p.onMicGate} />
 
         <label className="row">
           <input
