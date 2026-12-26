@@ -1,4 +1,4 @@
-// The alert panel (same place as the music bot): my own short sounds, made from a sound file.
+// The alert panel (same place as the music bot): the server's short sounds, made from sound files.
 // Listening is free (only I hear it); the bell plays it for the whole voice room, for points.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -9,6 +9,9 @@ import { SettingIcon } from './Bits'
 type Props = {
   roomName: string
   alerts: ReturnType<typeof useAlerts>
+  /** my username */
+  me: string
+  isAdmin: boolean
   points: number
   /** 0..1 */
   volume: number
@@ -19,7 +22,7 @@ type Props = {
 
 type Draft = { name: string; samples: Float32Array<ArrayBuffer>; from: number; to: number }
 
-export default function AlertBox({ roomName, alerts, points, volume, onVolume, deafened, onClose }: Props) {
+export default function AlertBox({ roomName, alerts, me, isAdmin, points, volume, onVolume, deafened, onClose }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -85,21 +88,27 @@ export default function AlertBox({ roomName, alerts, points, volume, onVolume, d
         </span>
       </div>
 
-      {alerts.mine.length > 0 && (
+      {alerts.list.length > 0 && (
         <ul className="music-list">
-          {alerts.mine.map((a) => (
+          {alerts.list.map((a) => (
             <li key={a.id} className="alert-row">
-              <button className="alert-icon" disabled={noListen} onClick={() => void playClip(a.clip, volume)} title="Listen (only you)" aria-label={`Listen to ${a.name}`}>
+              <button className="alert-icon" disabled={noListen || !a.clip} onClick={() => a.clip && void playClip(a.clip, volume)} title="Listen (only you)" aria-label={`Listen to ${a.name}`}>
                 <SettingIcon name="play" />
               </button>
               <span className="music-title">{a.name}</span>
-              <small className="muted">{secsText(a.clip.length)}</small>
-              <button className="alert-send" disabled={!!whyNot} onClick={() => alerts.play(a)} title={whyNot || 'Play for everyone in the room'} aria-label={`Play ${a.name} for everyone in the room`}>
+              <small className="muted">
+                {a.by !== me && `${a.by} · `}
+                {a.clip ? secsText(a.clip.length) : '…'}
+              </small>
+              <button className="alert-send" disabled={!!whyNot || !a.clip} onClick={() => alerts.play(a)} title={whyNot || (!a.clip && 'still on the way…') || 'Play for everyone in the room'} aria-label={`Play ${a.name} for everyone in the room`}>
                 <SettingIcon name="bell" /> ~v~ {ALERT_PRICE}
               </button>
-              <button className="link" onClick={() => alerts.remove(a.id)} title="Delete" aria-label={`Delete ${a.name}`}>
-                x
-              </button>
+              {/* only who made it, or the admin */}
+              {(a.by === me || isAdmin) && (
+                <button className="link" onClick={() => alerts.remove(a.id)} title="Delete for everyone" aria-label={`Delete ${a.name}`}>
+                  x
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -138,9 +147,9 @@ export default function AlertBox({ roomName, alerts, points, volume, onVolume, d
       ) : (
         <button
           className="btn ghost music-add"
-          disabled={busy || alerts.mine.length >= MAX_ALERTS}
+          disabled={busy || alerts.list.length >= MAX_ALERTS}
           onClick={() => file.current?.click()}
-          title={alerts.mine.length >= MAX_ALERTS ? `at most ${MAX_ALERTS}: delete one first` : `Make an alert from a sound file (up to ${MAX_SECS} s of it)`}
+          title={alerts.list.length >= MAX_ALERTS ? `at most ${MAX_ALERTS}: delete one first` : `Make an alert from a sound file (up to ${MAX_SECS} s of it): everyone on this server can play it`}
         >
           {busy ? '…' : '+ add sound'}
         </button>

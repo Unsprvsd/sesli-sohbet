@@ -1019,6 +1019,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   // Alert sounds (src/alerts/useAlerts.ts): the bell next to my room's name; same place as the music panel
   const [alertVolume, setAlertVolume] = useSetting('alertVolume', 0.7)
   const alerts = useAlerts({
+    srv,
+    me: name,
     selfId,
     myRoom,
     users: rawUsers,
@@ -1567,7 +1569,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           {shareError && <div className="warning">{shareError}</div>}
 
           {myRoom && alertsOpen && (
-            <AlertBox roomName={roomName} alerts={alerts} points={gullScore} volume={alertVolume} onVolume={setAlertVolume} deafened={deafened} onClose={closeAlerts} />
+            <AlertBox roomName={roomName} alerts={alerts} me={name} isAdmin={isAdmin} points={gullScore} volume={alertVolume} onVolume={setAlertVolume} deafened={deafened} onClose={closeAlerts} />
           )}
           {myRoom && (
             <MusicBox
