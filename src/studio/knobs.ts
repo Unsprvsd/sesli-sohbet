@@ -12,7 +12,8 @@ export type Scene = {
   settings: object // live settings object (the studio changes it directly)
   knobs: Knob[]
   /** start the animation on `canvas`; `stage` = the virtual screen (for mock elements) */
-  mount: (canvas: HTMLCanvasElement, stage: HTMLElement) => Mounted
+  /** call `changed` when the picture itself changed a setting (e.g. a dragged line) */
+  mount: (canvas: HTMLCanvasElement, stage: HTMLElement, changed?: () => void) => Mounted
 }
 
 export const n = (key: string, label: string, min: number, max: number, step: number, hint?: string): Knob =>

@@ -57,7 +57,15 @@ function select(s: Scene) {
   stage.innerHTML = ''
   const cv = document.createElement('canvas')
   stage.appendChild(cv)
-  mounted = s.mount(cv, stage)
+  // a button or the picture may change settings (e.g. "new seed", a dragged line): keep the A / B slot + knobs in step
+  const sync = () => {
+    const now = snapshot(s)
+    if (scene === s && !same(now, slots[s.id][slot])) {
+      slots[s.id][slot] = now
+      buildKnobs()
+    }
+  }
+  mounted = s.mount(cv, stage, sync)
   const acts = $('actions')
   acts.innerHTML = ''
   for (const [label, run] of Object.entries(mounted.actions ?? {})) {
@@ -65,12 +73,7 @@ function select(s: Scene) {
     b.textContent = label
     b.onclick = () => {
       run()
-      // a button may change settings (e.g. "new seed"): keep the A / B slot + knobs in step
-      const now = snapshot(s)
-      if (!same(now, slots[s.id][slot])) {
-        slots[s.id][slot] = now
-        buildKnobs()
-      }
+      sync()
     }
     acts.appendChild(b)
   }

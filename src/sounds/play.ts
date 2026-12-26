@@ -5,6 +5,9 @@
 import { applyFinal } from '../ascii/tune'
 import joinUrl from './join.wav'
 
+/** a sound is at most this long (s); the studio shows this much */
+export const SOUND_SECONDS = 0.8
+
 export const SOUNDS = {
   /** someone came into my voice room: key click, low beep, higher beep */
   join: {
@@ -23,6 +26,9 @@ export const SOUNDS = {
     at2: 0.18,
     /** 1 = the beeps ring out as recorded, less = shorter */
     length: 1,
+    /** only this part is played (s): the two lines in the studio */
+    from: 0,
+    to: SOUND_SECONDS,
   },
 }
 for (const [name, s] of Object.entries(SOUNDS)) applyFinal(s, `audio-${name}`)
@@ -45,15 +51,15 @@ function load(): Promise<AudioBuffer> {
   return parts
 }
 
-/** puts the sound on `out` at time t */
-function build(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, t: number, name: SoundName, volume: number) {
+/** puts the whole sound together on `out` */
+function build(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, name: SoundName) {
   const S = SOUNDS[name]
   const soft = ctx.createBiquadFilter()
   soft.type = 'lowpass'
   soft.Q.value = -3 // no extra peak at the edge
   soft.frequency.value = S.tone
   const all = ctx.createGain()
-  all.gain.value = BASE * S.volume * volume
+  all.gain.value = BASE * S.volume
   soft.connect(all).connect(out)
   const part = (p: typeof CLICK, at: number, level: number, rate: number, length = 1) => {
     if (level <= 0) return
@@ -61,7 +67,7 @@ function build(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, t: nu
     src.buffer = buffer
     src.playbackRate.value = rate
     const g = ctx.createGain()
-    const start = t + at, dur = (p.len / rate) * length
+    const start = at, dur = (p.len / rate) * length
     g.gain.setValueAtTime(level, start)
     if (length < 1) {
       // a cut beep still fades out softly
@@ -81,11 +87,20 @@ function build(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, t: nu
   beep(S.note2, S.at2, S.beep2)
 }
 
-/** the finished sound as numbers (the studio draws it) */
-export async function renderSound(name: SoundName, seconds: number): Promise<Float32Array> {
-  const ctx = new OfflineAudioContext(1, Math.ceil(seconds * 44100), 44100)
-  build(ctx, ctx.destination, await load(), 0, name, 1)
-  return (await ctx.startRendering()).getChannelData(0)
+/** the whole sound (not cut), made again only when its settings changed */
+const made = new Map<SoundName, { key: string; sound: Promise<AudioBuffer> }>()
+export function renderSound(name: SoundName): Promise<AudioBuffer> {
+  const key = JSON.stringify({ ...SOUNDS[name], from: 0, to: 0 })
+  const old = made.get(name)
+  if (old?.key === key) return old.sound
+  const sound = load().then((parts) => {
+    const off = new OfflineAudioContext(1, Math.ceil(SOUND_SECONDS * 44100), 44100)
+    build(off, off.destination, parts, name)
+    return off.startRendering()
+  })
+  sound.catch(() => made.delete(name))
+  made.set(name, { key, sound })
+  return sound
 }
 
 /** several people at once = one sound */
@@ -106,8 +121,19 @@ export async function playSound(name: SoundName, volume: number, always = false)
   try {
     ctx ??= new AudioContext({ latencyHint: 'interactive' })
     if (ctx.state === 'suspended') await ctx.resume()
-    const buffer = await load()
-    build(ctx, ctx.destination, buffer, ctx.currentTime + 0.01, name, volume)
+    const buffer = await renderSound(name)
+    // only the part between the two lines, with tiny fades so that a cut never clicks
+    const { from, to } = SOUNDS[name]
+    const t = ctx.currentTime + 0.01, end = t + Math.max(0.02, to - from)
+    const src = ctx.createBufferSource()
+    src.buffer = buffer
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(from > 0 ? 0 : volume, t)
+    g.gain.linearRampToValueAtTime(volume, t + 0.003)
+    g.gain.setValueAtTime(volume, end - 0.01)
+    g.gain.linearRampToValueAtTime(0, end)
+    src.connect(g).connect(ctx.destination)
+    src.start(t, from, end - t)
     played[name] = (played[name] ?? 0) + 1
   } catch {
     /* no sound this time */
