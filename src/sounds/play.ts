@@ -1,5 +1,5 @@
 // SOUNDS OF THE MAIN SCREEN. Each sound is put together from short recorded parts, so the studio
-// ("audio") can tune it live; Final → final.json "audio".
+// (audio-studio.html) can tune it live; Final → final.json "audio-<name>".
 // join.wav = a dice click + two beeps cut from an ElevenLabs recording.
 
 import { applyFinal } from '../ascii/tune'
@@ -25,7 +25,7 @@ export const SOUNDS = {
     length: 1,
   },
 }
-applyFinal(SOUNDS, 'audio')
+for (const [name, s] of Object.entries(SOUNDS)) applyFinal(s, `audio-${name}`)
 
 export type SoundName = keyof typeof SOUNDS
 

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Audio Studio</title>
+<!-- Dev only (localhost:5173/audio-studio.html). Not part of the live site.
+     Sounds: src/studio/audioScenes.ts + src/sounds/play.ts. "Final" saves to src/ascii/final.json. -->
+<link rel="stylesheet" href="/src/studio/studio.css" />
+</head>
+<body data-studio="audio">
+<nav>
+  <div class="tabs"><a href="/ascii-studio.html">ascii</a><a href="/audio-studio.html" class="on">audio</a></div>
+  <div class="title">sound effects</div>
+  <div id="scenes" style="display:flex;flex-direction:column;gap:4px"></div>
+</nav>
+
+<main>
+  <div id="bar">
+    <b id="sceneName"></b>
+    <span id="where"></span>
+    <span style="flex:1"></span>
+    <span id="actions" class="row"></span>
+    <select id="screen" hidden><option value="fit">fit</option></select>
+  </div>
+  <div id="holder"><div id="frame"><div id="stage"><canvas id="cv"></canvas></div></div></div>
+  <div id="note"></div>
+</main>
+
+<aside>
+  <div class="row">
+    <span class="title">compare</span>
+    <button id="slotA" class="on">A</button>
+    <button id="slotB">B</button>
+    <button id="copyAB" title="copy the shown version into the other slot">copy to other</button>
+  </div>
+  <div class="row">
+    <button id="final" class="final" title="save the shown version into src/ascii/final.json">Final ✓</button>
+    <button id="reset" title="back to the saved final values">reset</button>
+    <button id="copy" title="copy values as JSON">copy values</button>
+  </div>
+  <div id="status"></div>
+  <div class="title">settings (• = changed from final)</div>
+  <div id="knobs" style="display:flex;flex-direction:column;gap:6px"></div>
+</aside>
+
+<div id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="box">
+    <h3 id="confirmTitle"></h3>
+    <div class="title" id="confirmText"></div>
+    <div class="changes" id="confirmList"></div>
+    <div class="buttons">
+      <button id="confirmNo">cancel</button>
+      <button id="confirmYes" class="final">yes, save as Final</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="/src/studio/main.ts"></script>
+</body>
+</html>

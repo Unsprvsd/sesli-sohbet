@@ -1,0 +1,26 @@
+// AUDIO STUDIO (audio-studio.html) — every sound effect of the app, one entry per sound.
+// A new sound = its settings in SOUNDS (src/sounds/play.ts) + an entry here + "audio-<name>": {} in final.json.
+
+import { SOUNDS } from '../sounds/play'
+import { startAudio } from './audio'
+import { grp, n, type Scene } from './knobs'
+
+export const SCENES: Scene[] = [
+  {
+    id: 'audio-join',
+    name: 'join',
+    where: 'someone comes into my voice room',
+    note: 'Click the picture or "play" to listen. After you move a knob it plays by itself. Compare two versions with A / B, then Final.',
+    settings: SOUNDS.join,
+    knobs: [
+      ...grp('loudness + tone', n('volume', 'volume', 0, 3, 0.05), n('pitch', 'pitch (all)', 0.5, 1.6, 0.02, 'lower = deeper and calmer'), n('tone', 'treble up to (Hz)', 500, 8000, 100, 'lower = softer, duller')),
+      ...grp('parts', n('click', 'key click', 0, 1.5, 0.05, '0 = none'), n('beep1', 'first beep', 0, 1.5, 0.05, '0 = none'), n('beep2', 'second beep', 0, 1.5, 0.05, '0 = none')),
+      ...grp('notes', n('note1', 'first beep (Hz)', 220, 1200, 1), n('note2', 'second beep (Hz)', 220, 1200, 1)),
+      ...grp('timing', n('at1', 'first beep starts (s)', 0, 0.3, 0.01), n('at2', 'second beep starts (s)', 0, 0.4, 0.01), n('length', 'beep length', 0.3, 1, 0.05)),
+    ],
+    mount(canvas) {
+      const a = startAudio(canvas, 'join')
+      return { stop: a.stop, actions: { play: a.play } }
+    },
+  },
+]

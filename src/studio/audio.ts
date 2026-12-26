@@ -1,4 +1,4 @@
-// The studio's "audio" page: shows a sound as letters (height = loudness) and plays it.
+// The picture on the audio studio page: shows a sound as letters (height = loudness) and plays it.
 // It plays by itself a moment after a knob was moved.
 
 import { SOUNDS, playSound, renderSound, type SoundName } from '../sounds/play'

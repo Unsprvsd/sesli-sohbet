@@ -1,14 +1,18 @@
-// ASCII STUDIO (dev only): ascii-studio.html
+// STUDIO (dev only): ascii-studio.html (animations) and audio-studio.html (sound effects)
 // Watch every coded ASCII animation, tune it with the knobs, compare two
 // versions (A / B) and press "Final" to save the shown version into
 // src/ascii/final.json — the app then uses those values.
 
 import { getPath, setPath, type Knob } from '../ascii/tune'
-import { SCENES, type Mounted, type Scene } from './scenes'
+import type { Mounted, Scene } from './knobs'
+
+// <body data-studio="audio"> = the page with the sound effects
+const AUDIO = document.body.dataset.studio === 'audio'
+const { SCENES } = AUDIO ? await import('./audioScenes') : await import('./scenes')
 
 type Values = Record<string, unknown>
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-const SCENE_KEY = 'ascii-studio:scene'
+const SCENE_KEY = AUDIO ? 'audio-studio:scene' : 'ascii-studio:scene'
 const clone = <T>(v: T): T => structuredClone(v)
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
