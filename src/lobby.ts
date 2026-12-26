@@ -59,7 +59,7 @@ export type Presence = {
  * is already on the way (the leader resends live spiders to newcomers); sp-caught `n` =
  * points (a spider at its corner web is worth more)
  * bf-spawn / bf-hit / bf-caught - the same for the ASCII butterfly
- * flock  - someone bought a seagull flock (id + seed; can't be caught, only to watch)
+ * flock  - someone bought a seagull flock (id + seed; its gulls are caught with 'hit' / 'caught' like any other)
  * shut   - someone spent points to shut `uid`'s mic for a minute (sender = who paid)
  * gift   - the sender gives `amount` points to `uid` (everyone shows a notice; `uid` adds them)
  * loud   - the sender's mic was very loud: a wave from the left in the aquarium, at the height of

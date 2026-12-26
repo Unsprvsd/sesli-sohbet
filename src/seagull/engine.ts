@@ -202,8 +202,8 @@ export type Gull = {
   wp: number // index of the next waypoint
   path: Path | null
   pose: Pose
-  /** decoration only (a flock bought in the shop): can't be caught */
-  free: boolean
+  /** from a flock bought in the shop */
+  bought: boolean
 }
 
 /** How many gulls a bought flock has, and how far apart they enter (screen widths). */
@@ -252,10 +252,10 @@ export class SeagullFlock {
 
   /**
    * Adds a gull from its id + seed (same seed -> same flight everywhere).
-   * opt.free = can't be caught; opt.heading = force the side; opt.lag = start this far
+   * opt.bought = from a shop flock (does not count as the one gull that flies by itself); opt.heading = force the side; opt.lag = start this far
    * behind the screen edge (screen widths), so flock gulls come one after another.
    */
-  addGull(id: string, seed: number, opt: { free?: boolean; heading?: 1 | -1; lag?: number } = {}) {
+  addGull(id: string, seed: number, opt: { bought?: boolean; heading?: 1 | -1; lag?: number } = {}) {
     if (this.has(id)) return
     const F = SETTINGS.flight, R = SETTINGS.render
     const rnd = seededRandom(seed)
@@ -298,13 +298,13 @@ export class SeagullFlock {
       route, wp: 0,
       path: null,
       pose: SHEETS.level.pose(0),
-      free: !!opt.free,
+      bought: !!opt.bought,
     })
   }
 
   /**
    * A flock (bought in the shop): 6–10 gulls from the same side, one after another,
-   * each on its own route. Can't be caught. Same id + seed -> same flock everywhere.
+   * each on its own route. Caught like any other gull. Same id + seed -> same flock everywhere.
    */
   addFlock(id: string, seed: number) {
     const rnd = seededRandom(seed)
@@ -313,7 +313,7 @@ export class SeagullFlock {
     const n = Math.round(r(FLOCK.count[0], FLOCK.count[1]))
     let lag = 0
     for (let i = 0; i < n; i++) {
-      this.addGull(`${id}-${i}`, Math.floor(rnd() * 4294967296), { free: true, heading, lag })
+      this.addGull(`${id}-${i}`, Math.floor(rnd() * 4294967296), { bought: true, heading, lag })
       lag += r(FLOCK.lag[0], FLOCK.lag[1])
     }
   }
@@ -466,7 +466,7 @@ export class SeagullFlock {
   update(dt: number) {
     const F = SETTINGS.flight
 
-    if (this.leader && this.gulls.filter((g) => !g.free).length < F.maxGulls) {
+    if (this.leader && this.gulls.filter((g) => !g.bought).length < F.maxGulls) {
       this.nextSpawn -= dt
       if (this.nextSpawn <= 0) {
         this.spawnNew()
@@ -493,7 +493,6 @@ export class SeagullFlock {
   hitTest(px: number, py: number, s: ScreenSize): Gull | null {
     const r = SETTINGS.render.size * s.w * SETTINGS.catch.hitRadius
     for (const g of this.gulls) {
-      if (g.free) continue // shop flock: only to watch
       if (Math.hypot(px - g.x * s.w, py - g.y * s.h) <= r) return g
     }
     return null

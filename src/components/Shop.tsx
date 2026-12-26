@@ -10,7 +10,7 @@ type Props = {
   /** my points (caught gulls / spiders / butterflies) */
   points: number
   flockCost: number
-  /** buy a seagull flock (only to watch, flies over everyone's screen) */
+  /** buy a seagull flock (flies over everyone's screen, everybody can catch the gulls) */
   onFlock: () => void
   /** set while I am in the ant farm: the panel then sells a queen, food and a boost */
   antfarm?: {
@@ -235,7 +235,7 @@ export default function Shop(p: Props) {
             title={
               poor
                 ? `seagull flock: you need ${p.flockCost} points (you have ${p.points})`
-                : 'seagull flock: flies over everyone\'s screen'
+                : 'seagull flock: 6–10 gulls fly over everyone\'s screen, catch them: 1 point each'
             }
             onClick={() => {
               p.onFlock()
