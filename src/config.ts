@@ -4,6 +4,18 @@
 // manages them (see server.ts).
 export const APP_ID = 'sesli-sohbet-p2p-7f3k9q2x'
 
-// How many public meeting points (relays) we use at the same time. The first 5 are the ones
-// older versions of the app use too, so everybody still finds everybody.
-export const RELAYS = { redundancy: 8 }
+// The public meeting points (relays) where people find each other; all are used at the same time.
+// Measured 2026-12-26: each passes messages on. The first 7 are the ones older versions of the app
+// use too, so everybody still finds everybody (their 8th, relay.wavlake.com, refuses our messages).
+export const RELAYS = {
+  urls: [
+    'wss://relay.minibolt.info',
+    'wss://nostr.sathoarder.com',
+    'wss://nostr.azzamo.net',
+    'wss://relay.nostrhub.fr',
+    'wss://no.str.cr',
+    'wss://bucket.coracle.social',
+    'wss://nostr.liberty.fans',
+    'wss://relay.primal.net',
+  ],
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { joinRoom, type MessageAction, type Room } from 'trystero'
+import { SteadyPC } from './rtc'
 import { APP_ID, RELAYS } from './config'
 import { micErrorText, openMic, type Mic } from './audio/mic'
 
@@ -322,7 +323,7 @@ function codecRank(mime: string) {
  * asks for VP9 first. The order is set right after the track is added, before the
  * browser makes the offer, so the other side picks from our order.
  */
-class ScreenFriendlyPC extends RTCPeerConnection {
+class ScreenFriendlyPC extends SteadyPC {
   addTrack(track: MediaStreamTrack, ...streams: MediaStream[]): RTCRtpSender {
     const sender = super.addTrack(track, ...streams)
     if (track.kind === 'video') {

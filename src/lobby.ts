@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { joinRoom, type MessageAction, type UserState } from 'trystero'
 import { APP_ID, RELAYS } from './config'
+import { SteadyPC } from './rtc'
 import {
   loadCachedConfigFor,
   savePasswordTag,
@@ -353,7 +354,7 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     setWarning(null)
 
     // identity: 'none' → a fresh identity per tab, so two tabs = two users.
-    const room = joinRoom({ appId: APP_ID, password, identity: 'none', relayConfig: RELAYS }, `s-${srv}-lobby`)
+    const room = joinRoom({ appId: APP_ID, password, identity: 'none', rtcPolyfill: SteadyPC, relayConfig: RELAYS }, `s-${srv}-lobby`)
     const presence = room.makeUserState<Presence>('presence', {
       ...lastPresenceRef.current,
       name,
