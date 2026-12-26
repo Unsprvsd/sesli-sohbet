@@ -1,12 +1,11 @@
 // SOUNDS OF THE MAIN SCREEN. Each sound is put together from short recorded parts, so the studio
 // (audio-studio.html) can tune it live; Final → final.json "audio-<name>".
-// join.wav = a dice click + two beeps cut from an ElevenLabs recording; keys.wav = single key
-// hits cut from an ElevenLabs keyboard recording (tools/cut_keys.py).
+// join.wav = a dice click + two beeps cut from an ElevenLabs recording; the typing = the dice clicks.
 
 import { applyFinal } from '../ascii/tune'
+import clicksUrl from '../dice/sounds/click.wav'
+import clickSpots from '../dice/sounds/click.json'
 import joinUrl from './join.wav'
-import keysUrl from './keys.wav'
-import keySpots from './keys.json'
 
 /** a sound is at most this long (s); the studio shows this much */
 export const SOUND_SECONDS = 0.8
@@ -57,24 +56,24 @@ export const SOUNDS = {
   message: {
     volume: 0.5,
     pitch: 1,
-    tone: 8000,
-    key1: 0.55,
-    key2: 0.45,
+    tone: 4500,
+    key1: 0.5,
+    key2: 0.4,
     key3: 0.55,
     key4: 0.8,
     at1: 0,
-    at2: 0.1,
-    at3: 0.19,
-    at4: 0.34,
+    at2: 0.085,
+    at3: 0.155,
+    at4: 0.29,
     /** how high each key sounds (1 = as recorded) */
-    rate1: 1,
+    rate1: 0.85,
     rate2: 1,
-    rate3: 1,
-    rate4: 0.85,
-    length1: 1,
-    length2: 1,
-    length3: 1,
-    length4: 1,
+    rate3: 0.9,
+    rate4: 0.62,
+    length1: 0.6,
+    length2: 0.6,
+    length3: 0.6,
+    length4: 0.8,
     from: 0,
     to: SOUND_SECONDS,
   },
@@ -90,7 +89,7 @@ type Rec = { url: string; at: number; len: number; hz: number }
 const CLICK: Rec = { url: joinUrl, at: 0, len: 0.0497, hz: 1 }
 const LOW: Rec = { url: joinUrl, at: 0.0701, len: 0.1202, hz: 440 }
 const HIGH: Rec = { url: joinUrl, at: 0.2107, len: 0.137, hz: 877 }
-const key = (i: number): Rec => ({ url: keysUrl, at: keySpots[i][0], len: keySpots[i][1], hz: 1 })
+const key = (i: number): Rec => ({ url: clicksUrl, at: clickSpots[i][0], len: clickSpots[i][1], hz: 1 })
 
 /** a part of a sound and the names of its settings; `note` in Hz picks the nearest recording */
 type Part = {
@@ -115,7 +114,7 @@ const CLICK_BEEPS: Part[] = [{ id: 'click', label: 'click', at: 'atClick', rec: 
 const PARTS: Record<SoundName, Part[]> = {
   join: CLICK_BEEPS,
   leave: CLICK_BEEPS,
-  message: [keyPart(1, 0), keyPart(2, 1), keyPart(3, 2), keyPart(4, 3)],
+  message: [keyPart(1, 0), keyPart(2, 1), keyPart(3, 2), keyPart(4, 5)],
 }
 
 /** makes "volume 1" a quiet sound */
