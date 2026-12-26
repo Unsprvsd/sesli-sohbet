@@ -87,6 +87,24 @@ export const SOUNDS = {
     from: 0,
     to: SOUND_SECONDS,
   },
+  /** points given as a gift (the giver and the receiver hear it): click + two quick beeps up */
+  gift: {
+    volume: 0.45,
+    pitch: 1,
+    tone: 7000,
+    click: 0.3,
+    beep1: 0.5,
+    beep2: 0.65,
+    note1: 784,
+    note2: 1175,
+    atClick: 0,
+    at1: 0.04,
+    at2: 0.12,
+    length1: 0.6,
+    length2: 1,
+    from: 0,
+    to: SOUND_SECONDS,
+  },
   /** a new text message: a few keys typed quickly, the last one is Enter (deeper) */
   message: {
     volume: 0.5,
@@ -168,6 +186,7 @@ const PARTS: Record<SoundName, Part[]> = {
   leave: CLICK_BEEPS,
   'mic-on': CLICK_BEEPS,
   'mic-off': CLICK_BEEPS,
+  gift: CLICK_BEEPS,
   message: [keyPart(1, 0), keyPart(2, 1), keyPart(3, 2), keyPart(4, 5), keyPart(5, 1), keyPart(6, 0), keyPart(7, 4), keyPart(8, 5)],
 }
 
@@ -266,7 +285,7 @@ export async function renderCut(name: SoundName): Promise<Float32Array> {
 }
 
 /** several people / messages quickly after each other = one sound */
-const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, message: 3000 }
+const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, gift: 300, message: 3000 }
 const last = new Map<SoundName, number>()
 let ctx: AudioContext | null = null
 /** how often each sound was played (tests) */

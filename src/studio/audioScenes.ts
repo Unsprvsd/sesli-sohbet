@@ -38,6 +38,7 @@ const sound = (name: SoundName, where: string, parts: Knob[]): Scene => ({
 export const SCENES: Scene[] = [
   sound('join', 'someone comes into my voice room', CLICK_BEEPS),
   sound('leave', 'someone leaves my voice room', CLICK_BEEPS),
+  sound('gift', 'points sent as a gift (the giver and the receiver hear it)', CLICK_BEEPS),
   sound('mic-on', 'I turn my microphone on (only I hear it)', CLICK_BEEPS),
   sound('mic-off', 'I turn my microphone off (only I hear it)', CLICK_BEEPS),
   sound('message', 'a new text message (when I am not reading that channel)', KEYS),

@@ -20,13 +20,15 @@ type Options = {
   onGull: (fn: GullListener) => () => void
   sendGull: (msg: GullMsg) => void
   addScore: (delta: number) => void
+  /** I gave or got a gift (sound) */
+  onMine: () => void
 }
 
-export function useGifts({ srv, me, selfId, nameOf, onGull, sendGull, addScore }: Options) {
+export function useGifts({ srv, me, selfId, nameOf, onGull, sendGull, addScore, onMine }: Options) {
   /** gift ids already paid to me (a message could arrive twice) */
   const inKey = `sesli-sohbet:gifts-in:${srv}:${me}`
-  const live = useRef({ selfId, nameOf, sendGull, addScore })
-  live.current = { selfId, nameOf, sendGull, addScore }
+  const live = useRef({ selfId, nameOf, sendGull, addScore, onMine })
+  live.current = { selfId, nameOf, sendGull, addScore, onMine }
 
   // ---- the notice everyone sees (bottom right)
   const [notes, setNotes] = useState<GiftNote[]>([])
@@ -49,6 +51,7 @@ export function useGifts({ srv, me, selfId, nameOf, onGull, sendGull, addScore }
       addScore(-n)
       sendGull({ t: 'gift', id, uid, amount: n })
       show(id, nameOf(selfId) || me, nameOf(uid) || '?', n)
+      live.current.onMine()
       return true
     },
     [me, show],
@@ -75,6 +78,7 @@ export function useGifts({ srv, me, selfId, nameOf, onGull, sendGull, addScore }
           /* storage blocked */
         }
         addScore(msg.amount)
+        live.current.onMine()
       }),
     [onGull, inKey, me, show],
   )

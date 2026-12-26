@@ -491,7 +491,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   }
 
   // --- gifts: click a name in the online list, send them some of my points (src/useGifts.ts)
-  const gifts = useGifts({ srv, me: name, selfId, nameOf, onGull, sendGull, addScore })
+  /** how loud the small sounds are now (0 = sound off); set below, where the settings are */
+  const soundRef = useRef(0)
+  const giftSound = useCallback(() => void playSound('gift', soundRef.current), [])
+  const gifts = useGifts({ srv, me: name, selfId, nameOf, onGull, sendGull, addScore, onMine: giftSound })
   const [giftTo, setGiftTo] = useState<string | null>(null)
   const closeGift = useCallback(() => setGiftTo(null), [])
 
@@ -750,6 +753,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const [micVoiceOnly, setMicVoiceOnly] = useSetting('micVoiceOnly', true)
   const [micGate, setMicGate] = useSetting('micGate', GATE_DEFAULT)
   const [soundVolume, setSoundVolume] = useSetting('soundVolume', 1)
+  soundRef.current = deafened ? 0 : soundVolume
   const [pttEnabled, setPttEnabled] = useSetting('pttEnabled', false)
   const [pttKey, setPttKey] = useSetting('pttKey', 'KeyV')
   // Text chat is a drawer at the bottom; open or closed is remembered.
