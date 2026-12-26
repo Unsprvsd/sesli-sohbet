@@ -41,6 +41,7 @@ export const OKEY = {
   field: 0.32, // letters on the tile
   fill: 0.85, // letters inside the number (design "solid")
   // design "neat": flat, one quiet line, a plain number and a dot
+  neatPale: 0.45, // softer colours: 0 = pure, 1 = grey (the user: clean, a little pale, like the playing cards)
   neatBright: 0.92, // brightness of the number
   neatNumber: 0.52, // height of the number, part of the width
   neatEdge: 0.3, // the tile's line (0.23 = the lines of the menu)
@@ -75,6 +76,10 @@ const trace = (g: Ctx, pts: P[], close = true) => {
   pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
   if (close) g.closePath()
 }
+/** a colour as it is printed on a plain tile */
+const inkOf = (hex: string) => tone(blend(hex, '#b4b4b8', OKEY.neatPale), OKEY.neatBright)
+/** the colour of a tile's number, also for words in the game ("okey: blue 8") */
+export const okeyInk = (c: OkeyColor) => (DESIGNS[OKEY.design]?.neat ? inkOf(OKEY[c]) : OKEY[c])
 export const faceKey = (f: OkeyFace) => (typeof f === 'string' ? f : `${f.color}${f.n}`)
 
 /** paints tiles + the rack; pictures are kept until a setting or the screen changes */
@@ -202,7 +207,7 @@ export class OkeyPainter {
 
   /** flat and plain: one thin line, a plain number, a dot */
   private neat(g: Ctx, face: OkeyFace, w: number, h: number, hex: string) {
-    const x = w / 2, ink = tone(hex, OKEY.neatBright * (hex === OKEY.black ? 0.85 : 1))
+    const x = w / 2, ink = inkOf(hex)
     g.fillStyle = '#000'
     g.fillRect(0, 0, w, h)
     g.lineWidth = OKEY.lineWidth

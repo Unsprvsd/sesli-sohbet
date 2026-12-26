@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { OKEY, OKEY_COLORS } from '../ascii/scenes/okey'
+import { OKEY_COLORS, okeyInk } from '../ascii/scenes/okey'
 import { DRAW_MS, DROP_MS, SEATS, act, arrange, emptyState, isOkey, isView, okeyOf, prev, running, setSeats, tick, viewFor, type Action, type OkeyState, type OkeyView, type Tile } from '../games/okey'
 import type { Rules } from '../games/useTable'
 import type { TableInfo } from './GameRoom'
@@ -296,7 +296,7 @@ export default function OkeyRoom({ table, view, isHost, hostGone, onAction, onLe
                     {okey && (
                       <small className="muted">
                         {' '}
-                        · okey: <span style={{ color: OKEY[OKEY_COLORS[okey.c]] }}>{OKEY_COLORS[okey.c] === 'black' ? 'white' : OKEY_COLORS[okey.c]} {okey.n}</span>
+                        · okey: <span style={{ color: okeyInk(OKEY_COLORS[okey.c]) }}>{OKEY_COLORS[okey.c] === 'black' ? 'white' : OKEY_COLORS[okey.c]} {okey.n}</span>
                       </small>
                     )}
                   </span>
