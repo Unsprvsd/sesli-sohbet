@@ -1632,7 +1632,7 @@ button.shop-item:disabled {
 .mic-filter {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 .mic-filter input[type='range'] {
   width: 100%;
@@ -1662,10 +1662,37 @@ button.shop-item:disabled {
   background: var(--danger);
 }
 
-.settings label.row {
+.settings label.row,
+.set-line {
+  display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+}
+/* one part of the settings (Audio): small heading with a thin line */
+.settings h3 {
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.set-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.set-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .settings input[type='checkbox'] {
@@ -1691,6 +1718,7 @@ button.shop-item:disabled {
   font-size: 13px;
 }
 
+.mic-test button,
 .ptt-key button {
   background: none;
   color: var(--text);

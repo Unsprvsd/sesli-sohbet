@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SettingIcon } from './Bits'
 import { GATE_MAX, GATE_OFF, micErrorText, openMic, type Mic } from '../audio/mic'
 
 type Props = {
@@ -96,23 +97,31 @@ export default function MicFilter({ deviceId, filter, onFilter, voiceOnly, onVoi
   return (
     <div className="mic-filter">
       <label className="row">
+        <span className="set-name" title="Takes out fan, hum and hiss">
+          <SettingIcon name="noise" /> Noise filter
+        </span>
         <input type="checkbox" checked={filter} onChange={(e) => onFilter(e.target.checked)} />
-        Noise filter (takes out fan, hum and hiss)
       </label>
       {filter && (
         <>
           <label className="row">
+            <span className="set-name" title="The mic opens only for a voice: keyboard and clicks stay out">
+              <SettingIcon name="voice" /> Voice only
+            </span>
             <input type="checkbox" checked={voiceOnly} onChange={(e) => onVoiceOnly(e.target.checked)} />
-            Open only for a voice (keyboard and clicks stay out)
           </label>
-          <label>
-            <span>Mic opens at: {gate <= GATE_OFF ? 'always open' : `${gate} dB`}</span>
+          <label title="More to the right = more noise is cut, but you must talk louder">
+            <span className="set-line">
+              <span className="set-name">
+                <SettingIcon name="level" /> Mic opens at
+              </span>
+              <span className="muted">{gate <= GATE_OFF ? 'always open' : `${gate} dB`}</span>
+            </span>
             <input type="range" min={GATE_OFF} max={GATE_MAX} step={1} value={gate} onChange={(e) => onGate(Number(e.target.value))} />
           </label>
-          <small className="hint-small">More to the right = more noise is cut, but you must talk louder.</small>
           <div className="mic-test">
             <button onClick={test} disabled={left > 0}>
-              {left > 0 ? `Recording, talk now… ${left}` : clips ? 'Record again' : 'Test my mic (records 6 s)'}
+              {left > 0 ? `Recording, talk now… ${left}` : clips ? 'Record again' : 'Test my mic'}
             </button>
             {clips && (
               <>

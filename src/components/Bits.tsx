@@ -93,3 +93,24 @@ export function Birds() {
     </svg>
   )
 }
+
+/** thin-line icons of the settings window */
+const SETTING_ICONS = {
+  // microphone
+  mic: 'M8 1.5a2.2 2.2 0 0 1 2.2 2.2v3.6a2.2 2.2 0 0 1-4.4 0V3.7A2.2 2.2 0 0 1 8 1.5zM3.5 7.2a4.5 4.5 0 0 0 9 0M8 11.7v2.8M5.5 14.5h5',
+  // a wild wave that becomes calm
+  noise: 'M1 8h1l1-5 1.6 10L6.2 4l1.3 7 1-3h6.5',
+  // a talking head
+  voice: 'M6 7.2a2.6 2.6 0 1 0 0-5.2a2.6 2.6 0 0 0 0 5.2zM1.5 14c0-2.8 2-4.4 4.5-4.4s4.5 1.6 4.5 4.4M11 3.2a3 3 0 0 1 0 3M13 1.8a5.6 5.6 0 0 1 0 5.8',
+  // a slider
+  level: 'M1.5 8h6M11.5 8h3M9.5 10a2 2 0 1 0 0-4a2 2 0 0 0 0 4z',
+  // keyboard
+  keyboard: 'M1.5 4h13v8.5h-13zM4 6.7h.01M6.7 6.7h.01M9.3 6.7h.01M12 6.7h.01M4.5 10h7',
+}
+export function SettingIcon({ name }: { name: keyof typeof SETTING_ICONS }) {
+  return (
+    <svg className="set-icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path d={SETTING_ICONS[name]} />
+    </svg>
+  )
+}

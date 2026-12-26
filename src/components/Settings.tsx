@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { keyLabel } from '../settings'
+import { SettingIcon } from './Bits'
 import MicFilter from './MicFilter'
 
 type Props = {
@@ -56,8 +57,11 @@ export default function Settings(p: Props) {
       <div className="card settings" onClick={(e) => e.stopPropagation()}>
         <h2>Settings</h2>
 
+        <h3>Audio</h3>
         <label>
-          Microphone
+          <span className="set-name">
+            <SettingIcon name="mic" /> Microphone
+          </span>
           <select value={p.deviceId} onChange={(e) => p.onDeviceId(e.target.value)}>
             <option value="">Default</option>
             {mics
@@ -78,12 +82,14 @@ export default function Settings(p: Props) {
         <MicFilter deviceId={p.deviceId} filter={p.micFilter} onFilter={p.onMicFilter} voiceOnly={p.micVoiceOnly} onVoiceOnly={p.onMicVoiceOnly} gate={p.micGate} onGate={p.onMicGate} />
 
         <label className="row">
+          <span className="set-name">
+            <SettingIcon name="keyboard" /> Push-to-talk
+          </span>
           <input
             type="checkbox"
             checked={p.pttEnabled}
             onChange={(e) => p.onPttEnabled(e.target.checked)}
           />
-          Push-to-talk (mic is on only while the key is held)
         </label>
 
         {p.pttEnabled && (
@@ -92,10 +98,6 @@ export default function Settings(p: Props) {
             <button onClick={() => setWaitingForKey(true)}>
               {waitingForKey ? 'Press a key… (Esc: cancel)' : 'Change'}
             </button>
-            <small className="hint-small">
-              Note: the browser only detects the key while this tab is in front. It does not
-              work inside a game. On a phone, use the “Hold to talk” button on the screen.
-            </small>
           </div>
         )}
 
