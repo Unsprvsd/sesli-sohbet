@@ -5,11 +5,20 @@
 // voiceOnly: loud is not enough, it must also sound like a voice. A voice (vowels) repeats itself
 // 70–500 times a second for a while; a key press is one short, irregular click. So clicks
 // never open the gate. (While I talk the gate is open: then keys can be heard a little.)
+//
+// The wait is only needed for the first syllable. After that the sound catches up with real time:
+// a voice repeats itself, so one repeat (2–14 ms) is skipped now and then, with a soft crossfade,
+// until almost nothing of the wait is left. In the next pause the wait starts again.
 const LOW = 6 // every 6 samples become one (48 kHz → 8 kHz): enough to find the pitch, cheap
 const WINDOW = 240 // 30 ms at 8 kHz
 const LAG_MIN = 16 // 500 Hz
 const LAG_MAX = 114 // 70 Hz
 const STEP = 80 // look every 10 ms
+const RING = 8192 // sound kept, in samples (a power of 2)
+const FADE = 192 // crossfade of a skip: 4 ms
+const SKIP_MIN = 96 // shortest skip: 2 ms
+const SKIP_MAX = 672 // longest skip: 14 ms
+const SKIP_EVERY = 960 // at most one skip per 20 ms
 
 class Gate extends AudioWorkletProcessor {
   static get parameterDescriptors() {
@@ -22,8 +31,14 @@ class Gate extends AudioWorkletProcessor {
     this.voiceOnly = !!o.voiceOnly
     // stays open this long after the last voice; longer for voiceOnly: "s", "t" at a word's end are no "voice"
     this.stay = sampleRate * (this.voiceOnly ? 0.5 : 0.3)
-    this.late = new Float32Array(Math.round((sampleRate * (o.lateMs ?? 10)) / 1000))
-    this.at = 0
+    this.ring = new Float32Array(RING)
+    this.at = 0 // samples written so far
+    this.wait = Math.round((sampleRate * (o.lateMs ?? 10)) / 1000)
+    this.late = this.wait // how far behind real time I am playing now
+    this.catchUp = o.catchUp ?? true
+    this.skip = 0 // samples to jump over in the running crossfade, 0 = none
+    this.fade = 0
+    this.sinceSkip = 0
     this.power = 0
     this.hold = 0
     this.gain = 0
@@ -70,6 +85,32 @@ class Gate extends AudioWorkletProcessor {
     }
     return best
   }
+  /** the best piece to skip now: the sound after it goes on just like the sound before it; 0 = none */
+  findSkip() {
+    const x = this.ring
+    const m = RING - 1
+    const here = this.at - this.late
+    const max = Math.min(SKIP_MAX, this.late)
+    let own = 0
+    for (let i = -480; i < 0; i += 4) own += x[(here + i) & m] ** 2
+    let best = 0
+    let bestR = 0.8
+    for (let d = SKIP_MIN; d <= max; d += 2) {
+      let same = 0
+      let other = 0
+      for (let i = -480; i < 0; i += 4) {
+        const b = x[(here + d + i) & m]
+        same += x[(here + i) & m] * b
+        other += b * b
+      }
+      const r = (2 * same) / (own + other + 1e-9)
+      if (r > bestR) {
+        bestR = r
+        best = d
+      }
+    }
+    return best
+  }
   process(inputs, outputs, params) {
     const input = inputs[0][0]
     const out = outputs[0][0]
@@ -85,12 +126,34 @@ class Gate extends AudioWorkletProcessor {
     if (threshold <= -70 || (voice && (db > threshold || (this.hold > 0 && db > threshold - 6)))) this.hold = this.stay
     else this.hold = Math.max(0, this.hold - n)
     const open = this.hold > 0
+    const x = this.ring
+    const m = RING - 1
+    for (let i = 0; i < n; i++) x[(this.at + i) & m] = input ? input[i] : 0
+    if (!open && this.gain === 0) {
+      // silent: wait again before the next word
+      this.late = this.wait
+      this.skip = 0
+    } else if (this.catchUp && !this.skip && this.gain === 1 && this.late >= SKIP_MIN + n && this.sinceSkip > SKIP_EVERY) {
+      this.skip = this.findSkip()
+      this.fade = 0
+      this.sinceSkip = this.skip ? 0 : SKIP_EVERY / 2 // nothing found: look again in 10 ms
+    }
+    this.sinceSkip += n
     for (let i = 0; i < n; i++) {
       this.gain = open ? Math.min(1, this.gain + this.up) : Math.max(0, this.gain - this.down)
-      out[i] = this.late[this.at] * this.gain
-      this.late[this.at] = input ? input[i] : 0
-      this.at = (this.at + 1) % this.late.length
+      const from = this.at + i - this.late
+      let v = x[from & m]
+      if (this.skip) {
+        const k = ++this.fade / FADE
+        v += (x[(from + this.skip) & m] - v) * k
+        if (k >= 1) {
+          this.late -= this.skip
+          this.skip = 0
+        }
+      }
+      out[i] = v * this.gain
     }
+    this.at += n
     return true
   }
 }
