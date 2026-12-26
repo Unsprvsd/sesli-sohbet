@@ -34,6 +34,8 @@ type MicOptions = {
   gate: number
   /** the gate opens only for a voice, not for key presses and clicks (40 ms more delay) */
   voiceOnly: boolean
+  /** take out everything this PC plays (notifications, videos, other programs), not only our own page */
+  blockPc: boolean
 }
 
 let wasm: Promise<ArrayBuffer> | null = null
@@ -47,10 +49,10 @@ function getWasm() {
 
 const stop = (s: MediaStream) => s.getTracks().forEach((t) => t.stop())
 
-export async function openMic({ deviceId, filter, gate, voiceOnly }: MicOptions): Promise<Mic> {
+export async function openMic({ deviceId, filter, gate, voiceOnly, blockPc }: MicOptions): Promise<Mic> {
   if (filter && typeof AudioWorkletNode !== 'undefined') {
     // the browser's own noise filter is off here: two filters in a row make a voice sound hollow
-    const raw = await getUserMic(deviceId, false)
+    const raw = await getUserMic(deviceId, false, blockPc)
     try {
       return await withFilter(raw, gate, voiceOnly)
     } catch (e) {
@@ -58,7 +60,7 @@ export async function openMic({ deviceId, filter, gate, voiceOnly }: MicOptions)
       stop(raw)
     }
   }
-  const raw = await getUserMic(deviceId, true)
+  const raw = await getUserMic(deviceId, true, blockPc)
   return {
     stream: raw,
     raw,
@@ -138,8 +140,11 @@ function inTime<T>(p: Promise<T>, ms: number): Promise<T> {
   })
 }
 
-async function getUserMic(deviceId: string, noiseSuppression: boolean): Promise<MediaStream> {
-  const base = { echoCancellation: true, noiseSuppression, autoGainControl: true }
+async function getUserMic(deviceId: string, noiseSuppression: boolean, blockPc: boolean): Promise<MediaStream> {
+  // true = Chrome / Edge take out only what the browser itself plays; 'all' = what the whole PC plays
+  // (costs delay: it waits for the PC's sound to compare). Browsers that don't know 'all' read it as true.
+  const echoCancellation = (blockPc ? { ideal: 'all' } : true) as ConstrainBoolean
+  const base = { echoCancellation, noiseSuppression, autoGainControl: true }
   try {
     return await navigator.mediaDevices.getUserMedia({
       audio: deviceId ? { ...base, deviceId: { exact: deviceId } } : base,

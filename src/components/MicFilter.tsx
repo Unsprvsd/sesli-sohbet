@@ -8,6 +8,8 @@ type Props = {
   onFilter: (on: boolean) => void
   voiceOnly: boolean
   onVoiceOnly: (on: boolean) => void
+  blockPc: boolean
+  onBlockPc: (on: boolean) => void
   gate: number
   onGate: (db: number) => void
 }
@@ -15,7 +17,7 @@ type Props = {
 const TEST_S = 6
 
 /** Settings: noise filter on / off, how loud I must be, and a mic test (record, then compare). */
-export default function MicFilter({ deviceId, filter, onFilter, voiceOnly, onVoiceOnly, gate, onGate }: Props) {
+export default function MicFilter({ deviceId, filter, onFilter, voiceOnly, onVoiceOnly, blockPc, onBlockPc, gate, onGate }: Props) {
   const [left, setLeft] = useState(0) // seconds still to record, 0 = not recording
   const [level, setLevel] = useState(-100)
   const [clips, setClips] = useState<{ raw: string; clean: string } | null>(null)
@@ -33,7 +35,7 @@ export default function MicFilter({ deviceId, filter, onFilter, voiceOnly, onVoi
       audio.current?.pause()
       setClips(null)
     },
-    [deviceId, filter, voiceOnly],
+    [deviceId, filter, voiceOnly, blockPc],
   )
   useEffect(
     () => () => {
@@ -58,7 +60,7 @@ export default function MicFilter({ deviceId, filter, onFilter, voiceOnly, onVoi
       setLeft(0)
     }
     try {
-      const m = await openMic({ deviceId, filter: true, voiceOnly, gate })
+      const m = await openMic({ deviceId, filter: true, voiceOnly, blockPc, gate })
       if (gone) return m.close()
       mic.current = m
       if (!m.filtered) {
@@ -96,6 +98,12 @@ export default function MicFilter({ deviceId, filter, onFilter, voiceOnly, onVoi
 
   return (
     <div className="mic-filter">
+      <label className="row">
+        <span className="set-name" title="Friends don't hear what your speakers play: notifications, videos, other programs. Your voice arrives a little later. With headphones you don't need it.">
+          <SettingIcon name="pc" /> Block PC sounds
+        </span>
+        <input type="checkbox" checked={blockPc} onChange={(e) => onBlockPc(e.target.checked)} />
+      </label>
       <label className="row">
         <span className="set-name" title="Takes out fan, hum and hiss">
           <SettingIcon name="noise" /> Noise filter

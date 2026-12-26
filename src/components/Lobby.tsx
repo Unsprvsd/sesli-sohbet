@@ -770,6 +770,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const [deviceId, setDeviceId] = useSetting('micDeviceId', '')
   const [micFilter, setMicFilter] = useSetting('micFilter', true)
   const [micVoiceOnly, setMicVoiceOnly] = useSetting('micVoiceOnly', true)
+  const [micBlockPc, setMicBlockPc] = useSetting('micBlockPc', true)
   const [micGate, setMicGate] = useSetting('micGate', GATE_DEFAULT)
   const [soundVolume, setSoundVolume] = useSetting('soundVolume', 1)
   soundRef.current = deafened ? 0 : soundVolume
@@ -961,6 +962,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     deviceId,
     filter: micFilter,
     voiceOnly: micVoiceOnly,
+    blockPc: micBlockPc,
     gate: micGate,
     epoch: voiceEpoch,
     onSpeaking,
@@ -1954,6 +1956,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           onMicFilter={setMicFilter}
           micVoiceOnly={micVoiceOnly}
           onMicVoiceOnly={setMicVoiceOnly}
+          micBlockPc={micBlockPc}
+          onMicBlockPc={setMicBlockPc}
           micGate={micGate}
           onMicGate={setMicGate}
           soundVolume={soundVolume}

@@ -11,6 +11,8 @@ type Props = {
   onMicFilter: (on: boolean) => void
   micVoiceOnly: boolean
   onMicVoiceOnly: (on: boolean) => void
+  micBlockPc: boolean
+  onMicBlockPc: (on: boolean) => void
   micGate: number
   onMicGate: (db: number) => void
   soundVolume: number
@@ -82,7 +84,7 @@ export default function Settings(p: Props) {
           </small>
         )}
 
-        <MicFilter deviceId={p.deviceId} filter={p.micFilter} onFilter={p.onMicFilter} voiceOnly={p.micVoiceOnly} onVoiceOnly={p.onMicVoiceOnly} gate={p.micGate} onGate={p.onMicGate} />
+        <MicFilter deviceId={p.deviceId} filter={p.micFilter} onFilter={p.onMicFilter} voiceOnly={p.micVoiceOnly} onVoiceOnly={p.onMicVoiceOnly} blockPc={p.micBlockPc} onBlockPc={p.onMicBlockPc} gate={p.micGate} onGate={p.onMicGate} />
 
         <label title="Small sounds of the app, e.g. when someone joins your voice room">
           <span className="set-line">

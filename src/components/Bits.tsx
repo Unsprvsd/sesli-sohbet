@@ -110,6 +110,8 @@ const SETTING_ICONS = {
   bell: 'M3 11.8c1.2-1 1.4-2.4 1.4-4.6a3.6 3.6 0 0 1 7.2 0c0 2.2.2 3.6 1.4 4.6zM8 3.6V2M6.6 13.8a1.5 1.5 0 0 0 2.8 0',
   // play (listen)
   play: 'M5 3.2v9.6l7.6-4.8z',
+  // a screen with a crossed out sound
+  pc: 'M1.5 2.5h13v8.5h-13zM5.5 13.5h5M8 11v2.5M4 5.8v2h1.3L7 9.2V4.4L5.3 5.8zM9.5 5.5l2.6 2.6M12.1 5.5L9.5 8.1',
   // keyboard
   keyboard: 'M1.5 4h13v8.5h-13zM4 6.7h.01M6.7 6.7h.01M9.3 6.7h.01M12 6.7h.01M4.5 10h7',
 }

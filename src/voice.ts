@@ -20,6 +20,8 @@ type Options = {
   filter: boolean
   /** The gate opens only for a voice, not for the keyboard. */
   voiceOnly: boolean
+  /** take out everything this PC plays, not only our own page */
+  blockPc: boolean
   /** How loud I must be to be heard, in dB. */
   gate: number
   /** Changing this leaves and joins the voice room again. */
@@ -54,7 +56,7 @@ function readMeta(metadata: unknown): StreamMeta {
  * Leaves and releases the mic when roomId becomes null.
  */
 export function useVoice(opts: Options) {
-  const { roomId, password, selfId, transmit, deafened, volumes, deviceId, filter, voiceOnly, gate, epoch } = opts
+  const { roomId, password, selfId, transmit, deafened, volumes, deviceId, filter, voiceOnly, blockPc, gate, epoch } = opts
   const { screen, watchUid } = opts
   const [error, setError] = useState<string | null>(null)
   const [peerCount, setPeerCount] = useState(0)
@@ -98,7 +100,7 @@ export function useVoice(opts: Options) {
     const start = async () => {
       let mic: Mic
       try {
-        mic = await openMic({ deviceId, filter, voiceOnly, gate: gateRef.current })
+        mic = await openMic({ deviceId, filter, voiceOnly, blockPc, gate: gateRef.current })
       } catch (e) {
         if (!cancelled) setError(micErrorText(e))
         return
@@ -231,7 +233,7 @@ export function useVoice(opts: Options) {
       cancelled = true
       cleanup()
     }
-  }, [roomId, password, selfId, deviceId, filter, voiceOnly, epoch])
+  }, [roomId, password, selfId, deviceId, filter, voiceOnly, blockPc, epoch])
 
   // My screen share started / stopped.
   const prevScreenRef = useRef<MediaStream | null>(null)
