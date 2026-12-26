@@ -65,6 +65,7 @@ import { useClockCheck } from '../useClockCheck'
 import MusicBox from './MusicBox'
 import ChannelBox, { type ChannelAsk } from './ChannelBox'
 import { useMusic } from '../music/useMusic'
+import { useRoomSounds } from '../sounds/useRoomSounds'
 
 type Props = {
   name: string
@@ -746,6 +747,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const [micFilter, setMicFilter] = useSetting('micFilter', true)
   const [micVoiceOnly, setMicVoiceOnly] = useSetting('micVoiceOnly', true)
   const [micGate, setMicGate] = useSetting('micGate', GATE_DEFAULT)
+  const [soundVolume, setSoundVolume] = useSetting('soundVolume', 1)
   const [pttEnabled, setPttEnabled] = useSetting('pttEnabled', false)
   const [pttKey, setPttKey] = useSetting('pttKey', 'KeyV')
   // Text chat is a drawer at the bottom; open or closed is remembered.
@@ -940,6 +942,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onLoud,
   })
   useEffect(() => setHeard(voice.heard), [voice.heard])
+
+  useRoomSounds({ myRoom, ready: voice.ready, users, deafened, volume: soundVolume })
 
   // Share my room / mute / deafen state with everyone.
   useEffect(() => {
@@ -1870,6 +1874,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           onMicVoiceOnly={setMicVoiceOnly}
           micGate={micGate}
           onMicGate={setMicGate}
+          soundVolume={soundVolume}
+          onSoundVolume={setSoundVolume}
           pttEnabled={pttEnabled}
           onPttEnabled={setPttEnabled}
           pttKey={pttKey}

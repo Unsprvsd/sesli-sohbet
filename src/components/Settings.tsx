@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { keyLabel } from '../settings'
 import { SettingIcon } from './Bits'
 import MicFilter from './MicFilter'
+import { playSound } from '../sounds/play'
 
 type Props = {
   deviceId: string
@@ -12,6 +13,8 @@ type Props = {
   onMicVoiceOnly: (on: boolean) => void
   micGate: number
   onMicGate: (db: number) => void
+  soundVolume: number
+  onSoundVolume: (v: number) => void
   pttEnabled: boolean
   onPttEnabled: (on: boolean) => void
   pttKey: string
@@ -80,6 +83,25 @@ export default function Settings(p: Props) {
         )}
 
         <MicFilter deviceId={p.deviceId} filter={p.micFilter} onFilter={p.onMicFilter} voiceOnly={p.micVoiceOnly} onVoiceOnly={p.onMicVoiceOnly} gate={p.micGate} onGate={p.onMicGate} />
+
+        <label title="Small sounds of the app, e.g. when someone joins your voice room">
+          <span className="set-line">
+            <span className="set-name">
+              <SettingIcon name="sound" /> Sounds
+            </span>
+            <span className="muted">{p.soundVolume > 0 ? `${Math.round(p.soundVolume * 100)}%` : 'off'}</span>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={p.soundVolume}
+            onChange={(e) => p.onSoundVolume(Number(e.target.value))}
+            onPointerUp={(e) => playSound('join', Number(e.currentTarget.value), true)}
+            onKeyUp={(e) => playSound('join', Number(e.currentTarget.value), true)}
+          />
+        </label>
 
         <label className="row">
           <span className="set-name">

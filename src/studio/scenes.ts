@@ -70,6 +70,8 @@ import { ANT, startAnt } from '../ascii/scenes/ant'
 import { ANTV2, startAntV2 } from '../ascii/scenes/antv2'
 import { FIGHT, startAntFight } from '../ascii/scenes/antfight'
 import { WAR, startAntWar } from '../ascii/scenes/antwar'
+import { SOUNDS } from '../sounds/play'
+import { startAudio } from './audio'
 import { SETTINGS as GULL, SeagullFlock, GullScreen } from '../seagull'
 
 export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
@@ -1473,6 +1475,25 @@ export const SCENES: Scene[] = [
     },
   },
 ]
+
+// Sounds of the main screen. A new sound = its settings in SOUNDS (src/sounds/play.ts) + folders + a play button here.
+SCENES.unshift({
+  id: 'audio',
+  name: 'audio (sound effects)',
+  where: 'main screen: someone joins my voice room',
+  note: 'Click the picture or "play: join" to listen. After you move a knob it plays by itself. Compare two versions with A / B, then Final.',
+  settings: SOUNDS,
+  knobs: [
+    ...grp('join: loudness + tone', n('join.volume', 'volume', 0, 3, 0.05), n('join.pitch', 'pitch (all)', 0.5, 1.6, 0.02, 'lower = deeper and calmer'), n('join.tone', 'treble up to (Hz)', 500, 8000, 100, 'lower = softer, duller')),
+    ...grp('join: parts', n('join.click', 'key click', 0, 1.5, 0.05, '0 = none'), n('join.beep1', 'first beep', 0, 1.5, 0.05, '0 = none'), n('join.beep2', 'second beep', 0, 1.5, 0.05, '0 = none')),
+    ...grp('join: notes', n('join.note1', 'first beep (Hz)', 220, 1200, 1), n('join.note2', 'second beep (Hz)', 220, 1200, 1)),
+    ...grp('join: timing', n('join.at1', 'first beep starts (s)', 0, 0.3, 0.01), n('join.at2', 'second beep starts (s)', 0, 0.4, 0.01), n('join.length', 'beep length', 0.3, 1, 0.05)),
+  ],
+  mount(canvas) {
+    const a = startAudio(canvas, 'join')
+    return { stop: a.stop, actions: { 'play: join': a.play } }
+  },
+})
 
 // Ant farm v1 / v2: the SAME nest code, one `v2` flag. v1 = the frozen look (git tag antfarm-v1), v2 = the new
 // letter-lighting features (vault/Decisions/060). Each scene loads its own saved Final values when opened.

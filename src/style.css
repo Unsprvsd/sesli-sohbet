@@ -1634,7 +1634,7 @@ button.shop-item:disabled {
   flex-direction: column;
   gap: 14px;
 }
-.mic-filter input[type='range'] {
+.settings input[type='range'] {
   width: 100%;
   accent-color: #fff;
 }
