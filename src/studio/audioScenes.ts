@@ -10,7 +10,7 @@ export const SCENES: Scene[] = [
     id: 'audio-join',
     name: 'join',
     where: 'someone comes into my voice room',
-    note: 'Drag the two lines: only the bright part between them is played (Final = the app plays only that part, the rest can come back). Click the picture or "play" to listen. After you move a knob it plays by itself. Compare two versions with A / B, then Final.',
+    note: 'Drag the two lines: only the bright part between them is played (Final = the app plays only that part, the rest can come back). Space, a click on the picture or "play" = listen. After you move a knob it plays by itself. Compare two versions with A / B, then Final.',
     settings: SOUNDS.join,
     knobs: [
       ...grp('cut', n('from', 'start (s)', 0, SOUND_SECONDS, 0.005), n('to', 'end (s)', 0, SOUND_SECONDS, 0.005)),

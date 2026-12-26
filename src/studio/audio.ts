@@ -66,6 +66,14 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
   }
   const onUp = () => (drag = null)
 
+  /** space = play, also when a button or slider was used last (not in the Final popup or a text box) */
+  const onKey = (e: KeyboardEvent) => {
+    if (e.code !== 'Space' || document.getElementById('confirm')?.hidden === false) return
+    if (e.target instanceof HTMLInputElement && e.target.type === 'text') return
+    e.preventDefault() // a focused button must not be pressed too
+    if (!e.repeat) play()
+  }
+
   const loop = () => {
     raf = requestAnimationFrame(loop)
     const now = JSON.stringify(S)
@@ -131,6 +139,7 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
   canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('pointerup', onUp)
   canvas.addEventListener('pointercancel', onUp)
+  window.addEventListener('keydown', onKey)
   return {
     play,
     /** both lines back to the ends */
@@ -142,6 +151,7 @@ export function startAudio(canvas: HTMLCanvasElement, name: SoundName, changed: 
       gone = true
       cancelAnimationFrame(raf)
       window.clearTimeout(timer)
+      window.removeEventListener('keydown', onKey)
     },
   }
 }
