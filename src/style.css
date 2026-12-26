@@ -1442,6 +1442,23 @@ button.shop-item:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  pointer-events: none; /* the empty part of the dock must not block the game under it */
+}
+.mini-dock > * {
+  pointer-events: auto;
+}
+
+/* hidden small window: only its label + Show */
+.screen-view.mini.away {
+  align-self: flex-end;
+  max-width: 200px;
+  box-shadow: none;
+}
+.screen-view.mini.away .screen-head {
+  border-bottom: none;
+}
+.screen-view.mini.away .screen-body {
+  display: none;
 }
 
 .screen-view.mini {
@@ -2269,6 +2286,21 @@ button.shop-item:disabled {
 .game-pick:hover {
   border-color: var(--line-2);
   background: var(--hover);
+}
+/* one group of games (cards / board / casino): small heading, thin line between groups */
+.game-group {
+  display: flex;
+  flex-direction: column;
+}
+.game-group + .game-group {
+  border-top: 1px solid var(--line-2);
+  padding-top: 6px;
+}
+.game-group > small {
+  padding: 2px 8px;
+}
+.game-group .game-pick {
+  padding: 4px 8px 4px 20px;
 }
 .game-picker .link {
   align-self: flex-end;

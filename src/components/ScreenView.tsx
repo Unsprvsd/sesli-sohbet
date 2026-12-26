@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 type Props = {
   /** Text in the head, e.g. "Ali is sharing their screen". */
   title: string
+  /** Short text for the hidden window, e.g. "Ali's screen". */
+  label: string
   stream: MediaStream | null // null = still connecting
   muted: boolean
   volume: number // 0..1
@@ -14,9 +16,12 @@ type Props = {
 }
 
 /** A shared screen: big in the middle, or as a small window bottom-right. */
-export default function ScreenView({ title, stream, muted, volume, mini, onToggleMini, onClose }: Props) {
+export default function ScreenView({ title, label, stream, muted, volume, mini, onToggleMini, onClose }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
+  // small window put away (only the label + Show stay): the video stays in the page, so its sound goes on
+  const [hidden, setHidden] = useState(false)
+  const away = mini && hidden
 
   useEffect(() => {
     const v = videoRef.current
@@ -59,22 +64,29 @@ export default function ScreenView({ title, stream, muted, volume, mini, onToggl
   }
 
   return (
-    <section className={`screen-view ${mini ? 'mini' : ''}`} ref={boxRef}>
+    <section className={`screen-view ${mini ? 'mini' : ''} ${away ? 'away' : ''}`} ref={boxRef}>
       <div className="screen-head">
         <span className="screen-title">
-          <span className="tag live">LIVE</span> {title}
+          {!away && <span className="tag live">LIVE</span>} {away ? label : title}
           {got && !mini && <small className="muted"> · {got}</small>}
         </span>
         <div className="screen-actions">
-          <button onClick={onToggleMini} title={mini ? 'Make it big' : 'Small window bottom-right'}>
-            {mini ? 'Expand' : 'Minimize'}
-          </button>
+          {mini && (
+            <button onClick={() => setHidden(!hidden)} title={hidden ? 'Show the small window' : 'Put the window away (the sound goes on)'}>
+              {hidden ? 'Show' : 'Hide'}
+            </button>
+          )}
+          {!away && (
+            <button onClick={onToggleMini} title={mini ? 'Make it big' : 'Small window bottom-right'}>
+              {mini ? 'Expand' : 'Minimize'}
+            </button>
+          )}
           {!mini && (
             <button onClick={fullscreen} title="Full screen">
               Full screen
             </button>
           )}
-          {onClose && (
+          {onClose && !away && (
             <button onClick={onClose} title="Stop watching">
               Close
             </button>

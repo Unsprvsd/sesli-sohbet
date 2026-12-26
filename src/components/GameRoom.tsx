@@ -10,16 +10,19 @@ import { MAX_PLAYERS, canPlay, type Action, type Card, type Suit, type UfoView }
  *  someone sits at it (presence `game` / `gameKind` / `gameName`, no server).
  *  The game itself runs in the browser of whoever opened the table (src/games/). */
 export const GAMES = [
-  { kind: 'ufo', name: 'UFO', note: 'card game · 2–6 players' },
-  { kind: 'blackjack', name: 'Blackjack', note: 'against the house · 1–6 players' },
-  { kind: 'poker', name: 'Poker', note: "texas hold'em · 2–6 players" },
-  { kind: 'batak', name: 'Batak', note: '4 players · bots take the free seats' },
-  { kind: 'barbut', name: 'Barbut', note: 'two dice, bets every hand · 2–6 players' },
-  { kind: 'kizma', name: 'Kızma Birader', note: 'ludo · 2–4 players, bots take the free seats' },
-  { kind: 'okey', name: 'Okey', note: '4 players · bots take the free seats' },
-  { kind: 'okey101', name: '101 Okey', note: 'open with 101 · 4 players, bots take the free seats' },
-  { kind: 'roulette', name: 'Roulette', note: 'against the house · 1–6 players bet at the same time' },
+  { kind: 'ufo', name: 'UFO', group: 'cards' },
+  { kind: 'batak', name: 'Batak', group: 'cards' },
+  { kind: 'okey', name: 'Okey', group: 'board' },
+  { kind: 'okey101', name: '101 Okey', group: 'board' },
+  { kind: 'kizma', name: 'Kızma Birader', group: 'board' },
+  { kind: 'poker', name: 'Poker', group: 'casino' },
+  { kind: 'blackjack', name: 'Blackjack', group: 'casino' },
+  { kind: 'roulette', name: 'Roulette', group: 'casino' },
+  { kind: 'barbut', name: 'Barbut', group: 'casino' },
 ] as const
+
+/** headings of the game list, in this order */
+export const GAME_GROUPS = ['cards', 'board', 'casino'] as const
 
 export type GameKind = (typeof GAMES)[number]['kind']
 

@@ -36,7 +36,7 @@ import {
   useVoice,
 } from '../voice'
 import { APP_NAME, AntIcon, CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
-import GameRoom, { GAMES, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
+import GameRoom, { GAMES, GAME_GROUPS, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
 import BlackjackRoom from './BlackjackRoom'
 import BatakRoom from './BatakRoom'
 import BarbutRoom, { BARBUT } from './BarbutRoom'
@@ -1100,6 +1100,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     <ScreenView
       key="preview"
       title="Your screen"
+      label="Your screen"
       stream={screen}
       muted
       volume={0}
@@ -1110,8 +1111,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   // Someone else's screen that I watch. Starts big; can be made small.
   const watchView = watchUid && watched && (
     <ScreenView
-      key="watch"
+      key={`watch-${watchUid}`}
       title={`${watched.name} is sharing their screen`}
+      label={`${watched.name}'s screen`}
       stream={voice.screens[watchUid] ?? null}
       muted={deafened}
       volume={volumesById[watchUid] ?? 1}
@@ -1293,13 +1295,15 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         </h2>
         {gamePicker && (
           <div className="game-picker">
-            {GAMES.map((g) => (
-              <button key={g.kind} className="game-pick" onClick={() => openTable(g.kind)}>
-                <span className="label">
-                  <CardsIcon /> {g.name}
-                </span>
-                <small className="muted">{g.note}</small>
-              </button>
+            {GAME_GROUPS.map((group) => (
+              <div key={group} className="game-group" role="group" aria-label={group}>
+                <small className="muted">{group}</small>
+                {GAMES.filter((g) => g.group === group).map((g) => (
+                  <button key={g.kind} className="game-pick" onClick={() => openTable(g.kind)}>
+                    {g.name}
+                  </button>
+                ))}
+              </div>
             ))}
             <button className="link" onClick={() => setGamePicker(false)}>
               cancel
