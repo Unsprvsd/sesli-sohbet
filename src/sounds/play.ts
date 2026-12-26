@@ -21,12 +21,30 @@ export const SOUNDS = {
     /** notes (Hz) */
     note1: 440,
     note2: 877,
-    /** when the beeps start (seconds after the click) */
+    /** when each part starts (s) */
+    atClick: 0,
     at1: 0.07,
     at2: 0.18,
     /** 1 = the beeps ring out as recorded, less = shorter */
     length: 1,
     /** only this part is played (s): the two lines in the studio */
+    from: 0,
+    to: SOUND_SECONDS,
+  },
+  /** someone left my voice room: the join sound backwards (high beep, low beep, key click) */
+  leave: {
+    volume: 0.5,
+    pitch: 1,
+    tone: 8000,
+    click: 0.35,
+    beep1: 0.5,
+    beep2: 0.7,
+    note1: 877,
+    note2: 440,
+    atClick: 0.25,
+    at1: 0,
+    at2: 0.12,
+    length: 1,
     from: 0,
     to: SOUND_SECONDS,
   },
@@ -82,7 +100,7 @@ function build(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, name:
     const p = hz < 620 ? LOW : HIGH
     part(p, at, level, (hz / p.hz) * S.pitch, S.length)
   }
-  part(CLICK, 0, S.click, S.pitch)
+  part(CLICK, S.atClick, S.click, S.pitch)
   beep(S.note1, S.at1, S.beep1)
   beep(S.note2, S.at2, S.beep2)
 }

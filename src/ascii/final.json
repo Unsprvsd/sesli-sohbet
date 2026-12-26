@@ -1,5 +1,20 @@
 {
-  "audio-join": {},
+  "audio-leave": {},
+  "audio-join": {
+    "from": 0,
+    "to": 0.8,
+    "volume": 0.5,
+    "pitch": 1,
+    "tone": 8000,
+    "click": 0.5,
+    "beep1": 0.8,
+    "beep2": 0.6,
+    "note1": 440,
+    "note2": 877,
+    "at1": 0.07,
+    "at2": 0.18,
+    "length": 1
+  },
   "dice": {},
   "roulette": {
     "red": "#ff2b2b",
