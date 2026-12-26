@@ -106,10 +106,11 @@ export default function MicFilter({ deviceId, filter, onFilter, gate, onGate }: 
           <small className="hint-small">More to the right = more noise is cut, but you must talk louder.</small>
           <div className="mic-test">
             <button onClick={test} disabled={left > 0}>
-              {left > 0 ? `Talk… ${left}` : clips ? 'Test again' : 'Test my mic'}
+              {left > 0 ? `Recording, talk now… ${left}` : clips ? 'Record again' : 'Test my mic (records 6 s)'}
             </button>
             {clips && (
               <>
+                <small className="hint-small">Listen to your own recording:</small>
                 <button onClick={() => play('raw')}>{playing === 'raw' ? 'Stop' : 'Without filter'}</button>
                 <button onClick={() => play('clean')}>{playing === 'clean' ? 'Stop' : 'With filter'}</button>
               </>
