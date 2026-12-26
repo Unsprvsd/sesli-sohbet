@@ -9,7 +9,7 @@ const act = (s, i, action, t = 0) => T.act(s, 'p' + i, action, 'p0', t)
   for (const [nums, amount] of [[[1, 5], 5], [[17], 0], [[17], -5], [[17], 'x'], [[17], NaN], [[17], 501], ['17', 5], [null, 5], [[40], 5], [[17.5], 5]]) assert.equal(act(s, 0, { a: 'bet', nums, amount }), false)
   assert(act(s, 0, { a: 'bet', nums: [17], amount: 5 }, 1000)); assert(act(s, 0, { a: 'bet', nums: [17], amount: 5 }, 9000)); assert.equal(s.players[0].bets[0].amount, 10); assert.equal(s.since, 1000)
   assert.equal(T.tick(s, 1000 + T.BET_MS - 1), false); assert(act(s, 0, { a: 'unbet', nums: [17] })); assert.equal(T.tick(s, 1e9), false); assert.equal(act(s, 5, { a: 'bet', nums: [17], amount: 5 }), false); assert.equal(act(s, 1, { a: 'fun', value: true }), false)
-  for (const nums of [[1], [2], [3]]) act(s, 0, { a: 'bet', nums, amount: 500 }); assert.equal(T.totalOf(s.players[0].bets), 1000); assert(act(s, 0, { a: 'cap', max: 600 })); assert.equal(T.totalOf(s.players[0].bets), 500); assert.equal(act(s, 0, { a: 'cap', max: 600 }), false)
+  for (const nums of [[1], [2], [3]]) act(s, 0, { a: 'bet', nums, amount: 500 }); assert.equal(T.totalOf(s.players[0].bets), 1000); assert(act(s, 0, { a: 'cap', max: 600 })); assert.deepEqual(s.players[0].bets.map((b) => b.amount), [500, 100]); assert.equal(act(s, 0, { a: 'cap', max: 600 }), false)
 }
 { // a round: everybody ready = the wheel starts; bets are closed; paid once; same again
   const s = table(2); act(s, 0, { a: 'bet', nums: [17], amount: 5 }); act(s, 0, { a: 'bet', nums: RED, amount: 10 }); act(s, 1, { a: 'bet', nums: [16, 17, 19, 20], amount: 4 }); act(s, 0, { a: 'ready', value: true }); assert.equal(T.tick(s, 10, () => 17), false); act(s, 1, { a: 'ready', value: true })
@@ -18,6 +18,13 @@ const act = (s, i, action, t = 0) => T.act(s, 'p' + i, action, 'p0', t)
   assert.deepEqual(s.history.at(-1).puts, { p0: 15, p1: 4 }); assert.deepEqual(s.history.at(-1).won, { p0: 180, p1: 36 }); T.tick(s, 1e6); assert.equal(s.phase, 'bet'); assert.equal(s.players[0].bets.length, 0); assert(act(s, 0, { a: 'again' }, 1e6)); assert.equal(T.totalOf(s.players[0].bets), 15)
   // somebody leaves while the ball runs: still paid, then the seat is free
   T.tick(s, 1e6 + T.BET_MS, () => 0); T.setSeats(s, ppl(1).map((p) => ({ ...p, pid: 'p1' })), 1e6 + T.BET_MS + 1); assert.equal(s.players.length, 2); T.tick(s, 3e6); assert.deepEqual(s.history.at(-1).won, {}); T.tick(s, 4e6); assert.deepEqual(s.players.map((p) => p.pid), ['p1'])
+}
+{ // all in: more than the table's limits, on top of other bets; paid in full; same again; play chips: never more than I have
+  const s = table(1); act(s, 0, { a: 'bet', nums: [17], amount: 300 }); assert.equal(act(s, 0, { a: 'bet', nums: [17], amount: 4000 }), false)
+  for (const amount of [0, -1, 'x', NaN, T.MAX_ALL_IN]) assert.equal(act(s, 0, { a: 'allin', nums: [17], amount }), false); assert.equal(act(s, 0, { a: 'allin', nums: [1, 5], amount: 10 }), false)
+  assert(act(s, 0, { a: 'allin', nums: [17], amount: 4000 })); assert.equal(s.players[0].bets[0].amount, 4300); assert.equal(act(s, 0, { a: 'bet', nums: [3], amount: 1 }), false); assert(act(s, 0, { a: 'cap', max: 4299 })); assert.equal(T.totalOf(s.players[0].bets), 4299)
+  act(s, 0, { a: 'ready', value: true }); assert(T.tick(s, 10, () => 17)); assert(T.tick(s, 60000)); assert.equal(s.history.at(-1).puts.p0, 4299); assert.equal(s.history.at(-1).won.p0, 4299 * 36); assert(T.isView(JSON.parse(JSON.stringify(T.viewFor(s, 'p0', 60000))))); T.tick(s, 1e6); assert(act(s, 0, { a: 'again' }, 1e6)); assert.equal(T.totalOf(s.players[0].bets), 4299)
+  act(s, 0, { a: 'fun', value: true }); assert.equal(act(s, 0, { a: 'allin', nums: RED, amount: T.FUN_CHIPS + 1 }), false); assert(act(s, 0, { a: 'allin', nums: RED, amount: T.FUN_CHIPS }))
 }
 // many rounds with play chips: chips are only won and lost by the payouts
 let rounds = 0, put = 0, back = 0

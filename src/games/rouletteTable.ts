@@ -12,9 +12,11 @@ export const FUN_CHIPS = 200
 export const BET_MS = 25000
 /** the result stays this long before new bets */
 export const END_MS = 5500
-/** the most on one field / on the whole table, per player */
+/** the most on one field / on the whole table, per player (an "all in" may be more) */
 export const MAX_BET = 500
 export const MAX_TOTAL = 1000
+/** the most an "all in" can be */
+export const MAX_ALL_IN = 1_000_000
 const MAX_FIELDS = 40
 
 export type Player = {
@@ -47,6 +49,8 @@ export type RouletteState = {
 }
 export type Action =
   | { a: 'bet'; nums: number[]; amount: number }
+  /** everything I have left on one field: the table's limits do not count */
+  | { a: 'allin'; nums: number[]; amount: number }
   | { a: 'unbet'; nums: number[] }
   | { a: 'clear' }
   | { a: 'again' }
@@ -136,11 +140,12 @@ export function act(s: RouletteState, pid: string, action: Action, hostPid: stri
   const p = s.players.find((x) => x.pid === pid)
   if (!p || s.phase !== 'bet') return false
   const empty = !anyBet(s)
-  /** put chips down, as far as the limits allow */
-  const put = (nums: unknown, amount: unknown): boolean => {
+  /** put chips down, as far as the limits allow (`all` = an all in, now or in the round before) */
+  const put = (nums: unknown, amount: unknown, all = false): boolean => {
+    const most = all ? MAX_ALL_IN : MAX_TOTAL
     if (!Array.isArray(nums) || nums.length > 18 || !nameOf(nums as number[])) return false
     const n = Math.floor(Number(amount)), k = keyOf(nums as number[]), old = p.bets.find((b) => keyOf(b.nums) === k), total = totalOf(p.bets)
-    if (!(n >= 1) || (old?.amount ?? 0) + n > MAX_BET || total + n > (s.fun ? Math.min(MAX_TOTAL, p.chips) : MAX_TOTAL)) return false
+    if (!(n >= 1) || (old?.amount ?? 0) + n > (all ? most : MAX_BET) || total + n > (s.fun ? Math.min(most, p.chips) : most)) return false
     if (old) old.amount += n
     else if (p.bets.length >= MAX_FIELDS) return false
     else p.bets.push({ nums: [...(nums as number[])], amount: n })
@@ -151,6 +156,8 @@ export function act(s: RouletteState, pid: string, action: Action, hostPid: stri
   switch (action.a) {
     case 'bet':
       return put(action.nums, action.amount)
+    case 'allin':
+      return put(action.nums, action.amount, true)
     case 'unbet': {
       const k = Array.isArray(action.nums) ? keyOf(action.nums) : '', i = p.bets.findIndex((b) => keyOf(b.nums) === k)
       if (i < 0) return false
@@ -166,17 +173,22 @@ export function act(s: RouletteState, pid: string, action: Action, hostPid: stri
     case 'again': {
       if (!p.last.length) return false
       p.bets = []
-      return p.last.map((b) => put(b.nums, b.amount)).some(Boolean)
+      return p.last.map((b) => put(b.nums, b.amount, true)).some(Boolean)
     }
     case 'ready':
       if (p.ready === !!action.value) return false
       p.ready = !!action.value
       return true
     case 'cap': {
-      // fewer points than chips on the table (spent in the shop meanwhile): the last chips go back
+      // fewer points than chips on the table (spent in the shop meanwhile): the last chips go back,
+      // only as many as needed (else an all in would vanish for one point)
       const max = Math.max(0, Math.floor(Number(action.max) || 0))
       if (s.fun || totalOf(p.bets) <= max) return false
-      while (p.bets.length && totalOf(p.bets) > max) p.bets.pop()
+      while (p.bets.length && totalOf(p.bets) > max) {
+        const b = p.bets[p.bets.length - 1], over = totalOf(p.bets) - max
+        if (b.amount > over) b.amount -= over
+        else p.bets.pop()
+      }
       return true
     }
     case 'fun':
@@ -195,11 +207,11 @@ export function viewFor(s: RouletteState, pid: string, now: number): RouletteVie
   return { ...rest, age: Math.max(0, now - since), me: s.players.findIndex((p) => p.pid === pid) }
 }
 const int = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi
-const isBets = (v: any) => Array.isArray(v) && v.length <= MAX_FIELDS && v.every((b: any) => b && Array.isArray(b.nums) && b.nums.length <= 18 && nameOf(b.nums) !== null && int(b.amount, 1, MAX_BET))
+const isBets = (v: any) => Array.isArray(v) && v.length <= MAX_FIELDS && v.every((b: any) => b && Array.isArray(b.nums) && b.nums.length <= 18 && nameOf(b.nums) !== null && int(b.amount, 1, MAX_ALL_IN))
 export function isView(v: any): v is RouletteView {
   return (
     !!v && typeof v === 'object' && ['bet', 'spin', 'end'].includes(v.phase) && typeof v.round === 'string' && Array.isArray(v.players) && v.players.length <= RL_MAX_PLAYERS &&
-    v.players.every((p: any) => p && typeof p.pid === 'string' && typeof p.name === 'string' && isBets(p.bets) && isBets(p.last) && int(p.chips, 0, 1e9) && int(p.back, 0, 1e6)) &&
+    v.players.every((p: any) => p && typeof p.pid === 'string' && typeof p.name === 'string' && isBets(p.bets) && isBets(p.last) && int(p.chips, 0, 1e9) && int(p.back, 0, 36 * MAX_ALL_IN)) &&
     int(v.me, -1, v.players.length - 1) && int(v.spinNo, 0, 1e9) && (v.spin === null ? v.phase === 'bet' : !!v.spin && int(v.spin.seed, 0, 2 ** 32) && int(v.spin.number, 0, 36)) &&
     Array.isArray(v.came) && v.came.length <= 14 && v.came.every((n: unknown) => int(n, 0, 36)) &&
     Array.isArray(v.history) && v.history.length <= 8 && v.history.every((h: any) => h && typeof h.round === 'string' && h.puts && h.won)

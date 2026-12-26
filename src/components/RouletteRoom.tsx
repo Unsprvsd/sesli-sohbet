@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RouletteTable, RouletteWheel, drawChip, shadeColor } from '../ascii/scenes/roulette'
 import { nameOf, paysOf, keyOf, shadeOf } from '../games/roulette'
-import { BET_MS, MAX_BET, MAX_TOTAL, RL_MAX_PLAYERS, act, emptyState, isView, running, setSeats, tick, totalOf, viewFor, type Action, type Player, type RouletteState, type RouletteView } from '../games/rouletteTable'
+import { BET_MS, MAX_ALL_IN, MAX_BET, MAX_TOTAL, RL_MAX_PLAYERS, act, emptyState, isView, running, setSeats, tick, totalOf, viewFor, type Action, type Player, type RouletteState, type RouletteView } from '../games/rouletteTable'
 import type { Rules } from '../games/useTable'
 import type { TableInfo } from './GameRoom'
 
@@ -164,6 +164,8 @@ export default function RouletteRoom({ table, view, isHost, hostGone, onAction, 
   /** the spin whose ball already lies on MY screen: the result is not told earlier */
   const [rested, setRested] = useState(0)
   const [chip, setChip] = useState(5)
+  /** "all in" is picked: the next field gets everything I have left */
+  const [allIn, setAllIn] = useState(false)
   const [over, setOver] = useState<number[] | null>(null)
   const phase = view?.phase ?? 'bet'
   const players = view?.players ?? []
@@ -174,6 +176,7 @@ export default function RouletteRoom({ table, view, isHost, hostGone, onAction, 
   const purse = me && view ? (view.fun ? me.chips : myPoints) : 0
   /** what I can still put down (points are taken when the wheel starts) */
   const free = phase === 'bet' ? Math.max(0, Math.min(MAX_TOTAL, purse) - total) : 0
+  const rest = canBet ? Math.max(0, Math.min(MAX_ALL_IN, purse) - total) : 0
   const lies = !!view && !!view.spin && rested === view.spinNo && phase !== 'bet'
   const result = lies ? view!.spin!.number : -1
   const unit = view?.fun ? 'chips' : '~v~'
@@ -186,6 +189,10 @@ export default function RouletteRoom({ table, view, isHost, hostGone, onAction, 
   }, [no])
   const press = (nums: number[], takeBack: boolean) => {
     if (takeBack) return onAction({ a: 'unbet', nums })
+    if (allIn) {
+      setAllIn(false) // once: the next chip is a normal one again
+      return rest < 1 ? setNo(`no ${unit} left`) : onAction({ a: 'allin', nums, amount: rest })
+    }
     const amount = Math.min(chip, free), old = bets.find((b) => keyOf(b.nums) === keyOf(nums))?.amount ?? 0
     if (amount < 1) return setNo(total >= MAX_TOTAL ? `at most ${MAX_TOTAL} on the table` : `no ${unit} left`)
     if (old + amount > MAX_BET) return setNo(`at most ${MAX_BET} on one field`)
@@ -205,7 +212,9 @@ export default function RouletteRoom({ table, view, isHost, hostGone, onAction, 
   }, [phase, anyBet])
   const left = Math.max(0, Math.ceil((deadline.current.at - Date.now()) / 1000))
   useEffect(() => {
-    if (phase !== 'bet') setOver(null)
+    if (phase === 'bet') return
+    setOver(null)
+    setAllIn(false)
   }, [phase])
 
   const back = me?.back ?? 0
@@ -218,7 +227,7 @@ export default function RouletteRoom({ table, view, isHost, hostGone, onAction, 
         ? `${result}${shade === 'green' ? '' : ` ${shade}`}${total ? (phase === 'end' ? (back ? ` · you get ${back} ${unit}` : ' · nothing this time') : '') : ''}`
         : phase === 'spin' || phase === 'end'
           ? 'no more bets…'
-          : no || (over && canBet ? `${nameOf(over)} · pays ${paysOf(over)} to 1` : !me ? 'this table is full: you are watching' : anyBet ? `place your bets · ${left}s` : 'put chips on the table (on a line = both fields)')
+          : no || (over && canBet ? `${allIn ? `all in: ${rest} ${unit} on ` : ''}${nameOf(over)} · pays ${paysOf(over)} to 1` : !me ? 'this table is full: you are watching' : anyBet ? `place your bets · ${left}s` : 'put chips on the table (on a line = both fields)')
 
   const status = (p: (typeof players)[number]) => {
     const put = totalOf(p.bets)
@@ -292,8 +301,11 @@ export default function RouletteRoom({ table, view, isHost, hostGone, onAction, 
                   <div className="rl-tools">
                     <span className="rl-chips">
                       {CHIPS.map((c) => (
-                        <ChipButton key={c} value={c} on={c === chip} off={c > purse} onClick={() => setChip(c)} />
+                        <ChipButton key={c} value={c} on={c === chip && !allIn} off={c > purse} onClick={() => { setChip(c); setAllIn(false) }} />
                       ))}
+                      <button className={`btn ghost rl-allin ${allIn ? 'on' : ''}`} disabled={rest < 1} aria-pressed={allIn} onClick={() => setAllIn((a) => !a)} title={`Then press a field: all your ${rest} ${unit} go there`}>
+                        all in
+                      </button>
                     </span>
                     <span className="ok-buttons">
                       <button className="btn ghost" disabled={!canBet || !bets.length} onClick={() => onAction({ a: 'clear' })}>

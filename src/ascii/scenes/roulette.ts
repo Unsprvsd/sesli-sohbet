@@ -595,11 +595,11 @@ export function drawChip(g: Ctx, x: number, y: number, r: number, amount: number
     g.stroke()
   }
   g.setLineDash([])
-  g.font = `400 ${Math.max(7, r * (amount >= 100 ? 0.7 : 0.85))}px ${font}`
+  g.font = `400 ${Math.max(7, r * (amount >= 1000 ? 0.58 : amount >= 100 ? 0.7 : 0.85))}px ${font}`
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   g.fillStyle = '#ededed'
-  g.fillText(String(amount), x, y + 0.5)
+  g.fillText(amount < 1000 ? String(amount) : amount < 1e6 ? `${+(Math.floor(amount / 100) / 10).toFixed(amount < 1e5 ? 1 : 0)}k` : '1M', x, y + 0.5)
   if (on) {
     g.strokeStyle = '#fff'
     g.lineWidth = 1
