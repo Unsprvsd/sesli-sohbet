@@ -13,6 +13,7 @@ import { COLUMNS, FIELDS, WHEEL, keyOf, nameOf, paysOf, returnOf, shadeOf, spinN
 import { DIAMONDS, PITCH, POCKETS, R, ballAt, extraTurn, spinTrack, wheelAngle, wheelSpeed, type Spin, type Track } from '../../roulette/physics'
 
 export const ROULETTE = {
+  look: 'neat', // 'neat' = flat and plain (the user, 2026-12-26: no depth, few details), 'detail' = bowl, rays, letters
   // the card colours (CARDS.neon)
   red: '#ff2b2b',
   black: '#f2f2ff',
@@ -44,6 +45,7 @@ export const ROULETTE = {
   body: 0.8,
 }
 applyFinal(ROULETTE, 'roulette')
+const isNeat = () => ROULETTE.look === 'neat'
 
 type Ctx = CanvasRenderingContext2D
 type P = [number, number]
@@ -166,6 +168,10 @@ export class RouletteWheel {
       return [c, g] as const
     }
     const ring = (g: Ctx, r: number, color: string, bright: number, w = thin(), glow = S.glow) => lit(g, color, bright, w, () => { g.beginPath(); g.arc(0, 0, r * rad, 0, TAU) }, glow, scale)
+    if (isNeat()) {
+      this.paintNeat(rad, paper, ring)
+      return
+    }
     // ---- the bowl (stands still)
     {
       const [c, g] = paper()
@@ -275,12 +281,64 @@ export class RouletteWheel {
     }
   }
 
+  /** flat and plain: two circles, a ring of coloured pockets, the numbers */
+  private paintNeat(rad: number, paper: () => readonly [HTMLCanvasElement, Ctx], ring: (g: Ctx, r: number, color: string, bright: number) => void) {
+    const S = ROULETTE
+    {
+      const [c, g] = paper()
+      g.fillStyle = '#000'
+      g.beginPath()
+      g.arc(0, 0, rad, 0, TAU)
+      g.fill()
+      ring(g, 1, S.line, S.bright)
+      // where the ball can bounce: small dots
+      g.fillStyle = tone(S.line, S.bright)
+      for (let k = 0; k < DIAMONDS; k++) {
+        const a = (k / DIAMONDS) * TAU
+        g.beginPath()
+        g.arc(Math.cos(a) * R.diamond * rad, Math.sin(a) * R.diamond * rad, 0.006 * rad, 0, TAU)
+        g.fill()
+      }
+      this.bowl = c
+    }
+    const [c, g] = paper()
+    g.fillStyle = '#000'
+    g.beginPath()
+    g.arc(0, 0, R.rotor * rad, 0, TAU)
+    g.fill()
+    for (let i = 0; i < POCKETS; i++) {
+      const shade = shadeOf(WHEEL[i]), a0 = (i - 0.5) * PITCH, a1 = (i + 0.5) * PITCH
+      g.beginPath()
+      g.arc(0, 0, R.pocketOut * rad, a0, a1)
+      g.arc(0, 0, R.pocketIn * rad, a1, a0, true)
+      g.closePath()
+      g.fillStyle = tone(shadeColor(shade), shade === 'black' ? 0.2 : 0.55)
+      g.fill()
+      // black gaps between the pockets
+      g.strokeStyle = '#000'
+      g.lineWidth = 0.012 * rad
+      g.stroke()
+      g.save()
+      g.rotate(i * PITCH)
+      g.translate(((R.pocketOut + R.rotor) / 2) * rad, 0)
+      g.rotate(Math.PI / 2)
+      g.font = `400 ${0.07 * rad}px ${this.font}`
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillStyle = inkOf(shade)
+      g.fillText(String(WHEEL[i]), 0, 0)
+      g.restore()
+    }
+    ring(g, R.rotor, S.line, S.bright)
+    this.rotor = c
+  }
+
   /** cx, cy = the middle, rad = half the width */
   draw(g: Ctx, cx: number, cy: number, rad: number) {
     this.paint(rad)
-    const S = ROULETTE, flat = Math.sin((S.tilt * Math.PI) / 180), up = Math.cos((S.tilt * Math.PI) / 180), size = (rad + 14) * 2
+    const S = ROULETTE, neat = isNeat(), tilt = neat ? 90 : S.tilt, flat = Math.sin((tilt * Math.PI) / 180), up = Math.cos((tilt * Math.PI) / 180), size = (rad + 14) * 2
     // the outside of the bowl: two edges under the top one
-    for (const d of [0.1, 0.05]) {
+    for (const d of neat ? [] : [0.1, 0.05]) {
       const y = cy + d * up * rad * 1.6
       g.beginPath()
       g.ellipse(cx, y, rad * (1 - d * 0.35), rad * (1 - d * 0.35) * flat, 0, 0, TAU)
@@ -303,6 +361,18 @@ export class RouletteWheel {
     const at = (a: number, r: number, z: number): P => {
       const low = r > R.track ? 0 : r > R.rotor ? (deep * (R.track - r)) / (R.track - R.rotor) : deep
       return [cx + Math.cos(a - Math.PI / 2) * r * rad, cy + Math.sin(a - Math.PI / 2) * r * rad * flat + (low - z) * up * rad]
+    }
+    if (neat) {
+      // the last number in the empty middle
+      if (this.number >= 0) {
+        g.font = `400 ${0.24 * rad}px ${this.font}`
+        g.textAlign = 'center'
+        g.textBaseline = 'middle'
+        g.fillStyle = inkOf(shadeOf(this.number))
+        g.fillText(String(this.number), cx, cy + 0.015 * rad)
+      }
+      this.drawBall(g, at, rad)
+      return
     }
     // the turret in the middle: a standing double pyramid that turns with the wheel
     const mid = cy + deep * up * rad, corner = (k: number, r: number, h: number): P => { const a = this.angle + (k / 4) * TAU; return [cx + Math.cos(a) * r * rad, mid + Math.sin(a) * r * rad * flat - h * up * rad] }
@@ -428,11 +498,16 @@ export class RouletteTable {
       const col = q.shade ? shadeColor(q.shade) : S.line, small = q.nums.length > 1
       const cut = Math.min(this.cw, this.ch) * 0.5
       // the zero field has two cut corners on its outer side
-      const box: P[] = q.nums.length === 1 && q.nums[0] === 0 ? [[q.x + cut, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x + cut, q.y + q.h], [q.x, q.y + q.h - cut], [q.x, q.y + cut]] : [[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]]
+      const box: P[] = !isNeat() && q.nums.length === 1 && q.nums[0] === 0 ? [[q.x + cut, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x + cut, q.y + q.h], [q.x, q.y + q.h - cut], [q.x, q.y + cut]] : [[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]]
       trace(g, box)
       g.fillStyle = q.shade && q.shade !== 'black' ? tone(col, 0.04) : '#000'
       g.fill()
-      g.globalAlpha = small && !q.shade ? S.fieldDim * 0.8 : S.field * (q.shade === 'black' ? 0.45 : 0.7)
+      if (isNeat()) {
+        // flat: a breath of colour, one quiet line, the text
+        g.fillStyle = q.shade ? tone(col, q.shade === 'black' ? 0.05 : 0.16) : '#000'
+        g.fill()
+      }
+      g.globalAlpha = isNeat() ? 0 : small && !q.shade ? S.fieldDim * 0.8 : S.field * (q.shade === 'black' ? 0.45 : 0.7)
       g.fillStyle = letters[q.shade ?? 'black']
       g.fill()
       g.globalAlpha = 1
@@ -445,7 +520,7 @@ export class RouletteTable {
       g.lineJoin = 'round'
       g.strokeStyle = '#000'
       g.lineWidth = fs * 0.35
-      g.strokeText(q.label, mx, my + 1)
+      if (!isNeat()) g.strokeText(q.label, mx, my + 1)
       // big fields like the words in the menu, numbers like the corner signs of the cards
       g.fillStyle = q.shade ? inkOf(q.shade) : '#8a8a8a'
       g.fillText(q.label, mx, my + 1)
@@ -494,21 +569,31 @@ const CHIP_COLORS: [number, string][] = [[100, '#4a6fd8'], [25, '#3fa56b'], [5, 
 export function drawChip(g: Ctx, x: number, y: number, r: number, amount: number, font: string, alpha = 1, on = false, color?: string) {
   const col = color ?? CHIP_COLORS.find(([v]) => amount >= v)?.[1] ?? '#e8e8e8'
   g.save()
-  g.globalAlpha = alpha * 0.85
+  // (plain look: nothing shines through a chip, also not through a lost, dim one)
+  g.globalAlpha = isNeat() ? 1 : alpha * 0.85
   g.fillStyle = '#000'
   g.beginPath()
-  g.arc(x, y, r + 1.5, 0, TAU)
+  g.arc(x, y, r + (isNeat() ? 2.5 : 1.5), 0, TAU)
   g.fill()
+  g.globalAlpha = alpha * 0.85
   g.strokeStyle = col
   g.lineWidth = 1
   g.beginPath()
   g.arc(x, y, r, 0, TAU)
   g.stroke()
-  g.lineWidth = Math.max(1.5, r * 0.2)
-  g.setLineDash([(TAU * r * 0.82) / 16, (TAU * r * 0.82) / 16])
-  g.beginPath()
-  g.arc(x, y, r * 0.82, 0, TAU)
-  g.stroke()
+  if (isNeat()) {
+    // a flat chip: one circle with a breath of its colour
+    g.globalAlpha = alpha * 0.22
+    g.fillStyle = col
+    g.fill()
+    g.globalAlpha = alpha * 0.9
+  } else {
+    g.lineWidth = Math.max(1.5, r * 0.2)
+    g.setLineDash([(TAU * r * 0.82) / 16, (TAU * r * 0.82) / 16])
+    g.beginPath()
+    g.arc(x, y, r * 0.82, 0, TAU)
+    g.stroke()
+  }
   g.setLineDash([])
   g.font = `400 ${Math.max(7, r * (amount >= 100 ? 0.7 : 0.85))}px ${font}`
   g.textAlign = 'center'

@@ -10,7 +10,7 @@ export type OkeyFace = { color: OkeyColor; n: number } | 'joker' | 'back'
 export const OKEY_COLORS: OkeyColor[] = ['red', 'blue', 'yellow', 'black']
 
 export const OKEY = {
-  design: 'slab', // a key of DESIGNS
+  design: 'neat', // a key of DESIGNS
   // the card colours (CARDS.neon)
   red: '#ff2b2b',
   blue: '#1e9bff',
@@ -40,14 +40,20 @@ export const OKEY = {
   fontSize: 4,
   field: 0.32, // letters on the tile
   fill: 0.85, // letters inside the number (design "solid")
+  // design "neat": flat, one quiet line, a plain number and a dot
+  neatBright: 0.92, // brightness of the number
+  neatNumber: 0.52, // height of the number, part of the width
+  neatEdge: 0.3, // the tile's line (0.23 = the lines of the menu)
+  neatDot: 0.05, // the dot under the number, part of the width (0 = none)
   // the rack
   rack: 0.22, // letters on the rack
 }
 applyFinal(OKEY, 'okey')
 
 /** what a design is made of */
-type Design = { thick: boolean; cut: boolean; field: boolean; solid: boolean }
+type Design = { thick: boolean; cut: boolean; field: boolean; solid: boolean; neat?: boolean }
 export const DESIGNS: Record<string, Design> = {
+  neat: { thick: false, cut: false, field: false, solid: false, neat: true }, // flat and plain (the user, 2026-12-26: no depth, few details)
   slab: { thick: true, cut: false, field: true, solid: false }, // a thick tile full of letters, empty outline number
   card: { thick: false, cut: false, field: true, solid: false }, // flat, like a playing card
   solid: { thick: true, cut: false, field: false, solid: true }, // black tile, the number is made of letters
@@ -136,6 +142,10 @@ export class OkeyPainter {
     g.lineJoin = 'miter'
     const color = face === 'back' ? OKEY.line : face === 'joker' ? OKEY.joker : OKEY[face.color]
     const edge = blend(OKEY.line, color, OKEY.tint), seed = typeof face === 'string' ? (face === 'back' ? 77 : 78) : face.n + 14 * OKEY_COLORS.indexOf(face.color)
+    if (D.neat) {
+      this.neat(g, face, w, h, color)
+      return { c, pad }
+    }
     const cut = D.cut ? w * OKEY.cut : 0, front = this.outline(w, h, cut), lw = OKEY.lineWidth
 
     // the thickness: the right side and the bottom, a bit darker than the face
@@ -188,6 +198,47 @@ export class OkeyPainter {
       this.sign(g, face.color, w / 2, h * 0.79, w * OKEY.signSize, color)
     }
     return { c, pad }
+  }
+
+  /** flat and plain: one thin line, a plain number, a dot */
+  private neat(g: Ctx, face: OkeyFace, w: number, h: number, hex: string) {
+    const x = w / 2, ink = tone(hex, OKEY.neatBright * (hex === OKEY.black ? 0.85 : 1))
+    g.fillStyle = '#000'
+    g.fillRect(0, 0, w, h)
+    g.lineWidth = OKEY.lineWidth
+    g.strokeStyle = tone(OKEY.line, OKEY.neatEdge)
+    g.strokeRect(0.5, 0.5, w - 1, h - 1)
+    const diamond = (r: number) => trace(g, [[x, h / 2 - r * 1.35], [x + r, h / 2], [x, h / 2 + r * 1.35], [x - r, h / 2]])
+    if (face === 'back') {
+      diamond(w * 0.13)
+      g.stroke()
+      return
+    }
+    if (face === 'joker') {
+      // a plain four-pointed star
+      const r = w * 0.27, k = 0.3
+      trace(g, Array.from({ length: 8 }, (_, i): P => {
+        const a = (i / 8) * Math.PI * 2 - Math.PI / 2, q = i % 2 ? r * k : r
+        return [x + Math.cos(a) * q, h / 2 + Math.sin(a) * q]
+      }))
+      g.fillStyle = ink
+      g.fill()
+      return
+    }
+    const size = (w * OKEY.neatNumber) / 0.73, text = String(face.n).replace('0', 'O')
+    g.font = `400 ${size}px ${this.font}`
+    g.textAlign = 'center'
+    g.textBaseline = 'alphabetic'
+    g.fillStyle = ink
+    const m = g.measureText('8'), dot = OKEY.neatDot * w
+    const by = h * (dot > 0 ? 0.43 : 0.5) + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2
+    if (text.length === 1) g.fillText(text, x, by)
+    else [...text].forEach((ch, i) => g.fillText(ch, x + (i ? 1 : -1) * size * 0.27, by))
+    if (dot > 0) {
+      g.beginPath()
+      g.arc(x, h * 0.8, dot, 0, 7)
+      g.fill()
+    }
   }
 
   private number(g: Ctx, text: string, x: number, y: number, w: number, color: string, D: Design, seed: number) {
@@ -297,7 +348,18 @@ export class OkeyPainter {
       const q = c.getContext('2d')!
       q.scale(dpr, dpr)
       q.translate(pad, pad)
-      for (const row of [0, 1]) {
+      const neat = (DESIGNS[OKEY.design] ?? DESIGNS.slab).neat
+      if (neat) {
+        // only the two lines the tiles stand on
+        q.strokeStyle = tone(line, OKEY.neatEdge)
+        q.lineWidth = OKEY.lineWidth
+        for (const row of [0, 1]) {
+          const low = Math.round(m * 0.6 + row * (rowH + shelf) + T.h + T.d + 4) + 0.5
+          trace(q, [[m * 0.4, low], [W - m * 0.4, low]], false)
+          q.stroke()
+        }
+      }
+      for (const row of neat ? [] : [0, 1]) {
         // the wall behind the tiles is dark, the shelf they stand on is full of letters
         const top = m * 0.6 + row * (rowH + shelf) + T.h + T.d + 2, k = w * 0.14, out = row ? 0 : k
         const s: P[] = [[out, top], [W - out, top], [W - out + k * 0.7, top + shelf], [out - k * 0.7, top + shelf]]
@@ -313,7 +375,7 @@ export class OkeyPainter {
           q.stroke()
         })
       }
-      this.glow(q, line, OKEY.edgeBright * 0.4, OKEY.lineWidth, () => {
+      if (!neat) this.glow(q, line, OKEY.edgeBright * 0.4, OKEY.lineWidth, () => {
         const low = m * 0.6 + rowH + shelf, k = w * 0.14
         trace(q, [[k, m * 0.6 + T.h + T.d + 2], [k, 0], [W - k, 0], [W - k, m * 0.6 + T.h + T.d + 2]], false)
         q.stroke()
@@ -368,17 +430,17 @@ export function startOkey(canvas: HTMLCanvasElement) {
     g.fillStyle = '#000'
     g.fillRect(0, 0, W, H)
     if (compare) {
-      const names = Object.keys(DESIGNS), big = Math.min(118, W / 14), col = W / 2, row = H / 2
+      const names = Object.keys(DESIGNS), lines = Math.ceil(names.length / 2), col = W / 2, row = H / lines, big = Math.min(118, W / 14, (row * 0.9 - 40) / (OKEY.tall * 1.5))
       const faces: OkeyFace[] = [{ color: 'red', n: 7 }, { color: 'blue', n: 12 }, { color: 'yellow', n: 3 }, 'joker']
       names.forEach((name, i) => {
-        const x = (i % 2) * col + (col - faces.length * big * 1.24) / 2, y = Math.floor(i / 2) * row + row * 0.12
+        const x = (i % 2) * col + (col - faces.length * big * 1.24) / 2, y = Math.floor(i / 2) * row + row * 0.05
         faces.forEach((f, k) => painter.draw(g, f, x + k * big * 1.24, y, big, name))
-        ;[...t('black', 1, 2, 3), 'back' as const].forEach((f, k) => painter.draw(g, f, x + k * OKEY.size * 1.24, y + big * OKEY.tall + 34, OKEY.size, name))
+        ;[...t('black', 1, 2, 3), 'back' as const].forEach((f, k) => painter.draw(g, f, x + k * big * 0.62, y + big * OKEY.tall + 24, big * 0.5, name))
         g.font = `14px ${font}`
         g.textAlign = 'left'
         g.textBaseline = 'middle'
         g.fillStyle = name === OKEY.design ? '#fff' : '#7c7c7c'
-        g.fillText(name, x + OKEY.size * 5.3, y + big * OKEY.tall + 34 + OKEY.size * 0.7)
+        g.fillText(name, x + big * 2.7, y + big * OKEY.tall + 24 + big * 0.35)
       })
       return
     }

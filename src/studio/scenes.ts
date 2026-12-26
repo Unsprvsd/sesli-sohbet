@@ -307,6 +307,7 @@ export const SCENES: Scene[] = [
     note: 'European roulette with play chips. Pick a chip, click the table (on a line between fields = both of them, right click = take it back), then spin. The number is chosen fairly BEFORE the ball runs. "Black" is white, because the table is black.',
     settings: ROULETTE,
     knobs: [
+      { key: 'look', label: 'look', kind: 'choice', options: { 'neat (flat, plain)': 'neat', 'detail (bowl, rays, letters)': 'detail' } },
       ...grp('colours', color('red', 'red'), color('black', 'black (white here)'), color('green', 'zero'), color('line', 'lines'), color('win', 'winning number')),
       ...grp('wheel', n('tilt', 'look from above (degrees)', 35, 90, 1), n('idle', 'quiet turning', 0, 1, 0.02), n('ball', 'ball size', 0.012, 0.045, 0.001), n('trail', 'light behind the ball', 0, 2, 0.1)),
       ...grp('lines', n('bright', 'main lines', 0.05, 1, 0.01, '0.23 = the lines of the menu'), n('dim', 'quiet lines', 0, 1, 0.01), n('numbers', 'numbers', 0.3, 1.3, 0.05), n('glow', 'glow of the lines', 0, 1, 0.05), n('winGlow', 'glow of the winning number', 0, 1, 0.05), n('glowSize', 'glow size (px)', 0, 14, 0.5)),
@@ -326,9 +327,10 @@ export const SCENES: Scene[] = [
     note: '4 colours x 1-13, the false joker (star), the back, and a rack with a hand: move the mouse over it. The "black" tiles are white, because the table is black. "compare designs" shows all designs, big and at real size.',
     settings: OKEY,
     knobs: [
-      { key: 'design', label: 'tile design', kind: 'choice', options: { 'slab (thick, empty number)': 'slab', 'card (flat)': 'card', 'solid (number made of letters)': 'solid', 'cut (cut corners)': 'cut' } },
+      { key: 'design', label: 'tile design', kind: 'choice', options: { 'neat (flat, plain)': 'neat', 'slab (thick, empty number)': 'slab', 'card (flat)': 'card', 'solid (number made of letters)': 'solid', 'cut (cut corners)': 'cut' } },
       ...grp('colours', color('red', 'red'), color('blue', 'blue'), color('yellow', 'yellow'), color('black', 'black (white here)'), color('joker', 'false joker'), color('line', 'tile + rack')),
       ...grp('tile', n('size', 'width (px)', 30, 90, 1), n('tall', 'height / width', 1.1, 1.8, 0.02), n('thick', 'thickness', 0, 0.3, 0.01), n('cut', 'cut corners', 0.05, 0.35, 0.01)),
+      ...grp('neat design', n('neatNumber', 'number size', 0.3, 0.75, 0.01), n('neatBright', 'number brightness', 0.4, 1.4, 0.02), n('neatEdge', 'line of the tile', 0.05, 1, 0.01, '0.23 = the lines of the menu'), n('neatDot', 'dot under the number', 0, 0.12, 0.005, '0 = none')),
       ...grp('number + sign', n('number', 'number size', 0.35, 0.85, 0.01), n('numberBright', 'brightness', 0.4, 1.8, 0.05), { key: 'sign', label: 'sign under it', kind: 'choice', options: { 'circle (classic)': 'ring', 'every colour its own': 'shapes' } }, n('signSize', 'sign size', 0.05, 0.25, 0.01)),
       ...grp('lines', n('lineWidth', 'line width (px)', 0.5, 3, 0.25), n('edgeBright', 'edge brightness', 0.1, 1.5, 0.05), n('tint', 'edge in its colour', 0, 1, 0.05), n('glow', 'glow strength', 0, 1, 0.05), n('numberGlow', 'glow of the numbers', 0, 1, 0.02), n('glowSize', 'glow size (px)', 0, 14, 0.5)),
       ...grp('letters', { key: 'letters', label: 'letters', kind: 'text' }, n('fontSize', 'letter size (px)', 3, 8, 0.5), n('field', 'on the tile', 0, 1, 0.02), n('fill', 'inside the number (solid)', 0, 1.5, 0.05), n('rack', 'on the rack', 0, 1, 0.02)),
