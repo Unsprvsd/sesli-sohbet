@@ -11,7 +11,7 @@ import joinUrl from './join.wav'
 /** a small sound is at most this long (s); the studio shows this much */
 export const SOUND_SECONDS = 0.8
 /** the seagull recording is longer */
-const FLOCK_SECONDS = 5.4
+const FLOCK_SECONDS = 8.2
 
 export const SOUNDS = {
   /** someone came into my voice room: key click, low beep, higher beep */
@@ -206,7 +206,7 @@ const PARTS: Record<SoundName, Part[]> = {
   gift: CLICK_BEEPS,
   flock: [{
     id: 'gulls', label: 'gulls', at: 'at', lengthKey: 'length', note: { key: 'rate', unit: 'x', min: 0.4, max: 2 },
-    rec: () => ({ url: gullsUrl, at: 0, len: 5.2, hz: 1 }),
+    rec: () => ({ url: gullsUrl, at: 0, len: 7.95, hz: 1 }),
   }],
   message: [keyPart(1, 0), keyPart(2, 1), keyPart(3, 2), keyPart(4, 5), keyPart(5, 1), keyPart(6, 0), keyPart(7, 4), keyPart(8, 5)],
 }
@@ -306,7 +306,7 @@ export async function renderCut(name: SoundName): Promise<Float32Array> {
 }
 
 /** several people / messages quickly after each other = one sound */
-const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, gift: 300, flock: 6000, message: 3000 }
+const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, gift: 300, flock: 9000, message: 3000 }
 const last = new Map<SoundName, number>()
 let ctx: AudioContext | null = null
 /** how often each sound was played (tests) */
