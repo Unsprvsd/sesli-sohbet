@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { joinRoom, type MessageAction, type Room } from 'trystero'
 import { APP_ID, RELAYS } from './config'
+import { micErrorText, openMic, type Mic } from './audio/mic'
 
 type Options = {
   roomId: string | null
@@ -14,6 +15,10 @@ type Options = {
   volumes: Record<string, number>
   /** Microphone deviceId, '' = system default. */
   deviceId: string
+  /** Clean my mic (noise filter + gate, src/audio/mic.ts). */
+  filter: boolean
+  /** How loud I must be to be heard, in dB. */
+  gate: number
   /** Changing this leaves and joins the voice room again. */
   epoch: number
   /** My screen share, or null. Only sent to people who asked to watch it. */
@@ -46,7 +51,7 @@ function readMeta(metadata: unknown): StreamMeta {
  * Leaves and releases the mic when roomId becomes null.
  */
 export function useVoice(opts: Options) {
-  const { roomId, password, selfId, transmit, deafened, volumes, deviceId, epoch } = opts
+  const { roomId, password, selfId, transmit, deafened, volumes, deviceId, filter, gate, epoch } = opts
   const { screen, watchUid } = opts
   const [error, setError] = useState<string | null>(null)
   const [peerCount, setPeerCount] = useState(0)
@@ -56,7 +61,9 @@ export function useVoice(opts: Options) {
   /** Screens I'm receiving, by lobby user id. */
   const [screens, setScreens] = useState<Record<string, MediaStream>>({})
 
-  const streamRef = useRef<MediaStream | null>(null)
+  const micRef = useRef<Mic | null>(null)
+  const gateRef = useRef(gate)
+  gateRef.current = gate
   const remotesRef = useRef(new Map<string, RemoteAudio>())
   const roomRef = useRef<Room | null>(null)
   const watchActRef = useRef<MessageAction<WatchMsg> | null>(null)
@@ -86,20 +93,22 @@ export function useVoice(opts: Options) {
     setReady(false)
 
     const start = async () => {
-      let stream: MediaStream
+      let mic: Mic
       try {
-        stream = await getMic(deviceId)
+        mic = await openMic({ deviceId, filter, gate: gateRef.current })
       } catch (e) {
         if (!cancelled) setError(micErrorText(e))
         return
       }
       if (cancelled) {
-        stream.getTracks().forEach((t) => t.stop())
+        mic.close()
         return
       }
 
-      streamRef.current = stream
-      setTrackEnabled(stream, transmitRef.current)
+      const stream = mic.stream
+      micRef.current = mic
+      mic.setGate(gateRef.current)
+      mic.setEnabled(transmitRef.current)
 
       const room = joinRoom({ appId: APP_ID, password, identity: 'none', rtcPolyfill: ScreenFriendlyPC, relayConfig: RELAYS }, `voice-${roomId}`)
       const watchAct = room.makeAction<WatchMsg>('screen-watch')
@@ -193,15 +202,15 @@ export function useVoice(opts: Options) {
       room.addStream(stream, { metadata: voiceMeta }).catch(() => {})
       room.ready.then(() => !cancelled && setReady(true))
 
-      const stopDetection = startSpeakingDetection(stream, (s) => onSpeakingRef.current(s), (l) => onLoudRef.current?.(l))
+      const stopDetection = startSpeakingDetection(stream, (s) => onSpeakingRef.current(s), (l) => onLoudRef.current?.(l), mic.sampleRate)
 
       cleanup = () => {
         offs.forEach((off) => off())
         stopDetection()
         onSpeakingRef.current(false)
         for (const peerId of [...remotes.keys()]) removeAudio(peerId)
-        stream.getTracks().forEach((t) => t.stop())
-        streamRef.current = null
+        mic.close()
+        micRef.current = null
         roomRef.current = null
         if (activeRoom === room) activeRoom = null
         watchActRef.current = null
@@ -219,7 +228,7 @@ export function useVoice(opts: Options) {
       cancelled = true
       cleanup()
     }
-  }, [roomId, password, selfId, deviceId, epoch])
+  }, [roomId, password, selfId, deviceId, filter, epoch])
 
   // My screen share started / stopped.
   const prevScreenRef = useRef<MediaStream | null>(null)
@@ -259,8 +268,9 @@ export function useVoice(opts: Options) {
 
   // Mic on/off (mute, deafen, push-to-talk).
   useEffect(() => {
-    if (streamRef.current) setTrackEnabled(streamRef.current, transmit)
+    micRef.current?.setEnabled(transmit)
   }, [transmit])
+  useEffect(() => micRef.current?.setGate(gate), [gate])
 
   // Deafen: silence everyone else.
   useEffect(() => {
@@ -412,26 +422,6 @@ export async function startScreenShare(q: ScreenQuality): Promise<MediaStream> {
 export const canShareScreen = () =>
   typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia
 
-async function getMic(deviceId: string): Promise<MediaStream> {
-  const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-  try {
-    return await navigator.mediaDevices.getUserMedia({
-      audio: deviceId ? { ...base, deviceId: { exact: deviceId } } : base,
-      video: false,
-    })
-  } catch (e) {
-    // Chosen mic was unplugged → fall back to the default one.
-    if (deviceId && e instanceof DOMException && e.name === 'OverconstrainedError') {
-      return navigator.mediaDevices.getUserMedia({ audio: base, video: false })
-    }
-    throw e
-  }
-}
-
-function setTrackEnabled(stream: MediaStream, enabled: boolean) {
-  stream.getAudioTracks().forEach((t) => (t.enabled = enabled))
-}
-
 /** Loudness (0..1, RMS) that counts as a LOUD moment (a shout, a laugh, a bang): makes a wave in
  *  the aquarium. Normal talking is about 0.03–0.12. A guess: tune after a real test. */
 export const LOUD_LEVEL = 0.2
@@ -439,8 +429,8 @@ export const LOUD_LEVEL = 0.2
 const LOUD_EVERY_MS = 1500
 
 /** Checks mic loudness 10 times a second and reports speaking on/off (+ very loud moments). */
-function startSpeakingDetection(stream: MediaStream, report: (speaking: boolean) => void, loud?: (loudness: number) => void) {
-  const ctx = new AudioContext()
+function startSpeakingDetection(stream: MediaStream, report: (speaking: boolean) => void, loud?: (loudness: number) => void, sampleRate?: number) {
+  const ctx = new AudioContext(sampleRate ? { sampleRate } : undefined) // Firefox: must be the same as the stream's
   ctx.resume().catch(() => {})
   const source = ctx.createMediaStreamSource(stream)
   const analyser = ctx.createAnalyser()
@@ -482,10 +472,3 @@ function startSpeakingDetection(stream: MediaStream, report: (speaking: boolean)
   }
 }
 
-function micErrorText(e: unknown): string {
-  const name = e instanceof DOMException ? e.name : ''
-  if (name === 'NotAllowedError') return 'Microphone permission denied. Allow it from the browser address bar.'
-  if (name === 'NotFoundError') return 'No microphone found.'
-  if (name === 'NotReadableError') return 'The microphone is being used by another app.'
-  return 'Could not open the microphone.'
-}

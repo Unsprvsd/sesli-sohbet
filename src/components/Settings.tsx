@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react'
 import { keyLabel } from '../settings'
+import MicFilter from './MicFilter'
 
 type Props = {
   deviceId: string
   onDeviceId: (id: string) => void
+  micFilter: boolean
+  onMicFilter: (on: boolean) => void
+  micGate: number
+  onMicGate: (db: number) => void
   pttEnabled: boolean
   onPttEnabled: (on: boolean) => void
   pttKey: string
@@ -67,6 +72,8 @@ export default function Settings(p: Props) {
             To see microphone names, join a room first and allow microphone access.
           </small>
         )}
+
+        <MicFilter deviceId={p.deviceId} filter={p.micFilter} onFilter={p.onMicFilter} gate={p.micGate} onGate={p.onMicGate} />
 
         <label className="row">
           <input

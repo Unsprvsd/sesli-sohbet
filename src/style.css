@@ -1627,6 +1627,39 @@ button.shop-item:disabled {
   font-size: 13px;
 }
 
+.mic-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mic-filter input[type='range'] {
+  width: 100%;
+  accent-color: #fff;
+}
+.mic-test {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* mic test: bar = my loudness, line = where the mic opens */
+.mic-level {
+  position: relative;
+  height: 8px;
+  border: 1px solid var(--line-2);
+}
+.mic-level i {
+  display: block;
+  height: 100%;
+  background: var(--strong);
+}
+.mic-level b {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--danger);
+}
+
 .settings label.row {
   flex-direction: row;
   align-items: center;

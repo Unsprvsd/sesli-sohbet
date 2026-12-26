@@ -36,6 +36,7 @@ import {
   useVoice,
 } from '../voice'
 import { APP_NAME, AntIcon, CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
+import { GATE_DEFAULT } from '../audio/mic'
 import GameRoom, { GAMES, GAME_GROUPS, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
 import BlackjackRoom from './BlackjackRoom'
 import BatakRoom from './BatakRoom'
@@ -742,6 +743,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
   // --- settings remembered in this browser ------------------------------
   const [deviceId, setDeviceId] = useSetting('micDeviceId', '')
+  const [micFilter, setMicFilter] = useSetting('micFilter', true)
+  const [micGate, setMicGate] = useSetting('micGate', GATE_DEFAULT)
   const [pttEnabled, setPttEnabled] = useSetting('pttEnabled', false)
   const [pttKey, setPttKey] = useSetting('pttKey', 'KeyV')
   // Text chat is a drawer at the bottom; open or closed is remembered.
@@ -928,6 +931,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     deafened,
     volumes: volumesById,
     deviceId,
+    filter: micFilter,
+    gate: micGate,
     epoch: voiceEpoch,
     onSpeaking,
     onLoud,
@@ -1857,6 +1862,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         <Settings
           deviceId={deviceId}
           onDeviceId={setDeviceId}
+          micFilter={micFilter}
+          onMicFilter={setMicFilter}
+          micGate={micGate}
+          onMicGate={setMicGate}
           pttEnabled={pttEnabled}
           onPttEnabled={setPttEnabled}
           pttKey={pttKey}
