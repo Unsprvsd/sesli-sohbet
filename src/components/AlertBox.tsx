@@ -96,10 +96,7 @@ export default function AlertBox({ roomName, alerts, me, isAdmin, points, volume
                 <SettingIcon name="play" />
               </button>
               <span className="music-title">{a.name}</span>
-              <small className="muted">
-                {a.by !== me && `${a.by} · `}
-                {a.clip ? secsText(a.clip.length) : '…'}
-              </small>
+              <small className="muted">{a.clip ? secsText(a.clip.length) : '…'}</small>
               <button className="alert-send" disabled={!!whyNot || !a.clip} onClick={() => alerts.play(a)} title={whyNot || (!a.clip && 'still on the way…') || 'Play for everyone in the room'} aria-label={`Play ${a.name} for everyone in the room`}>
                 <SettingIcon name="bell" /> ~v~ {ALERT_PRICE}
               </button>
