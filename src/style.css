@@ -2287,7 +2287,7 @@ button.shop-item:disabled {
   border-color: var(--line-2);
   background: var(--hover);
 }
-/* one group of games (cards / board / casino): small heading, thin line between groups */
+/* one group of games (cards / board / casino): heading opens / closes it, thin line between groups */
 .game-group {
   display: flex;
   flex-direction: column;
@@ -2296,8 +2296,18 @@ button.shop-item:disabled {
   border-top: 1px solid var(--line-2);
   padding-top: 6px;
 }
-.game-group > small {
-  padding: 2px 8px;
+.game-group-head {
+  display: flex;
+  justify-content: space-between;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 8px;
+  text-align: left;
+}
+.game-group-head:hover {
+  color: var(--text);
 }
 .game-group .game-pick {
   padding: 4px 8px 4px 20px;

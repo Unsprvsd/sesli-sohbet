@@ -228,6 +228,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     return [...m.values()]
   }, [rawUsers, game])
   const [gamePicker, setGamePicker] = useState(false)
+  /** groups of the game list that I closed (remembered) */
+  const [closedGroups, setClosedGroups] = useSetting<string[]>('gameGroupsClosed', [])
   const openTable = (kind: GameKind) => {
     const g = GAMES.find((x) => x.kind === kind)!
     setGamePicker(false)
@@ -1295,16 +1297,27 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         </h2>
         {gamePicker && (
           <div className="game-picker">
-            {GAME_GROUPS.map((group) => (
-              <div key={group} className="game-group" role="group" aria-label={group}>
-                <small className="muted">{group}</small>
-                {GAMES.filter((g) => g.group === group).map((g) => (
-                  <button key={g.kind} className="game-pick" onClick={() => openTable(g.kind)}>
-                    {g.name}
+            {GAME_GROUPS.map((group) => {
+              const open = !closedGroups.includes(group)
+              return (
+                <div key={group} className="game-group" role="group" aria-label={group}>
+                  <button
+                    className="game-group-head"
+                    onClick={() => setClosedGroups((c) => (open ? [...c, group] : c.filter((x) => x !== group)))}
+                    aria-expanded={open}
+                  >
+                    {group}
+                    <span aria-hidden="true">{open ? '▼' : '▲'}</span>
                   </button>
-                ))}
-              </div>
-            ))}
+                  {open &&
+                    GAMES.filter((g) => g.group === group).map((g) => (
+                      <button key={g.kind} className="game-pick" onClick={() => openTable(g.kind)}>
+                        {g.name}
+                      </button>
+                    ))}
+                </div>
+              )
+            })}
             <button className="link" onClick={() => setGamePicker(false)}>
               cancel
             </button>
