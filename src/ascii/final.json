@@ -1,5 +1,27 @@
 {
-  "audio-message": {},
+  "audio-message": {
+    "from": 0,
+    "to": 0.8,
+    "volume": 0.5,
+    "pitch": 1,
+    "tone": 4500,
+    "key1": 0.5,
+    "at1": 0,
+    "rate1": 0.96,
+    "length1": 0.6,
+    "key2": 0.4,
+    "at2": 0.085,
+    "rate2": 1,
+    "length2": 0.6,
+    "key3": 0.55,
+    "at3": 0.155,
+    "rate3": 0.9,
+    "length3": 0.6,
+    "key4": 0.8,
+    "at4": 0.28,
+    "rate4": 0.98,
+    "length4": 0.35
+  },
   "audio-leave": {},
   "audio-join": {
     "from": 0,

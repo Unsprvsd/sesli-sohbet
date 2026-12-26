@@ -15,8 +15,8 @@ const CLICK_BEEPS: Knob[] = [
   ...grp('length', n('length1', 'first beep', 0.2, 1, 0.01, '1 = as recorded'), n('length2', 'second beep', 0.2, 1, 0.01, '1 = as recorded')),
 ]
 /** knobs of the typing sound */
-const KEYS: Knob[] = [1, 2, 3, 4].flatMap((k) =>
-  grp(k === 4 ? 'key 4 (Enter)' : `key ${k}`, n(`key${k}`, 'level', 0, 1.5, 0.05, '0 = none'), n(`at${k}`, 'starts (s)', 0, 0.75, 0.005), n(`rate${k}`, 'pitch', 0.4, 2, 0.01, 'lower = bigger key'), n(`length${k}`, 'length', 0.2, 1, 0.01, '1 = as recorded')))
+const KEYS: Knob[] = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((k) =>
+  grp(`key ${k}`, n(`key${k}`, 'level', 0, 1.5, 0.05, '0 = none'), n(`at${k}`, 'starts (s)', 0, 0.75, 0.005), n(`rate${k}`, 'pitch', 0.4, 2, 0.01, 'lower = bigger key'), n(`length${k}`, 'length', 0.2, 1, 0.01, '1 = as recorded')))
 
 const sound = (name: SoundName, where: string, parts: Knob[]): Scene => ({
   id: `audio-${name}`,
