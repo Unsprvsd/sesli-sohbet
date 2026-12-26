@@ -773,7 +773,8 @@ pre.logo {
   filter: grayscale(1);
 }
 
-/* Text chat drawer: a bar at the bottom; open = bottom 40% of the screen. */
+/* Text chat drawer: a bar at the bottom; open = bottom 40% of the screen, on top of the page
+   (see RULE FOR EVERY PAGE). */
 .drawer {
   flex: none;
   display: flex;
@@ -2384,30 +2385,26 @@ button.shop-item:disabled {
   padding: 2px 10px 8px;
 }
 
-/* aquarium or poker table open: the chat opens ON TOP of it, so the tank / table keeps its size
-   (nothing moves around). The bar has a fixed height; the stage always keeps exactly that much
-   room for the closed bar. */
+/* RULE FOR EVERY PAGE (games, environments, new ones too): the chat opens ON TOP of the page and
+   never makes it smaller, so nothing moves around. The closed bar has a fixed height; the stage
+   always keeps exactly that much room for it. (Phones: the page scrolls, nothing gets squeezed.) */
 @media (min-width: 761px) {
-  .content:has(.env-view:not(.game-view)),
-  .content:has(.pk-board) {
+  .content {
     position: relative;
   }
-  .content:has(.env-view:not(.game-view)) .drawer-bar,
-  .content:has(.pk-board) .drawer-bar {
+  .drawer-bar {
     flex: none;
     height: 46px;
   }
-  .content:has(.env-view:not(.game-view)) .drawer.open,
-  .content:has(.pk-board) .drawer.open {
+  .drawer.open {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 30;
+    z-index: 25; /* above the page, below the music / alert panels (30) */
     background: var(--bg);
   }
-  .content:has(.env-view:not(.game-view)) .stage:has(~ .drawer.open),
-  .content:has(.pk-board) .stage:has(~ .drawer.open) {
+  .stage:has(~ .drawer.open) {
     margin-bottom: 47px; /* the bar + its top line */
   }
 }
