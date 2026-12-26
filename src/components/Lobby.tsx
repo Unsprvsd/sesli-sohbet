@@ -1436,7 +1436,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               className={`ctl ${micMuted ? 'off' : ''}`}
               onClick={() => {
                 // no sound when the click changes nothing I could hear or see (sound off, shut by someone)
-                if (!deafened && !shutActive) void playSound(muted ? 'mic-on' : 'mic-off', soundVolume)
+                // only on localhost for now: the user does not want the mic sounds on the live site yet
+                if (import.meta.env.DEV && !deafened && !shutActive) void playSound(muted ? 'mic-on' : 'mic-off', soundVolume)
                 setMuted(!muted)
               }}
               disabled={deafened || shutActive}
