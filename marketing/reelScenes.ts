@@ -9,7 +9,7 @@
 
 import type { Mounted, Scene } from '../src/studio/scenes'
 import type { DecorItem } from '../src/ascii/scenes/decor'
-import { FISH3_BY_VIDEO, fish3Size, startFish3 } from '../src/ascii/scenes/fish3'
+import { FISH3_BETTA, FISH3_BY_VIDEO, fish3Size, startFish3 } from '../src/ascii/scenes/fish3'
 import { FISH2, Fish2 } from '../src/ascii/scenes/fish2'
 import { tankBoxAt, tankGeo, tankSurfaceY } from '../src/ascii/scenes/tankview'
 import { currentDecor } from '../src/ascii/scenes/decorSeed'
@@ -497,14 +497,16 @@ function tangPlantsScene(): ReelScene {
  *  towards us, the other side, away), so the cloth fins open and trail in every turn. Starts
  *  black, the real aquarium fades in. The code below = the cloth fins (finCloth.ts). */
 function bettaScene(): ReelScene {
+  // letter sizes for this reel (user: camera further away, letters bigger); the app keeps 3 / 5
+  const FISH_LETTER = 4, TANK_LETTER = 7
   return {
     ...base,
     id: 'reel-betta-solo-tank',
-    name: 'betta: one fish, cloth fins · black fades into the aquarium',
-    note: 'one betta swims a wide ring near the front glass; black -> aquarium fade; code = the live cloth fins',
+    name: 'betta: one fish at the corals, cloth fins · black fades into the aquarium',
+    note: 'one betta swims a wide ring around the corals at the left glass (in front of them, then behind); black -> aquarium fade; code = the live cloth fins',
     code: 'ascii/scenes/finCloth.ts',
     codeStart: /^ {4}const geo: Point\[\] = \[\]/,
-    cam: { zoom: 3.5, x: 0.5, x2: 0.5, y: 0.72, follow: false },
+    cam: { zoom: 2.8, x: 0, x2: 0.03, y: 0.88, follow: false },
     seconds: 15,
     mount: (canvas, stage) => {
       const vary = patternVariety()
@@ -515,11 +517,13 @@ function bettaScene(): ReelScene {
         undefined,
         (m) => { if (runRef) runRef.layer.occlusion = m },
         () => (runRef ? fishNearOf(runRef.layer) : []),
-        { swayMul: 2, glowMul: reelOpts.glow }, // reel copy only
+        { swayMul: 2, glowMul: reelOpts.glow, letter: TANK_LETTER }, // reel copy only
       )
       const tankCvs = [...stage.querySelectorAll('canvas')].filter((c) => c !== canvas)
       const fishCv = document.createElement('canvas')
       stage.appendChild(fishCv)
+      const fishLetterWas = FISH3_BETTA.fontSize
+      FISH3_BETTA.fontSize = FISH_LETTER
       const run = startFish3(fishCv, 'betta')
       runRef = run
       viewBox(run)
@@ -529,6 +533,7 @@ function bettaScene(): ReelScene {
       FISH2.turnRate = 55 // the ring needs tighter turns; this scene only
       let t0 = performance.now()
       let placed = false
+      let patternSet = false // clean white body (seed 5) instead of a random pattern; "new pattern" still works
       let raf = 0
       const direct = () => {
         raf = requestAnimationFrame(direct)
@@ -539,10 +544,12 @@ function bettaScene(): ReelScene {
         const f = fl.fish[0]
         if (!f || fl.W <= 0 || reelView.w <= 0) return
         const D = FISH2.tankDepth * fl.H
-        const cx = reelView.left + reelView.w / 2, cy = reelView.top + reelView.h * 0.46
-        const rx = reelView.w * 0.25, cz = 0.17 * D, rz = 0.1 * D // wide and flat: long side views, short turns
+        const cx = reelView.left + reelView.w * 0.54, cy = reelView.top + reelView.h * 0.46
+        const rx = reelView.w * 0.25, cz = 0.18 * D, rz = 0.12 * D // the coral stands at 0.2: in front of it, then behind; wide and flat: long side views, short turns
         if (!placed) {
           placed = true
+          if (!patternSet) f.seed = 5
+          patternSet = true
           f.x = cx - rx * 0.8
           f.zPos = cz - rz * 0.6
           f.y = cy
@@ -563,6 +570,7 @@ function bettaScene(): ReelScene {
         stop: () => {
           cancelAnimationFrame(raf)
           FISH2.turnRate = turnWas
+          FISH3_BETTA.fontSize = fishLetterWas
           fishCv.remove()
           stopTank()
           run.stop()

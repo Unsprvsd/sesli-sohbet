@@ -7,7 +7,7 @@
 
 /// <reference lib="webworker" />
 import { hooks } from './workerClock' // FIRST: the tank must read time through it
-import { runTankView } from '../src/ascii/scenes/tankview'
+import { TANKVIEW, runTankView } from '../src/ascii/scenes/tankview'
 import { decorForCached } from '../src/ascii/scenes/decorSeed'
 import { DECOR, decorProbe } from '../src/ascii/scenes/decor'
 import type { FishNear, ProbeEntry } from '../src/ascii/scenes/decor'
@@ -55,6 +55,11 @@ self.addEventListener('message', async (e: MessageEvent) => {
       // reels: stronger plant glow in this worker's own copy (the app is unchanged)
       DECOR.plantGlow *= m.glowMul
       DECOR.navyGlow *= 1.4
+    }
+    if (m.letter) {
+      // reels: bigger letters in this worker's own copy (pebbles grow along)
+      TANKVIEW.pebbleFont = Math.round((TANKVIEW.pebbleFont * m.letter) / TANKVIEW.fontSize)
+      TANKVIEW.fontSize = m.letter
     }
     try {
       const face = new FontFace('JetBrains Mono', `url(${fontUrl})`, { weight: '400' })

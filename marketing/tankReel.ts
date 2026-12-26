@@ -21,6 +21,8 @@ export type TankReelOptions = {
   swayMul?: number
   /** plant glow times this (reel copy only; navy plants a bit more) */
   glowMul?: number
+  /** tank letter size (px) in this reel; the app keeps its own (TANKVIEW.fontSize) */
+  letter?: number
   /** report every stem's / leaf's push + spring (collision reels) into tankProbe */
   probe?: boolean
 }
@@ -58,7 +60,7 @@ export function startTankReel(place: HTMLCanvasElement, _items?: () => DecorItem
         done = null
       }
     }
-    w.postMessage({ type: 'start', size: size(), font, part, seed: seed(), items: opts.items, swayMul: opts.swayMul, glowMul: opts.glowMul, probe: opts.probe })
+    w.postMessage({ type: 'start', size: size(), font, part, seed: seed(), items: opts.items, swayMul: opts.swayMul, glowMul: opts.glowMul, letter: opts.letter, probe: opts.probe })
     return {
       w,
       last,
