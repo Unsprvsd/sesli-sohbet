@@ -18,6 +18,7 @@ import { isBtMsg, type BtListener, type BtMsg } from './games/useBatak'
 import { isTbMsg, type TbListener, type TbMsg } from './games/useTable'
 import { isNestMsg, type NestListener, type NestMsg } from './antfarm/nestMsg'
 import { isMusicMsg, type MusicListener, type MusicMsg } from './music/useMusic'
+import { isAlertMsg, type AlertDataListener, type AlertListener, type AlertMsg } from './alerts/useAlerts'
 
 // What every user shares with everyone else.
 export type Presence = {
@@ -282,6 +283,10 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
   const nestListenersRef = useRef(new Set<NestListener>())
   const musicActionRef = useRef<MessageAction<MusicMsg> | null>(null)
   const musicListenersRef = useRef(new Set<MusicListener>())
+  const alertActionRef = useRef<MessageAction<AlertMsg> | null>(null)
+  const alertListenersRef = useRef(new Set<AlertListener>())
+  const alertPcmRef = useRef<MessageAction<Uint8Array<ArrayBuffer>> | null>(null)
+  const alertPcmListenersRef = useRef(new Set<AlertDataListener>())
   /** lobby user id → their connections (peer ids), for messages to one person only */
   const peersOfRef = useRef<(userId: string) => string[]>(() => [])
   const refreshRef = useRef<() => void>(() => {})
@@ -372,6 +377,10 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     nestActionRef.current = nestAction
     const musicAction = room.makeAction<MusicMsg>('music')
     musicActionRef.current = musicAction
+    const alertAction = room.makeAction<AlertMsg>('alert')
+    alertActionRef.current = alertAction
+    const alertPcm = room.makeAction<Uint8Array<ArrayBuffer>>('alertpcm')
+    alertPcmRef.current = alertPcm
     const whoAction = room.makeAction<Presence>('who')
     peersOfRef.current = (userId) => room.getUsers()[userId]?.peerIds ?? []
     presenceRef.current = presence
@@ -460,6 +469,16 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
         if (!isMusicMsg(data)) return
         for (const fn of musicListenersRef.current) fn(data, ctx.userId)
       }),
+      alertAction.onMessage((data, ctx) => {
+        if (!isAlertMsg(data)) return
+        for (const fn of alertListenersRef.current) fn(data, ctx.userId)
+      }),
+      alertPcm.onMessage((data: unknown, ctx) => {
+        const id = (ctx.metadata as { id?: unknown } | undefined)?.id
+        const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data
+        if (typeof id !== 'string' || !(bytes instanceof Uint8Array)) return
+        for (const fn of alertPcmListenersRef.current) fn(id, bytes, ctx.userId)
+      }),
       pkAction.onMessage((data, ctx) => {
         if (!isPkMsg(data)) return
         for (const fn of pkListenersRef.current) fn(data, ctx.userId)
@@ -516,6 +535,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
       tbActionRef.current = null
       nestActionRef.current = null
       musicActionRef.current = null
+      alertActionRef.current = null
+      alertPcmRef.current = null
       room.leave()
     }
   }, [name, password, srv, epoch, addMessages, acceptConfig])
@@ -689,7 +710,35 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     }
   }, [])
 
+  /** Alert sounds: a message to one person / the samples of a sound to one person. */
+  const sendAlert = useCallback((msg: AlertMsg, to: string) => {
+    const peers = peersOfRef.current(to)
+    if (peers.length) alertActionRef.current?.send(msg, { target: peers }).catch(() => {})
+  }, [])
+  const sendAlertData = useCallback((id: string, bytes: Uint8Array<ArrayBuffer>, to: string) => {
+    const peers = peersOfRef.current(to)
+    if (peers.length) alertPcmRef.current?.send(bytes, { target: peers, metadata: { id } }).catch(() => {})
+  }, [])
+
+  /** Alert sounds: listen. Both return "stop listening". */
+  const onAlert = useCallback((fn: AlertListener) => {
+    alertListenersRef.current.add(fn)
+    return () => {
+      alertListenersRef.current.delete(fn)
+    }
+  }, [])
+  const onAlertData = useCallback((fn: AlertDataListener) => {
+    alertPcmListenersRef.current.add(fn)
+    return () => {
+      alertPcmListenersRef.current.delete(fn)
+    }
+  }, [])
+
   return {
+    sendAlert,
+    sendAlertData,
+    onAlert,
+    onAlertData,
     sendMusic,
     onMusic,
     sendPk,

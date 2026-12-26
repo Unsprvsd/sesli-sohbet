@@ -35,7 +35,7 @@ import {
   startScreenShare,
   useVoice,
 } from '../voice'
-import { APP_NAME, AntIcon, CardsIcon, Crown, FishIcon, LOGO_SMALL, Speaker, LeaveX } from './Bits'
+import { APP_NAME, AntIcon, CardsIcon, Crown, FishIcon, LOGO_SMALL, SettingIcon, Speaker, LeaveX } from './Bits'
 import { GATE_DEFAULT } from '../audio/mic'
 import GameRoom, { GAMES, GAME_GROUPS, MAX_SEATS, toTable, type GameKind, type TableInfo } from './GameRoom'
 import BlackjackRoom from './BlackjackRoom'
@@ -63,6 +63,8 @@ import { BOOST_PRICE, FOOD_PRICE, QUEEN_PRICE } from '../antfarm/farm'
 import { useFindPeople } from '../useFindPeople'
 import { useClockCheck } from '../useClockCheck'
 import MusicBox from './MusicBox'
+import AlertBox from './AlertBox'
+import { useAlerts } from '../alerts/useAlerts'
 import ChannelBox, { type ChannelAsk } from './ChannelBox'
 import { useMusic } from '../music/useMusic'
 import { useRoomSounds } from '../sounds/useRoomSounds'
@@ -157,6 +159,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onNest,
     sendMusic,
     onMusic,
+    sendAlert,
+    sendAlertData,
+    onAlert,
+    onAlertData,
   } = useLobby(name, password, srv, lobbyEpoch)
   // The first connection to the others can fail: then join again (src/useFindPeople.ts)
   const wrongClock = useClockCheck()
@@ -1008,8 +1014,25 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   // Music bot: one shared queue per voice room (src/music/useMusic.ts)
   const music = useMusic({ selfId, myName: name, myRoom, users, send: sendMusic, listen: onMusic })
   const [musicOpen, setMusicOpen] = useState(false)
+  // Alert sounds (src/alerts/useAlerts.ts): the bell next to my room's name; same place as the music panel
+  const [alertVolume, setAlertVolume] = useSetting('alertVolume', 0.7)
+  const alerts = useAlerts({
+    selfId,
+    myRoom,
+    users: rawUsers,
+    volume: deafened ? 0 : alertVolume,
+    points: gullScore,
+    addScore,
+    send: sendAlert,
+    sendData: sendAlertData,
+    listen: onAlert,
+    listenData: onAlertData,
+  })
+  const [alertsOpen, setAlertsOpen] = useState(false)
+  const closeAlerts = useCallback(() => setAlertsOpen(false), [])
   useEffect(() => {
     if (!myRoom) setMusicOpen(false)
+    setAlertsOpen(false)
   }, [myRoom])
   const myMusic = music.stateOf(myRoom)
   // dev only: tests add songs from the console (e.g. a broken id to test the error path)
@@ -1232,6 +1255,18 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                         <LeaveX />
                       </button>
                       {room.name}
+                      <button
+                        className={`room-alert ${alertsOpen ? 'on' : ''}`}
+                        onClick={() => {
+                          setMusicOpen(false)
+                          setAlertsOpen((o) => !o)
+                        }}
+                        title="Alert sounds"
+                        aria-label="Alert sounds"
+                        aria-expanded={alertsOpen}
+                      >
+                        <SettingIcon name="bell" />
+                      </button>
                     </span>
                     {members.length > 0 && <span className="count">{members.length}</span>}
                   </div>
@@ -1257,7 +1292,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                         title: music.stateOf(room.id)?.s.queue[0]?.title ?? null,
                         note: music.stateOf(room.id)?.s.note,
                         canOpen: inside,
-                        onOpen: () => setMusicOpen((o) => !o),
+                        onOpen: () => {
+                          setAlertsOpen(false)
+                          setMusicOpen((o) => !o)
+                        },
                       }
                     : null
                 }
@@ -1526,6 +1564,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
           {shareError && <div className="warning">{shareError}</div>}
 
+          {myRoom && alertsOpen && (
+            <AlertBox roomName={roomName} alerts={alerts} points={gullScore} volume={alertVolume} onVolume={setAlertVolume} deafened={deafened} onClose={closeAlerts} />
+          )}
           {myRoom && (
             <MusicBox
               roomName={roomName}
@@ -1869,8 +1910,16 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       </aside>
 
       {/* bottom-right: "shut" notices, then small screen windows (stacked) */}
-      {((previewView && previewMini) || (watchView && watchMini) || notices.length > 0 || gifts.notes.length > 0) && (
+      {((previewView && previewMini) || (watchView && watchMini) || notices.length > 0 || gifts.notes.length > 0 || alerts.note) && (
         <div className="mini-dock">
+          {/* an alert sound plays: which one, whose */}
+          {alerts.note && (
+            <div key={alerts.note.key} className="toast" role="status">
+              <span className="alert-note">
+                <SettingIcon name="bell" /> <b>{alerts.note.by}</b> {alerts.note.name}
+              </span>
+            </div>
+          )}
           {/* gifts: sent / received / given back */}
           {gifts.notes.map((n) => (
             <div key={n.id} className="toast gift-toast" role="status">

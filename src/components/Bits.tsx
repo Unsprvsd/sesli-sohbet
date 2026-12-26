@@ -106,6 +106,10 @@ const SETTING_ICONS = {
   level: 'M1.5 8h6M11.5 8h3M9.5 10a2 2 0 1 0 0-4a2 2 0 0 0 0 4z',
   // a speaker
   sound: 'M2 6v4h2.6L8.5 13V3L4.6 6zM11 6a3 3 0 0 1 0 4M13 4a5.6 5.6 0 0 1 0 8',
+  // a bell
+  bell: 'M3 11.8c1.2-1 1.4-2.4 1.4-4.6a3.6 3.6 0 0 1 7.2 0c0 2.2.2 3.6 1.4 4.6zM8 3.6V2M6.6 13.8a1.5 1.5 0 0 0 2.8 0',
+  // play (listen)
+  play: 'M5 3.2v9.6l7.6-4.8z',
   // keyboard
   keyboard: 'M1.5 4h13v8.5h-13zM4 6.7h.01M6.7 6.7h.01M9.3 6.7h.01M12 6.7h.01M4.5 10h7',
 }

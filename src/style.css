@@ -3188,6 +3188,90 @@ button.shop-item:disabled {
   text-transform: uppercase;
   color: var(--muted);
 }
+/* alert sounds (AlertBox.tsx): the bell next to my room's name, same panel place as the music bot */
+.room-alert {
+  display: inline-grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  margin: -4px 0;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--muted);
+}
+.room-alert:hover,
+.room-alert.on {
+  color: var(--strong);
+}
+.room-alert .set-icon {
+  width: 14px;
+  height: 14px;
+}
+.alert-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.alert-row .music-title {
+  flex: 1;
+  min-width: 0;
+}
+.alert-row small,
+.alert-new small {
+  white-space: nowrap;
+}
+.alert-icon,
+.alert-send {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 2px;
+  color: var(--muted);
+  font: inherit;
+  white-space: nowrap;
+}
+.alert-send {
+  border: 1px solid var(--line-2);
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+.alert-icon:hover:not(:disabled) {
+  color: var(--strong);
+}
+.alert-send:hover:not(:disabled) {
+  border-color: var(--strong);
+}
+.alert-icon:disabled,
+.alert-send:disabled {
+  opacity: 0.4;
+}
+.alert-new {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.alert-new .btn {
+  padding: 4px 12px;
+}
+.alert-cut {
+  display: block;
+  border: 1px solid var(--line);
+  touch-action: none;
+}
+.alert-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.alert-note b {
+  color: var(--strong);
+}
 /* audio only: both players (song now + next song) play out of view */
 .music-offscreen {
   position: absolute;
