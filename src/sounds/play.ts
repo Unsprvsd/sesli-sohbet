@@ -25,8 +25,9 @@ export const SOUNDS = {
     atClick: 0,
     at1: 0.07,
     at2: 0.18,
-    /** 1 = the beeps ring out as recorded, less = shorter */
-    length: 1,
+    /** 1 = the beep rings out as recorded, less = shorter */
+    length1: 1,
+    length2: 1,
     /** only this part is played (s): the two lines in the studio */
     from: 0,
     to: SOUND_SECONDS,
@@ -44,7 +45,8 @@ export const SOUNDS = {
     atClick: 0.25,
     at1: 0,
     at2: 0.12,
-    length: 1,
+    length1: 1,
+    length2: 1,
     from: 0,
     to: SOUND_SECONDS,
   },
@@ -69,6 +71,24 @@ function load(): Promise<AudioBuffer> {
   return parts
 }
 
+export type PartName = 'click' | 'beep1' | 'beep2'
+/** the three parts of a sound: when each starts, how long it is (s), which recording it plays */
+export function partsOf(name: SoundName) {
+  const S = SOUNDS[name]
+  const part = (id: PartName, rec: typeof CLICK, at: number, level: number, rate: number, length: number) =>
+    ({ id, rec, at, level, rate, length, dur: (rec.len / rate) * length })
+  /** the recording nearest to the note: less bending, more natural */
+  const beep = (id: PartName, hz: number, at: number, level: number, length: number) => {
+    const rec = hz < 620 ? LOW : HIGH
+    return part(id, rec, at, level, (hz / rec.hz) * S.pitch, length)
+  }
+  return [
+    part('click', CLICK, S.atClick, S.click, S.pitch, 1),
+    beep('beep1', S.note1, S.at1, S.beep1, S.length1),
+    beep('beep2', S.note2, S.at2, S.beep2, S.length2),
+  ]
+}
+
 /** puts the whole sound together on `out` */
 function build(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, name: SoundName) {
   const S = SOUNDS[name]
@@ -79,30 +99,21 @@ function build(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, name:
   const all = ctx.createGain()
   all.gain.value = BASE * S.volume
   soft.connect(all).connect(out)
-  const part = (p: typeof CLICK, at: number, level: number, rate: number, length = 1) => {
-    if (level <= 0) return
+  for (const p of partsOf(name)) {
+    if (p.level <= 0) continue
     const src = ctx.createBufferSource()
     src.buffer = buffer
-    src.playbackRate.value = rate
+    src.playbackRate.value = p.rate
     const g = ctx.createGain()
-    const start = at, dur = (p.len / rate) * length
-    g.gain.setValueAtTime(level, start)
-    if (length < 1) {
+    g.gain.setValueAtTime(p.level, p.at)
+    if (p.length < 1) {
       // a cut beep still fades out softly
-      g.gain.setValueAtTime(level, start + dur * 0.6)
-      g.gain.linearRampToValueAtTime(0, start + dur)
+      g.gain.setValueAtTime(p.level, p.at + p.dur * 0.6)
+      g.gain.linearRampToValueAtTime(0, p.at + p.dur)
     }
     src.connect(g).connect(soft)
-    src.start(start, p.at, p.len * length)
+    src.start(p.at, p.rec.at, p.rec.len * p.length)
   }
-  /** the recording nearest to the note: less bending, more natural */
-  const beep = (hz: number, at: number, level: number) => {
-    const p = hz < 620 ? LOW : HIGH
-    part(p, at, level, (hz / p.hz) * S.pitch, S.length)
-  }
-  part(CLICK, S.atClick, S.click, S.pitch)
-  beep(S.note1, S.at1, S.beep1)
-  beep(S.note2, S.at2, S.beep2)
 }
 
 /** the whole sound (not cut), made again only when its settings changed */
@@ -119,6 +130,31 @@ export function renderSound(name: SoundName): Promise<AudioBuffer> {
   sound.catch(() => made.delete(name))
   made.set(name, { key, sound })
   return sound
+}
+
+/** how long the part between the two lines is (s) */
+const cutLength = (name: SoundName) => Math.max(0.02, SOUNDS[name].to - SOUNDS[name].from)
+
+/** plays only the part between the two lines, with tiny fades so that a cut never clicks */
+function playCut(ctx: BaseAudioContext, buffer: AudioBuffer, name: SoundName, t: number, volume: number) {
+  const { from } = SOUNDS[name]
+  const end = t + cutLength(name)
+  const src = ctx.createBufferSource()
+  src.buffer = buffer
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(from > 0 ? 0 : volume, t)
+  g.gain.linearRampToValueAtTime(volume, t + 0.003)
+  g.gain.setValueAtTime(volume, end - 0.01)
+  g.gain.linearRampToValueAtTime(0, end)
+  src.connect(g).connect(ctx.destination)
+  src.start(t, from, end - t)
+}
+
+/** what the app would play, as samples (44100 Hz, mono): for the studio's export */
+export async function renderCut(name: SoundName): Promise<Float32Array> {
+  const off = new OfflineAudioContext(1, Math.ceil(cutLength(name) * 44100), 44100)
+  playCut(off, await renderSound(name), name, 0, 1)
+  return (await off.startRendering()).getChannelData(0)
 }
 
 /** several people at once = one sound */
@@ -140,18 +176,7 @@ export async function playSound(name: SoundName, volume: number, always = false)
     ctx ??= new AudioContext({ latencyHint: 'interactive' })
     if (ctx.state === 'suspended') await ctx.resume()
     const buffer = await renderSound(name)
-    // only the part between the two lines, with tiny fades so that a cut never clicks
-    const { from, to } = SOUNDS[name]
-    const t = ctx.currentTime + 0.01, end = t + Math.max(0.02, to - from)
-    const src = ctx.createBufferSource()
-    src.buffer = buffer
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(from > 0 ? 0 : volume, t)
-    g.gain.linearRampToValueAtTime(volume, t + 0.003)
-    g.gain.setValueAtTime(volume, end - 0.01)
-    g.gain.linearRampToValueAtTime(0, end)
-    src.connect(g).connect(ctx.destination)
-    src.start(t, from, end - t)
+    playCut(ctx, buffer, name, ctx.currentTime + 0.01, volume)
     played[name] = (played[name] ?? 0) + 1
   } catch {
     /* no sound this time */

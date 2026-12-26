@@ -2,7 +2,7 @@
 
 import type { Knob } from '../ascii/tune'
 
-export type Mounted = { stop: () => void; actions?: Record<string, () => void> }
+export type Mounted = { stop: () => void; actions?: Record<string, () => unknown> }
 
 export type Scene = {
   id: string // key in src/ascii/final.json

@@ -72,7 +72,9 @@ function select(s: Scene) {
     const b = document.createElement('button')
     b.textContent = label
     b.onclick = () => {
-      run()
+      const done = run()
+      // a slow action answers with a text for the status line
+      if (done instanceof Promise) void done.then((text) => scene === s && status(String(text)))
       sync()
     }
     acts.appendChild(b)
