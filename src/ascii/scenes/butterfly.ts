@@ -79,6 +79,8 @@ export class Butterfly {
   sy = 0
   sk = 1
   done = false
+  /** bigger than the normal one (the blue one from the cocoon, ulysses.ts) */
+  scale = 1
   private dir: 1 | -1
   private startY: number
   private steps: Step[]
@@ -87,8 +89,8 @@ export class Butterfly {
   private heading = 0
   private age = 0
   private phase = 0 // wing beat phase (radians)
-  private open = 1 // shown wing opening 0..1
-  private tiltNow = 0
+  open = 1 // shown wing opening 0..1
+  tiltNow = 0
   private resting = -1 // seconds left on the line, -1 = flying
   private restT = 0
   private p1: number
@@ -120,7 +122,7 @@ export class Butterfly {
 
   /** wingspan in px */
   span(H: number) {
-    return BUTTERFLY.size * H
+    return BUTTERFLY.size * H * this.scale
   }
 
   /** where a landing step is on this user's layout (null = that line is missing here) */

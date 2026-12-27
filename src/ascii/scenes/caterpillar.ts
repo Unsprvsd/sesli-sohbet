@@ -1,5 +1,5 @@
 // CATERPILLAR — crawls along a HORIZONTAL layout line, spins a cocoon there and comes out
-// as a butterfly (the normal one: butterfly.ts), which flies on over the screen.
+// as a blue swallowtail (looks: ulysses.ts, flight: butterfly.ts), which flies on over the screen.
 // Settings: CATERPILLAR below (final values from the studio: src/ascii/final.json).
 //
 // Life (all planned from the seed, so everyone sees the same one):
@@ -16,7 +16,8 @@
 import { applyFinal } from '../tune'
 import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
 import { seededRandom } from '../../seagull/engine'
-import { BUTTERFLY, Butterfly } from './butterfly'
+import { Butterfly } from './butterfly'
+import { UlyssesPainter, ulyssesScale } from './ulysses'
 import { REF_H, REF_LINES, REF_W, layoutLines, refMapper, type Line, type Lines } from './spider'
 
 type P2 = [number, number]
@@ -105,6 +106,8 @@ export class Caterpillar {
   sy = 0
   sk = 1
   butterfly: Butterfly
+  /** its look on my screen (made when it hatches) */
+  painter: UlyssesPainter | null = null
   private legs: Leg[] = []
   private walk: number // how far the head goes (px, reference screen)
   private tSpin: number
@@ -145,6 +148,7 @@ export class Caterpillar {
     this.wig = r(0, 10)
     for (let i = 0; i < S.threads; i++) this.threads.push({ a: r(0, Math.PI * 2), b: r(1.9, 3.6), bend: r(-0.7, 0.7) })
     this.butterfly = new Butterfly(id, Math.floor(rnd() * 4294967296))
+    this.butterfly.scale = ulyssesScale()
   }
 
   /** body length (px, reference screen) */
@@ -200,7 +204,7 @@ export class Caterpillar {
   /** the reference screen place of the butterfly when it leaves the cocoon */
   private birth(): P2 {
     const l = REF_OF[this.line]
-    return [l.x1 + this.mid, l.y1 - this.cocoonUp * 2 - BUTTERFLY.size * REF_H * 0.25]
+    return [l.x1 + this.mid, l.y1 - this.cocoonUp * 2 - this.butterfly.span(REF_H) * 0.38]
   }
 
   advance(dt: number) {
@@ -208,6 +212,7 @@ export class Caterpillar {
     this.age += dt
     if (this.age < this.tHatch) return
     const b = this.butterfly
+    b.scale = ulyssesScale()
     if (before < this.tFly) {
       // it sits on the cocoon; the wings unfold slowly, open and close
       const q = (Math.min(this.age, this.tFly) - this.tHatch) / CATERPILLAR.hatchTime
@@ -467,7 +472,14 @@ export class CaterpillarLayer {
     this.lines = lines
     for (const c of this.list) c.advance(dt)
     this.list = this.list.filter((c) => !c.done)
-    for (const c of this.list) c.place(this.W, this.H, lines)
+    for (const c of this.list) {
+      c.place(this.W, this.H, lines)
+      const out = c.stage === 'fly' && !c.butterfly.done
+      if (c.stage !== 'hatch' && !out) continue
+      const b = c.butterfly
+      c.painter ??= new UlyssesPainter(this.font)
+      c.painter.update(Math.min(dt, 0.5), out || c.wings > 0.5, b.sx, b.sy, (b.span(REF_H) / 2) * b.sk, this.H)
+    }
   }
 
   /** The one under (x, y) canvas px that can be caught now, if any. */
@@ -476,7 +488,7 @@ export class CaterpillarLayer {
       this.list.find((c) => {
         if (c.stage === 'fly') {
           const b = c.butterfly
-          return !b.done && Math.hypot(x - b.sx, y - (b.sy + b.bobY * b.sk)) <= BUTTERFLY.hitRadius * BUTTERFLY.size * this.H
+          return !b.done && Math.hypot(x - b.sx, y - (b.sy + b.bobY * b.sk)) <= b.span(this.H) * 0.6
         }
         const half = (c.body / 2 + 6) * c.sk
         return c.points > 0 && Math.abs(x - c.sx) <= half && y <= c.sy + 6 && y >= c.sy - c.body * 0.45 * c.sk
@@ -536,14 +548,9 @@ export class CaterpillarLayer {
       }
       const b = c.butterfly
       if ((c.stage === 'hatch' && c.wings > 0) || (c.stage === 'fly' && !b.done)) {
-        const g = c.stage === 'hatch' ? 0.3 + 0.7 * c.wings : 1
-        const span = b.span(REF_H)
-        this.stamp(b.sx, b.sy + b.bobY * b.sk, span * 0.7, span * 0.7, span * 0.7, b.sk, BUTTERFLY.color, (h) => {
-          h.scale(g, g)
-          h.translate(-b.x, -b.y - b.bobY)
-          b.draw(h, REF_H)
-        })
+        c.painter?.draw(ctx, b, b.sx, b.sy + b.bobY * b.sk, b.sk, c.stage === 'hatch' ? 0.2 + 0.8 * c.wings : 1)
       }
+      c.painter?.drawSparks(ctx)
     }
   }
 }
@@ -551,12 +558,13 @@ export class CaterpillarLayer {
 // ============================ studio runner ==============================
 
 /** Runs one caterpillar after the other on a canvas for the studio. */
-export function startCaterpillar(canvas: HTMLCanvasElement, opt: { linesRoot?: ParentNode } = {}) {
+export function startCaterpillar(canvas: HTMLCanvasElement, opt: { linesRoot?: ParentNode; onlyButterfly?: boolean } = {}) {
   const layer = new CaterpillarLayer(canvas)
   if (import.meta.env.DEV) (window as unknown as { __studioCaterpillars: CaterpillarLayer }).__studioCaterpillars = layer
   let raf = 0, last = performance.now(), n = 0
   const spawn = () => {
     layer.list = [new Caterpillar(`studio${n++}`, Math.floor(Math.random() * 4294967296))]
+    if (opt.onlyButterfly) layer.list[0].jumpTo('hatch')
   }
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
