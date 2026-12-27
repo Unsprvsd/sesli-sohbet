@@ -1,5 +1,5 @@
 // CATERPILLAR — crawls along a HORIZONTAL layout line, spins a cocoon there and comes out
-// as a blue swallowtail (looks: ulysses.ts, flight: butterfly.ts), which flies on over the screen.
+// as a shining swallowtail (looks: swallowtail.ts, flight: butterfly.ts), which flies on over the screen.
 // Settings: CATERPILLAR below (final values from the studio: src/ascii/final.json).
 //
 // Life (all planned from the seed, so everyone sees the same one):
@@ -16,9 +16,9 @@
 import { applyFinal } from '../tune'
 import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
 import { seededRandom } from '../../seagull/engine'
-import { Butterfly } from './butterfly'
-import { UlyssesPainter, ulyssesScale } from './ulysses'
-import { REF_H, REF_LINES, REF_W, layoutLines, refMapper, type Line, type Lines } from './spider'
+import { BUTTERFLY, Butterfly } from './butterfly'
+import { SWALLOWTAIL, Sparkles, drawSwallowtail } from './swallowtail'
+import { REF_H, REF_LINES, REF_W, SPIDER, layoutLines, mixHex, refMapper, type Line, type Lines } from './spider'
 
 type P2 = [number, number]
 
@@ -106,8 +106,7 @@ export class Caterpillar {
   sy = 0
   sk = 1
   butterfly: Butterfly
-  /** its look on my screen (made when it hatches) */
-  painter: UlyssesPainter | null = null
+  sparkles = new Sparkles()
   private legs: Leg[] = []
   private walk: number // how far the head goes (px, reference screen)
   private tSpin: number
@@ -148,7 +147,7 @@ export class Caterpillar {
     this.wig = r(0, 10)
     for (let i = 0; i < S.threads; i++) this.threads.push({ a: r(0, Math.PI * 2), b: r(1.9, 3.6), bend: r(-0.7, 0.7) })
     this.butterfly = new Butterfly(id, Math.floor(rnd() * 4294967296))
-    this.butterfly.scale = ulyssesScale()
+    this.butterfly.scale = SWALLOWTAIL.size / BUTTERFLY.size
   }
 
   /** body length (px, reference screen) */
@@ -212,7 +211,7 @@ export class Caterpillar {
     this.age += dt
     if (this.age < this.tHatch) return
     const b = this.butterfly
-    b.scale = ulyssesScale()
+    b.scale = SWALLOWTAIL.size / BUTTERFLY.size
     if (before < this.tFly) {
       // it sits on the cocoon; the wings unfold slowly, open and close
       const q = (Math.min(this.age, this.tFly) - this.tHatch) / CATERPILLAR.hatchTime
@@ -477,8 +476,7 @@ export class CaterpillarLayer {
       const out = c.stage === 'fly' && !c.butterfly.done
       if (c.stage !== 'hatch' && !out) continue
       const b = c.butterfly
-      c.painter ??= new UlyssesPainter(this.font)
-      c.painter.update(Math.min(dt, 0.5), out || c.wings > 0.5, b.sx, b.sy, (b.span(REF_H) / 2) * b.sk, this.H)
+      c.sparkles.update(Math.min(dt, 0.5), out || c.wings > 0.5, b.sx, b.sy, (b.span(REF_H) / 2) * b.sk, this.H)
     }
   }
 
@@ -548,9 +546,16 @@ export class CaterpillarLayer {
       }
       const b = c.butterfly
       if ((c.stage === 'hatch' && c.wings > 0) || (c.stage === 'fly' && !b.done)) {
-        c.painter?.draw(ctx, b, b.sx, b.sy + b.bobY * b.sk, b.sk, c.stage === 'hatch' ? 0.2 + 0.8 * c.wings : 1)
+        // it lights up while the wings unfold, then shines like the spider on its web
+        const lit = c.stage === 'hatch' ? c.wings : 1
+        const span = b.span(REF_H)
+        ctx.shadowColor = SPIDER.glowColor
+        ctx.shadowBlur = SPIDER.glowBlur * lit
+        this.stamp(b.sx, b.sy + b.bobY * b.sk, span * 0.65, span * 0.65, span * 0.7, b.sk, mixHex(S.color, SPIDER.glowColor, lit), (h) =>
+          drawSwallowtail(h, b, (span / 2) * (0.2 + 0.8 * lit)))
+        ctx.shadowBlur = 0
       }
-      c.painter?.drawSparks(ctx)
+      c.sparkles.draw(ctx, this.font)
     }
   }
 }

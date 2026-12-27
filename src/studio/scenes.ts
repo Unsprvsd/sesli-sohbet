@@ -10,7 +10,7 @@ import { GLOW, startGlow } from '../ascii/scenes/glow'
 import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { CATERPILLAR, startCaterpillar } from '../ascii/scenes/caterpillar'
-import { ULYSSES } from '../ascii/scenes/ulysses'
+import { SWALLOWTAIL } from '../ascii/scenes/swallowtail'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
 import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, FISH3_TANG, FISH3_BETTA, startFish3 } from '../ascii/scenes/fish3'
@@ -1111,7 +1111,7 @@ export const SCENES: Scene[] = [
     id: 'caterpillar',
     name: 'caterpillar',
     where: 'server screen: crawls along a horizontal line, spins a cocoon, flies off as a butterfly; click = catch (caterpillar +1, its butterfly +5)',
-    note: 'The grey lines stand for the app layout. It crawls on the line above the sidebar footer or above the text chat. Buttons: jump to the cocoon / to the butterfly. In the cocoon it cannot be caught. How its butterfly looks: scene "blue butterfly".',
+    note: 'The grey lines stand for the app layout. It crawls on the line above the sidebar footer or above the text chat. Buttons: jump to the cocoon / to the butterfly. In the cocoon it cannot be caught. How its butterfly looks: scene "shining butterfly".',
     settings: CATERPILLAR,
     knobs: [
       ...grp('body',
@@ -1161,38 +1161,18 @@ export const SCENES: Scene[] = [
     },
   },
   {
-    id: 'ulysses',
-    name: 'blue butterfly (from the cocoon)',
+    id: 'swallowtail',
+    name: 'shining butterfly (from the cocoon)',
     where: 'server screen: comes out of the caterpillar\'s cocoon; click = catch (+5)',
-    note: 'Blue swallowtail with sharp wings, glow and sparkles. Its flight (speed, landings) = scene "butterfly".',
-    settings: ULYSSES,
+    note: 'Shines like the spider on its finished web: colour, glow and sparkles = scene "spider". Letters = scene "caterpillar". Flight = scene "butterfly".',
+    settings: SWALLOWTAIL,
     knobs: [
-      ...grp('size + shape',
-        n('size', 'wingspan', 0.05, 0.4, 0.005, 'part of the screen height'),
-        n('edgeWidth', 'outline width', 0, 0.15, 0.005),
-        n('edgeInk', 'outline ink', 0, 1, 0.01),
-        n('borderInk', 'dark border ink', 0, 1, 0.01),
-        n('blueInk', 'blue ink', 0.1, 1, 0.01),
-        n('veins', 'vein width', 0, 0.1, 0.005)),
-      ...grp('colours',
-        color('light', 'blue near the body'), color('blue', 'blue'), color('deep', 'blue at the edge'),
-        color('border', 'dark border'), color('edge', 'outline'), color('body', 'body')),
-      ...grp('light',
-        n('glow', 'glow', 0, 3, 0.05),
-        n('shimmer', 'lighter with open wings', 0, 1, 0.01),
-        n('twinkle', 'flashing letters', 0, 0.4, 0.01)),
-      ...grp('sparkles',
-        n('sparkRate', 'per second', 0, 20, 0.5),
-        pair('sparkLife', 'life (s)', 0.3, 6, 0.1),
-        n('sparkSpeed', 'speed', 0, 0.1, 0.005),
-        n('sparkSize', 'size', 4, 16, 1),
-        color('sparkColor', 'colour'),
-        n('sparkGlow', 'glow', 0, 20, 1)),
-      ...grp('letters',
-        n('fontSize', 'letter size', 3, 10, 1),
-        { key: 'letters', label: 'letter set', kind: 'choice', options: { symbols: LETTER_SETS.symbols, mixed: LETTER_SETS.mixed, all: LETTER_SETS.all } },
-        n('contrast', 'edge contrast', 1, 4, 0.1),
-        n('minInk', 'min ink', 0, 0.4, 0.01)),
+      ...grp('look',
+        n('size', 'wingspan', 0.04, 0.3, 0.005, 'part of the screen height'),
+        n('wingInk', 'fore wing ink', 0, 1, 0.01),
+        n('hindInk', 'hind wing ink', 0, 1, 0.01),
+        n('edge', 'sharp outline', 0, 0.2, 0.005),
+        n('antennae', 'antennae', 0, 0.15, 0.005, '0 = none')),
     ],
     mount(canvas, stage) {
       const mock = document.createElement('div')

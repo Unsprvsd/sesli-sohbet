@@ -79,7 +79,7 @@ export class Butterfly {
   sy = 0
   sk = 1
   done = false
-  /** bigger than the normal one (the blue one from the cocoon, ulysses.ts) */
+  /** bigger than the normal one (the one from the cocoon, swallowtail.ts) */
   scale = 1
   private dir: 1 | -1
   private startY: number

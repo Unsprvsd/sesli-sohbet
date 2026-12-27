@@ -215,7 +215,7 @@ const DEG = Math.PI / 180
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 /** mix two #rrggbb colours (t = 0 -> a, 1 -> b) */
-function mixHex(a: string, b: string, t: number) {
+export function mixHex(a: string, b: string, t: number) {
   const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) || 0)
   const A = p(a), B = p(b)
   return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], t))).join(',')})`
