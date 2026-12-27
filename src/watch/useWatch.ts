@@ -30,7 +30,8 @@ export type Watch = ReturnType<typeof useWatch>
 export function useWatch({ selfId, myRoom, users, send, listen, onStart }: Args) {
   const [, setTick] = useState(0)
   const redraw = useCallback(() => setTick((n) => n + 1), [])
-  const [ext, setExt] = useState(false)
+  /** version of the installed extension, '' = none */
+  const [ext, setExt] = useState('')
   /** the link my film tab was opened for ('' = no tab) */
   const tabUrl = useRef('')
   const live = useRef({ users, onStart, send, myRoom })
@@ -76,7 +77,7 @@ export function useWatch({ selfId, myRoom, users, send, listen, onStart }: Args)
       const m = e.data as FromExt
       const now = performance.now()
       const off = () => party.myVideo({ h: 'off', v: 0, t: 0, dur: 0 }, now)
-      if (m.k === 'here') setExt(true)
+      if (m.k === 'here') setExt(m.version || '?')
       else if (m.k === 'gone') {
         if (tabUrl.current) off()
         tabUrl.current = ''

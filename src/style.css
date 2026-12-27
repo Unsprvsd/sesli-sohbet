@@ -4258,3 +4258,16 @@ button.shop-item:disabled {
 .watch-bar {
   width: 100%;
 }
+.watch-get a.btn {
+  display: inline-block;
+  text-decoration: none;
+}
+.watch-get ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--muted);
+}
+.watch-get code {
+  color: var(--text);
+  user-select: all;
+}

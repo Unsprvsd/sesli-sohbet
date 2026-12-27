@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { crc32 } from 'node:zlib'
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { resolve } from 'node:path'
 
@@ -142,8 +143,55 @@ function marketingSave(): Plugin {
   }
 }
 
+/** The watch party extension as a zip next to the site (watch-party.zip), always made fresh
+ *  from extension/. Plain zip without compression: a few small files, no library needed. */
+function extensionZip(): Plugin {
+  const make = () => {
+    const dir = resolve(__dirname, 'extension')
+    const parts: Buffer[] = []
+    const list: Buffer[] = []
+    let at = 0
+    for (const file of readdirSync(dir).sort()) {
+      const data = readFileSync(resolve(dir, file))
+      const name = Buffer.from(`unsprvsd-watch-party/${file}`)
+      const info = Buffer.alloc(26) // the part both headers share
+      info.writeUInt16LE(20, 0) // zip version
+      info.writeUInt16LE(0x21, 8) // date 1980-01-01 (same files = same zip)
+      info.writeUInt32LE(crc32(data), 10)
+      info.writeUInt32LE(data.length, 14)
+      info.writeUInt32LE(data.length, 18)
+      info.writeUInt16LE(name.length, 22)
+      const where = Buffer.alloc(14)
+      where.writeUInt32LE(at, 10)
+      parts.push(Buffer.from('PK\x03\x04'), info, name, data)
+      list.push(Buffer.from('PK\x01\x02\x14\x00'), info, where, name)
+      at += 30 + name.length + data.length
+    }
+    const index = Buffer.concat(list)
+    const end = Buffer.alloc(22)
+    end.write('PK\x05\x06', 'latin1')
+    end.writeUInt16LE(parts.length / 4, 8)
+    end.writeUInt16LE(parts.length / 4, 10)
+    end.writeUInt32LE(index.length, 12)
+    end.writeUInt32LE(at, 16)
+    return Buffer.concat([...parts, index, end])
+  }
+  return {
+    name: 'extension-zip',
+    configureServer(server) {
+      server.middlewares.use('/watch-party.zip', (_req, res) => {
+        res.setHeader('content-type', 'application/zip')
+        res.end(make())
+      })
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'watch-party.zip', source: make() })
+    },
+  }
+}
+
 // base './' so the built site works inside a GitHub Pages sub-folder
 export default defineConfig({
   base: './',
-  plugins: [react(), studioSave(), marketingSave()],
+  plugins: [react(), studioSave(), marketingSave(), extensionZip()],
 })

@@ -2,11 +2,15 @@
 // everyone, who is watching. The film itself plays in its own tab (extension/).
 import { useEffect, useState } from 'react'
 import type { OnlineUser } from '../lobby'
+import { version as newest } from '../../extension/manifest.json'
 import { clock } from '../music/search'
 import type { Health } from '../watch/party'
 import type { Watch } from '../watch/useWatch'
 
 const SAY: Record<Health, string> = { off: 'not watching', load: 'loading…', ready: 'ready', click: 'must click the video', other: 'ad / other video' }
+
+/** a page may not link to this address: people copy it */
+const EXT_PAGE = navigator.userAgent.includes('Edg/') ? 'edge://extensions' : 'chrome://extensions'
 
 export default function WatchBox({ roomName, watch, users, onClose }: { roomName: string; watch: Watch; users: OnlineUser[]; onClose: () => void }) {
   const { state: s, pos } = watch
@@ -39,7 +43,31 @@ export default function WatchBox({ roomName, watch, users, onClose }: { roomName
         </button>
       </div>
 
-      {!watch.ext && <small className="warn-text">extension not found · install it, then reload this page</small>}
+      {watch.ext !== newest && (
+        <div className="watch-get">
+          <a className="btn" href="./watch-party.zip" download="unsprvsd-watch-party.zip">
+            {watch.ext ? 'update extension' : 'get extension'} · zip
+          </a>
+          {watch.ext ? (
+            <ol>
+              <li>unzip over the old folder</li>
+              <li>
+                <code>{EXT_PAGE}</code> → reload ↻ on the extension
+              </li>
+              <li>reload this page</li>
+            </ol>
+          ) : (
+            <ol>
+              <li>unzip it, keep the folder</li>
+              <li>
+                open <code>{EXT_PAGE}</code> → developer mode on
+              </li>
+              <li>load unpacked → pick the folder</li>
+              <li>reload this page</li>
+            </ol>
+          )}
+        </div>
+      )}
 
       {s && (
         <div className="music-now">
