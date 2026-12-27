@@ -63,6 +63,8 @@ import { BOOST_PRICE, FOOD_PRICE, QUEEN_PRICE } from '../antfarm/farm'
 import { useFindPeople } from '../useFindPeople'
 import { useClockCheck } from '../useClockCheck'
 import MusicBox from './MusicBox'
+import WatchBox from './WatchBox'
+import { useWatch } from '../watch/useWatch'
 import AlertBox from './AlertBox'
 import { useAlerts } from '../alerts/useAlerts'
 import ChannelBox, { type ChannelAsk } from './ChannelBox'
@@ -161,6 +163,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     onNest,
     sendMusic,
     onMusic,
+    sendWatch,
+    onWatch,
     sendAlert,
     sendAlertData,
     onAlert,
@@ -1018,6 +1022,12 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   // Music bot: one shared queue per voice room (src/music/useMusic.ts)
   const music = useMusic({ selfId, myName: name, myRoom, users, send: sendMusic, listen: onMusic })
   const [musicOpen, setMusicOpen] = useState(false)
+  // Watch party (src/watch/): the film plays in its own tab, driven by the extension (extension/)
+  const pauseMusic = useRef(() => {})
+  pauseMusic.current = () => music.setPlaying(false)
+  const watch = useWatch({ selfId, myRoom, users, send: sendWatch, listen: onWatch, onStart: () => pauseMusic.current() })
+  const [watchOpen, setWatchOpen] = useState(false)
+  const closeWatch = useCallback(() => setWatchOpen(false), [])
   // Alert sounds (src/alerts/useAlerts.ts): the bell next to my room's name; same place as the music panel
   const [alertVolume, setAlertVolume] = useSetting('alertVolume', 0.7)
   const alerts = useAlerts({
@@ -1038,6 +1048,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const closeAlerts = useCallback(() => setAlertsOpen(false), [])
   useEffect(() => {
     if (!myRoom) setMusicOpen(false)
+    if (!myRoom) setWatchOpen(false)
     setAlertsOpen(false)
   }, [myRoom])
   const myMusic = music.stateOf(myRoom)
@@ -1265,6 +1276,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                         className={`room-alert ${alertsOpen ? 'on' : ''}`}
                         onClick={() => {
                           setMusicOpen(false)
+                          setWatchOpen(false)
                           setAlertsOpen((o) => !o)
                         }}
                         title="Alert sounds"
@@ -1300,7 +1312,21 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                         canOpen: inside,
                         onOpen: () => {
                           setAlertsOpen(false)
+                          setWatchOpen(false)
                           setMusicOpen((o) => !o)
+                        },
+                      }
+                    : null
+                }
+                party={
+                  inside || watch.stateOf(room.id)
+                    ? {
+                        title: watch.stateOf(room.id)?.title || null,
+                        canOpen: inside,
+                        onOpen: () => {
+                          setAlertsOpen(false)
+                          setMusicOpen(false)
+                          setWatchOpen((o) => !o)
                         },
                       }
                     : null
@@ -1573,6 +1599,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           {myRoom && alertsOpen && (
             <AlertBox roomName={roomName} alerts={alerts} me={name} isAdmin={isAdmin} points={gullScore} volume={alertVolume} onVolume={setAlertVolume} deafened={deafened} onClose={closeAlerts} />
           )}
+          {myRoom && watchOpen && <WatchBox roomName={roomName} watch={watch} users={roomMembers} onClose={closeWatch} />}
           {myRoom && (
             <MusicBox
               roomName={roomName}

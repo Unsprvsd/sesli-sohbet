@@ -4253,3 +4253,8 @@ button.shop-item:disabled {
     height: 82vw;
   }
 }
+
+/* watch party panel: the shared position bar */
+.watch-bar {
+  width: 100%;
+}

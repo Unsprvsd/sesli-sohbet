@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Unsprvsd-Chat watch party",
+  "version": "0.1.0",
+  "description": "Play, pause and jump together with your voice room, on Netflix, YouTube and film sites.",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage", "scripting", "webNavigation"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Watch this page with my voice room" },
+  "content_scripts": [
+    {
+      "matches": ["https://unsprvsd.github.io/sesli-sohbet/*", "http://localhost:5173/*"],
+      "js": ["app.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

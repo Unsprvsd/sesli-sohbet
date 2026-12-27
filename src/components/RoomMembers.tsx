@@ -16,6 +16,8 @@ type Props = {
   onShut: (uid: string) => void
   /** the music bot as a member of this room (null = not here): a click opens / closes its panel */
   bot?: { title: string | null; note?: string; canOpen: boolean; onOpen: () => void } | null
+  /** the watch party of this room, same kind of row */
+  party?: { title: string | null; canOpen: boolean; onOpen: () => void } | null
 }
 
 /**
@@ -62,6 +64,20 @@ export default function RoomMembers(p: Props) {
             >
               <span className="rm-bot-name">music bot</span>
               <small className="muted rm-bot-song" title={p.bot.note}>{p.bot.note || (p.bot.title ? `♪ ${p.bot.title}` : 'idle')}</small>
+            </button>
+          </div>
+        </li>
+      )}
+      {p.party && (
+        <li className="rm-bot">
+          <div className="rm-row">
+            <button
+              className="rm-name clickable"
+              onClick={p.party.canOpen ? p.party.onOpen : undefined}
+              title={p.party.canOpen ? 'Watch party: click to open / close' : 'Watch party: join this room to watch'}
+            >
+              <span className="rm-bot-name">watch party</span>
+              <small className="muted rm-bot-song">{p.party.title ? `▷ ${p.party.title}` : 'idle'}</small>
             </button>
           </div>
         </li>

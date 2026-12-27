@@ -19,6 +19,8 @@ import { isBtMsg, type BtListener, type BtMsg } from './games/useBatak'
 import { isTbMsg, type TbListener, type TbMsg } from './games/useTable'
 import { isNestMsg, type NestListener, type NestMsg } from './antfarm/nestMsg'
 import { isMusicMsg, type MusicListener, type MusicMsg } from './music/useMusic'
+import { isPartyMsg, type PartyMsg } from './watch/party'
+import type { WatchListener } from './watch/useWatch'
 import { isAlertMsg, type AlertDataListener, type AlertListener, type AlertMsg } from './alerts/useAlerts'
 
 // What every user shares with everyone else.
@@ -284,6 +286,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
   const nestListenersRef = useRef(new Set<NestListener>())
   const musicActionRef = useRef<MessageAction<MusicMsg> | null>(null)
   const musicListenersRef = useRef(new Set<MusicListener>())
+  const watchActionRef = useRef<MessageAction<PartyMsg> | null>(null)
+  const watchListenersRef = useRef(new Set<WatchListener>())
   const alertActionRef = useRef<MessageAction<AlertMsg> | null>(null)
   const alertListenersRef = useRef(new Set<AlertListener>())
   const alertPcmRef = useRef<MessageAction<Uint8Array<ArrayBuffer>> | null>(null)
@@ -378,6 +382,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     nestActionRef.current = nestAction
     const musicAction = room.makeAction<MusicMsg>('music')
     musicActionRef.current = musicAction
+    const watchAction = room.makeAction<PartyMsg>('watch')
+    watchActionRef.current = watchAction
     const alertAction = room.makeAction<AlertMsg>('alert')
     alertActionRef.current = alertAction
     const alertPcm = room.makeAction<Uint8Array<ArrayBuffer>>('alertpcm')
@@ -470,6 +476,10 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
         if (!isMusicMsg(data)) return
         for (const fn of musicListenersRef.current) fn(data, ctx.userId)
       }),
+      watchAction.onMessage((data, ctx) => {
+        if (!isPartyMsg(data)) return
+        for (const fn of watchListenersRef.current) fn(data, ctx.userId)
+      }),
       alertAction.onMessage((data, ctx) => {
         if (!isAlertMsg(data)) return
         for (const fn of alertListenersRef.current) fn(data, ctx.userId)
@@ -536,6 +546,7 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
       tbActionRef.current = null
       nestActionRef.current = null
       musicActionRef.current = null
+      watchActionRef.current = null
       alertActionRef.current = null
       alertPcmRef.current = null
       room.leave()
@@ -711,6 +722,17 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     }
   }, [])
 
+  /** Watch party (src/watch/): send to everyone / listen (returns "stop listening"). */
+  const sendWatch = useCallback((msg: PartyMsg) => {
+    watchActionRef.current?.send(msg).catch(() => {})
+  }, [])
+  const onWatch = useCallback((fn: WatchListener) => {
+    watchListenersRef.current.add(fn)
+    return () => {
+      watchListenersRef.current.delete(fn)
+    }
+  }, [])
+
   /** Alert sounds: a message to one person / the samples of a sound to one person. */
   const sendAlert = useCallback((msg: AlertMsg, to: string) => {
     const peers = peersOfRef.current(to)
@@ -742,6 +764,8 @@ export function useLobby(name: string, password: string, srv: string, epoch: num
     onAlertData,
     sendMusic,
     onMusic,
+    sendWatch,
+    onWatch,
     sendPk,
     onPk,
     sendBt,
