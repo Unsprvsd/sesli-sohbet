@@ -845,6 +845,7 @@
   },
   "fish2": {},
   "fish": {},
+  "caterpillar": {},
   "butterfly": {
     "size": 0.055,
     "flySpeed": 0.16,

@@ -61,6 +61,7 @@ export type Presence = {
  * is already on the way (the leader resends live spiders to newcomers); sp-caught `n` =
  * points (a spider at its corner web is worth more)
  * bf-spawn / bf-hit / bf-caught - the same for the ASCII butterfly
+ * ct-spawn / ct-hit / ct-caught - the same for the caterpillar (and the butterfly from its cocoon, worth more)
  * flock  - someone bought a seagull flock (id + seed; its gulls are caught with 'hit' / 'caught' like any other)
  * shut   - someone spent points to shut `uid`'s mic for a minute (sender = who paid)
  * gift   - the sender gives `amount` points to `uid` (everyone shows a notice; `uid` adds them)
@@ -68,9 +69,9 @@ export type Presence = {
  *          the sender's voice room `r` in the sidebar (y = fallback height 0..1, p = strength 0.5..1.5)
  */
 export type GullMsg =
-  | { t: 'spawn' | 'sp-spawn' | 'bf-spawn' | 'flock'; id: string; seed: number; age?: number }
-  | { t: 'hit' | 'sp-hit' | 'bf-hit'; id: string; x: number; y: number }
-  | { t: 'caught' | 'sp-caught' | 'bf-caught'; id: string; uid: string; x: number; y: number; n?: number }
+  | { t: 'spawn' | 'sp-spawn' | 'bf-spawn' | 'ct-spawn' | 'flock'; id: string; seed: number; age?: number }
+  | { t: 'hit' | 'sp-hit' | 'bf-hit' | 'ct-hit'; id: string; x: number; y: number }
+  | { t: 'caught' | 'sp-caught' | 'bf-caught' | 'ct-caught'; id: string; uid: string; x: number; y: number; n?: number }
   | { t: 'shut'; id: string; uid: string }
   | { t: 'gift'; id: string; uid: string; amount: number }
   | { t: 'loud'; id: string; y: number; p: number; r?: string }
@@ -82,14 +83,14 @@ function isGullMsg(m: unknown): m is GullMsg {
   const x = m as Record<string, unknown>
   if (typeof x.id !== 'string' || x.id.length > 16) return false
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
-  if (x.t === 'spawn' || x.t === 'sp-spawn' || x.t === 'bf-spawn' || x.t === 'flock')
+  if (x.t === 'spawn' || x.t === 'sp-spawn' || x.t === 'bf-spawn' || x.t === 'ct-spawn' || x.t === 'flock')
     return num(x.seed) && (x.age === undefined || (num(x.age) && (x.age as number) >= 0 && (x.age as number) <= 86400))
-  if (x.t === 'hit' || x.t === 'sp-hit' || x.t === 'bf-hit') return num(x.x) && num(x.y)
+  if (x.t === 'hit' || x.t === 'sp-hit' || x.t === 'bf-hit' || x.t === 'ct-hit') return num(x.x) && num(x.y)
   if (x.t === 'loud') return (x.r === undefined || (typeof x.r === 'string' && x.r.length <= 64)) && num(x.y) && (x.y as number) >= 0 && (x.y as number) <= 1 && num(x.p) && (x.p as number) >= 0 && (x.p as number) <= 2
   if (x.t === 'shut') return typeof x.uid === 'string' && x.uid.length <= 128
   if (x.t === 'gift')
     return typeof x.uid === 'string' && x.uid.length <= 128 && Number.isInteger(x.amount) && (x.amount as number) >= 1 && (x.amount as number) <= 100000
-  if (x.t === 'caught' || x.t === 'sp-caught' || x.t === 'bf-caught')
+  if (x.t === 'caught' || x.t === 'sp-caught' || x.t === 'bf-caught' || x.t === 'ct-caught')
     return typeof x.uid === 'string' && x.uid.length <= 128 && num(x.x) && num(x.y) &&
       (x.n === undefined || (Number.isInteger(x.n) && (x.n as number) >= 1 && (x.n as number) <= 10))
   return false

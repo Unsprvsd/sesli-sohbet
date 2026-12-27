@@ -24,6 +24,7 @@ import AsciiStream from './AsciiStream'
 import AsciiSeagulls from './AsciiSeagulls'
 import AsciiSpider from './AsciiSpider'
 import AsciiButterfly from './AsciiButterfly'
+import AsciiCaterpillar from './AsciiCaterpillar'
 import { keyLabel, useSetting } from '../settings'
 import {
   DEFAULT_SCREEN_QUALITY,
@@ -1228,6 +1229,15 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       />
       <AsciiButterfly
         selfId={selfId}
+        isLeader={!!selfId && gullLeader === selfId}
+        sendGull={sendGull}
+        onGull={onGull}
+        nameOf={nameOf}
+        onCaught={onGullCaught}
+      />
+      <AsciiCaterpillar
+        selfId={selfId}
+        peopleKey={peopleKey}
         isLeader={!!selfId && gullLeader === selfId}
         sendGull={sendGull}
         onGull={onGull}

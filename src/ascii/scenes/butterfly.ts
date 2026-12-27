@@ -145,6 +145,15 @@ export class Butterfly {
     return this.span(H) * 2 + 4
   }
 
+  /** hold it here (coming out of a cocoon, caterpillar.ts); the next update() takes off from this place */
+  sitAt(x: number, y: number, open: number) {
+    this.x = x
+    this.y = y
+    this.open = open
+    this.placed = true
+    this.heading = -Math.PI / 2
+  }
+
   update(dt: number, W: number, H: number, lines: Lines) {
     const S = BUTTERFLY
     this.age += dt

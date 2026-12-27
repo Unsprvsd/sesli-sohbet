@@ -9,6 +9,7 @@ import { PLASMA, startPlasma } from '../ascii/scenes/plasma'
 import { GLOW, startGlow } from '../ascii/scenes/glow'
 import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
+import { CATERPILLAR, startCaterpillar } from '../ascii/scenes/caterpillar'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
 import { FISH3, FISH3_ANGEL, FISH3_RAINBOW, FISH3_TANG, FISH3_BETTA, startFish3 } from '../ascii/scenes/fish3'
@@ -1103,6 +1104,59 @@ export const SCENES: Scene[] = [
     mount(canvas) {
       const run = startAntNest(canvas)
       return { stop: run.stop, actions: { 'new nest': run.newNest, 'play growth': run.play, 'dig from start': run.digFromStart, 'drop food': run.dropFood, 'send beetle': run.sendBeetle, 'enemy queen': run.rivalQueen, 'three stages': () => { ANTNEST.view = 'three' }, overview: run.overview, 'zoom view': run.zoomView, 'follow ant': run.followAnt } }
+    },
+  },
+  {
+    id: 'caterpillar',
+    name: 'caterpillar',
+    where: 'server screen: crawls along a horizontal line, spins a cocoon, flies off as a butterfly; click = catch (caterpillar +1, its butterfly +3)',
+    note: 'The grey lines stand for the app layout. It crawls on the line above the sidebar footer or above the text chat. Buttons: jump to the cocoon / to the butterfly. In the cocoon it cannot be caught. How the butterfly looks: scene "butterfly".',
+    settings: CATERPILLAR,
+    knobs: [
+      ...grp('body',
+        n('size', 'length', 0.03, 0.3, 0.002, 'part of the screen height'),
+        n('parts', 'body parts', 5, 16, 1),
+        n('thick', 'thickness', 0.3, 1.2, 0.01),
+        n('hairs', 'hair length', 0, 2, 0.05, '0 = none'),
+        n('ink', 'light parts', 0.1, 1, 0.01),
+        n('inkDark', 'dark parts', 0, 1, 0.01)),
+      ...grp('crawling',
+        n('speed', 'speed', 0.005, 0.1, 0.001, 'screen heights per second'),
+        n('stride', 'step length', 0.4, 2.5, 0.05, 'one wave, in body parts'),
+        n('hump', 'wave height', 0, 2, 0.05),
+        pair('stops', 'stops', 0, 5, 1),
+        pair('stopTime', 'stop time (s)', 1, 12, 0.5),
+        n('look', 'lifts its head (deg)', 0, 120, 1)),
+      ...grp('cocoon',
+        n('spinTime', 'spinning time (s)', 3, 60, 1),
+        pair('cocoonTime', 'sleep time (s)', 3, 600, 1),
+        n('hatchTime', 'hatch time (s)', 3, 20, 0.5),
+        n('threads', 'silk threads', 5, 90, 1),
+        n('cocoonLong', 'length', 0.1, 0.6, 0.01),
+        n('cocoonFat', 'thickness', 0.05, 0.4, 0.01)),
+      ...grp('letters',
+        color('color', 'colour'),
+        n('fontSize', 'letter size', 4, 12, 1),
+        { key: 'letters', label: 'letter set', kind: 'choice', options: { symbols: LETTER_SETS.symbols, mixed: LETTER_SETS.mixed, all: LETTER_SETS.all } },
+        n('contrast', 'edge contrast', 1, 4, 0.1),
+        n('minInk', 'min ink', 0, 0.4, 0.01)),
+      ...grp('game (app only)',
+        pair('firstSpawn', 'first one after (s)', 5, 900, 5),
+        pair('spawnEvery', 'time between (s)', 10, 1800, 5),
+        n('points', 'points: caterpillar', 1, 10, 1),
+        n('butterflyPoints', 'points: its butterfly', 1, 10, 1)),
+    ],
+    mount(canvas, stage) {
+      const mock = document.createElement('div')
+      mock.className = 'mock-layout'
+      mock.innerHTML =
+        '<div class="sidebar"><div class="sidebar-foot"></div></div><div class="people"></div><div class="drawer"></div>'
+      stage.appendChild(mock)
+      const run = startCaterpillar(canvas, { linesRoot: mock })
+      return {
+        stop: () => { run.stop(); mock.remove() },
+        actions: { 'new caterpillar': run.newOne, 'to the cocoon': run.toCocoon, 'to the butterfly': run.toButterfly },
+      }
     },
   },
   {
