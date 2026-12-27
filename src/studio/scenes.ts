@@ -1109,7 +1109,7 @@ export const SCENES: Scene[] = [
   {
     id: 'caterpillar',
     name: 'caterpillar',
-    where: 'server screen: crawls along a horizontal line, spins a cocoon, flies off as a butterfly; click = catch (caterpillar +1, its butterfly +3)',
+    where: 'server screen: crawls along a horizontal line, spins a cocoon, flies off as a butterfly; click = catch (caterpillar +1, its butterfly +5)',
     note: 'The grey lines stand for the app layout. It crawls on the line above the sidebar footer or above the text chat. Buttons: jump to the cocoon / to the butterfly. In the cocoon it cannot be caught. How the butterfly looks: scene "butterfly".',
     settings: CATERPILLAR,
     knobs: [

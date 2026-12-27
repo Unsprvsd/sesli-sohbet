@@ -53,7 +53,7 @@ export const CATERPILLAR = {
   firstSpawn: [90, 300] as P2, // seconds until the first one (leader)
   spawnEvery: [240, 720] as P2, // seconds between two
   points: 1, // catch the caterpillar
-  butterflyPoints: 3, // wait for its butterfly and catch that
+  butterflyPoints: 5, // wait for its butterfly and catch that
 }
 applyFinal(CATERPILLAR, 'caterpillar')
 

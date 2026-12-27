@@ -26,7 +26,7 @@ const LEADER_TIMEOUT = 2000
  * The ASCII caterpillar on the server screen: it crawls along a horizontal line (above the
  * sidebar footer or the text chat), spins a cocoon and flies off as a butterfly. Same one for
  * everyone: the leader sends "ct-spawn" (id + seed). Click the caterpillar = +1; wait for its
- * butterfly = +3; in the cocoon it is safe. Look / motion: src/ascii/scenes/caterpillar.ts
+ * butterfly = +5; in the cocoon it is safe. Look / motion: src/ascii/scenes/caterpillar.ts
  * (tune it in the studio: ascii-studio.html).
  */
 export default function AsciiCaterpillar({ selfId, peopleKey, isLeader, sendGull, onGull, nameOf, onCaught }: Props) {
