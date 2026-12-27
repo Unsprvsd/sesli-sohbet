@@ -25,24 +25,24 @@ type P2 = [number, number]
 export const CATERPILLAR = {
   // ---- look ----
   size: 0.115, // body length, part of the screen height
-  parts: 8, // body parts (with the head)
-  thick: 0.62, // how fat (part of the distance between two parts)
-  hairs: 0.7, // hair length (part of the thickness, 0 = none)
+  parts: 11, // body parts (with the head)
+  thick: 0.72, // how fat (part of the distance between two parts)
+  hairs: 1.3, // length of the spines (part of the thickness, 0 = none)
   fontSize: 5,
   lineHeight: 1.15,
   color: '#7a7a7a',
   letters: LETTER_SETS.symbols,
   contrast: 1.8,
   minInk: 0.06,
-  ink: 0.95, // light body parts 0..1
-  inkDark: 0.2, // every other part
+  ink: 0.7, // body 0..1
+  inkDark: 0.1, // the rings between the parts
   // ---- crawling ----
   speed: 0.022, // screen heights per second
   stride: 1.4, // how far one wave carries it (in body parts)
   hump: 0.9, // how high the wave lifts the body (part of the thickness x 2)
   stops: [1, 3] as P2, // stops on the way
   stopTime: [2, 4.5] as P2, // seconds it looks around
-  look: 65, // how high it lifts its head then (degrees)
+  look: 38, // how high it lifts its head then (degrees)
   // ---- cocoon ----
   spinTime: 14, // seconds until the cocoon is finished
   threads: 22, // silk threads
@@ -301,31 +301,40 @@ export class Caterpillar {
     h.scale(this.dir, 1)
     h.globalAlpha = fade
     h.lineCap = 'round'
-    for (let i = n - 1; i >= 0; i--) {
+    // Like a real one, not cute (user): a long body in one piece with thin rings, a small head
+    // without eyes or feelers, stiff spines, thin legs in front and thick stumps behind.
+    const grey = (v: number) => `rgb(${Math.round(v * 255)},${Math.round(v * 255)},${Math.round(v * 255)})`
+    const fat = (i: number) => R * (i === 0 ? 0.62 : i === 1 ? 0.85 : i === n - 1 ? 0.6 : i === n - 2 ? 0.85 : 1)
+    for (let i = 1; i < n; i++) {
       const { x, y, lift } = pts[i]
-      const head = i === 0
-      const r = R * (head ? 1.12 : i === n - 1 ? 0.75 : 1)
-      const ink = Math.round((head ? 1 : i % 2 ? S.ink : S.inkDark) * 255)
-      h.strokeStyle = h.fillStyle = `rgb(${ink},${ink},${ink})`
-      if (!head) {
-        h.lineWidth = R * 0.32
-        if (lift < 0.95) line(h, x, y + r * 0.6, x - R * 0.1, y + r + R * 0.4) // leg
-        if (S.hairs > 0) {
-          h.lineWidth = R * 0.18
-          line(h, x, y - r * 0.8, x - R * 0.35, y - r - R * S.hairs)
-        }
+      const r = fat(i)
+      h.strokeStyle = grey(0.8)
+      if (S.hairs > 0) {
+        h.lineWidth = R * 0.16
+        const tall = R * S.hairs * (i % 2 ? 1 : 0.7)
+        line(h, x, y - r * 0.8, x - R * 0.55, y - r - tall)
+        if (i % 2) line(h, x, y - r * 0.8, x + R * 0.35, y - r - tall * 0.75)
       }
-      // a dark ring keeps the parts apart
-      h.save()
-      h.fillStyle = '#000'
-      dot(h, x, y, r * 1.18)
-      h.restore()
-      dot(h, x, y, r)
-      if (head) {
-        h.lineWidth = R * 0.24
-        line(h, x + r * 0.1, y - r * 0.7, x + r * 0.5, y - r * 1.9)
-        line(h, x + r * 0.5, y - r * 0.6, x + r * 1.3, y - r * 1.6)
-      }
+      if (lift > 0.95 || i === 4 || i === 5) continue // no legs in the middle
+      h.lineWidth = R * (i < 4 ? 0.2 : 0.45)
+      line(h, x, y + r * 0.6, x + (i < 4 ? R * 0.3 : 0), y + R * 1.35)
+    }
+    // the body: thick pieces from part to part, no gaps
+    h.strokeStyle = grey(S.ink)
+    for (let i = n - 1; i > 0; i--) {
+      h.lineWidth = fat(i) + fat(i - 1)
+      line(h, pts[i].x, pts[i].y, pts[i - 1].x, pts[i - 1].y)
+    }
+    // thin dark rings between the parts
+    h.strokeStyle = grey(S.inkDark)
+    h.lineWidth = R * 0.4
+    h.lineCap = 'butt'
+    for (let i = n - 1; i > 0; i--) {
+      const a = pts[i], b = pts[i - 1]
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+      const nx = (-(b.y - a.y) / len) * R, ny = ((b.x - a.x) / len) * R
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
+      line(h, mx - nx, my - ny, mx + nx, my + ny)
     }
     h.restore()
   }
@@ -406,11 +415,6 @@ const line = (h: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y
 const oval = (h: CanvasRenderingContext2D, a: number, b: number) => {
   h.beginPath()
   h.ellipse(0, 0, a, b, 0, 0, Math.PI * 2)
-  h.fill()
-}
-const dot = (h: CanvasRenderingContext2D, x: number, y: number, r: number) => {
-  h.beginPath()
-  h.arc(x, y, r, 0, Math.PI * 2)
   h.fill()
 }
 
