@@ -325,8 +325,6 @@ export class Caterpillar {
         h.lineWidth = R * 0.24
         line(h, x + r * 0.1, y - r * 0.7, x + r * 0.5, y - r * 1.9)
         line(h, x + r * 0.5, y - r * 0.6, x + r * 1.3, y - r * 1.6)
-        h.fillStyle = '#000'
-        dot(h, x + r * 0.35, y - r * 0.15, r * 0.3)
       }
     }
     h.restore()
