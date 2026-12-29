@@ -68,6 +68,7 @@ import { useFindPeople } from '../useFindPeople'
 import { useClockCheck } from '../useClockCheck'
 import MusicBox from './MusicBox'
 import WatchBox from './WatchBox'
+import TubeView from './TubeView'
 import { useWatch } from '../watch/useWatch'
 import AlertBox from './AlertBox'
 import { useAlerts } from '../alerts/useAlerts'
@@ -1037,6 +1038,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   pauseMusic.current = () => music.setPlaying(false)
   const watch = useWatch({ selfId, myRoom, users, send: sendWatch, listen: onWatch, onStart: () => pauseMusic.current() })
   const [watchOpen, setWatchOpen] = useState(false)
+  const [tubeMini, setTubeMini] = useState(false)
   const closeWatch = useCallback(() => setWatchOpen(false), [])
   // Alert sounds (src/alerts/useAlerts.ts): the bell next to my room's name; same place as the music panel
   const [alertVolume, setAlertVolume] = useSetting('alertVolume', 0.7)
@@ -1215,7 +1217,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   )
 
   /** nothing in the middle: only then the trees are shown */
-  const middleFree = !env && !game && !(watchView && !watchMini) && !(previewView && !previewMini)
+  const bigView = (!!watchView && !watchMini) || (!!previewView && !previewMini) || (!!watch.tube && !tubeMini)
+  const middleFree = !env && !game && !bigView
 
   return (
     <div className="layout">
@@ -1678,8 +1681,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           {/* big screen views (the small ones are in .mini-dock below) */}
           {previewView && !previewMini && previewView}
           {watchView && !watchMini && watchView}
+          {watch.tube && <TubeView key={watch.tube} id={watch.tube} watch={watch} muted={deafened} mini={tubeMini} onToggleMini={() => setTubeMini((m) => !m)} />}
 
-          {env && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+          {env && !bigView && (
             <Environment
               env={env}
               tank={tank}
@@ -1700,31 +1704,31 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             />
           )}
 
-          {game?.kind === 'barbut' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+          {game?.kind === 'barbut' && !bigView && (
             <BarbutRoom table={game} view={bb.view} isHost={bb.isHost} hostGone={bb.hostGone} onAction={bb.doAction} onLeave={() => setGame(null)} myPoints={gullScore} quiet={deafened} />
           )}
 
-          {game?.kind === 'kizma' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+          {game?.kind === 'kizma' && !bigView && (
             <KizmaRoom table={game} view={kb.view} isHost={kb.isHost} hostGone={kb.hostGone} onAction={kb.doAction} onLeave={() => setGame(null)} myPoints={gullScore} quiet={deafened} />
           )}
 
-          {game?.kind === 'okey' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+          {game?.kind === 'okey' && !bigView && (
             <OkeyRoom key={game.id} table={game} view={ok.view} isHost={ok.isHost} hostGone={ok.hostGone} onAction={ok.doAction} onLeave={() => setGame(null)} myPoints={gullScore} />
           )}
 
-          {game?.kind === 'okey101' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+          {game?.kind === 'okey101' && !bigView && (
             <Okey101Room key={game.id} table={game} view={o1.view} isHost={o1.isHost} hostGone={o1.hostGone} onAction={o1.doAction} onLeave={() => setGame(null)} myPoints={gullScore} />
           )}
 
-          {game?.kind === 'roulette' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+          {game?.kind === 'roulette' && !bigView && (
             <RouletteRoom key={game.id} table={game} view={rl.view} isHost={rl.isHost} hostGone={rl.hostGone} onAction={rl.doAction} onLeave={() => setGame(null)} myPoints={gullScore} quiet={deafened} />
           )}
 
-          {game?.kind === 'batak' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+          {game?.kind === 'batak' && !bigView && (
             <BatakRoom table={game} view={bt.view} isHost={bt.isHost} hostGone={bt.hostGone} onAction={bt.doAction} onLeave={() => setGame(null)} myPoints={gullScore} />
           )}
 
-          {game?.kind === 'poker' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+          {game?.kind === 'poker' && !bigView && (
             <PokerRoom
               table={game}
               pid={pid}
@@ -1736,7 +1740,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             />
           )}
 
-          {game?.kind === 'blackjack' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+          {game?.kind === 'blackjack' && !bigView && (
             <BlackjackRoom
               table={game}
               myName={name}
@@ -1749,7 +1753,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             />
           )}
 
-          {game?.kind === 'ufo' && !(watchView && !watchMini) && !(previewView && !previewMini) && (
+          {game?.kind === 'ufo' && !bigView && (
             <GameRoom
               table={game}
               myName={name}
@@ -1764,7 +1768,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             />
           )}
 
-          {!myRoom && !watchUid && !env && !game && !forest.trees.length && (
+          {!myRoom && !watchUid && middleFree && !forest.trees.length && (
             <div className="idle">
               <pre>{IDLE_ART}</pre>
               <p>Join a voice room on the left, or open a text channel.</p>

@@ -153,7 +153,7 @@ function extensionZip(): Plugin {
     let at = 0
     for (const file of readdirSync(dir).sort()) {
       const data = readFileSync(resolve(dir, file))
-      const name = Buffer.from(`unsprvsd-watch-party/${file}`)
+      const name = Buffer.from(file) // no folder inside: unzipping makes one already, two confused people (manifest not found)
       const info = Buffer.alloc(26) // the part both headers share
       info.writeUInt16LE(20, 0) // zip version
       info.writeUInt16LE(0x21, 8) // date 1980-01-01 (same files = same zip)

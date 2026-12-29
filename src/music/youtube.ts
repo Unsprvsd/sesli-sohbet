@@ -8,6 +8,9 @@ export type YTPlayer = {
   seekTo(s: number, allowSeekAhead: boolean): void
   getCurrentTime(): number
   getPlayerState(): number
+  getDuration(): number
+  setPlaybackRate(r: number): void
+  getVideoData?(): { title?: string }
   setVolume(v: number): void
   mute(): void
   unMute(): void

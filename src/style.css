@@ -4276,6 +4276,43 @@ button.shop-item:disabled {
 .watch-bar {
   width: 100%;
 }
+.watch-box .music-controls .btn {
+  flex: 1;
+  padding-inline: 6px;
+}
+.watch-get summary {
+  cursor: pointer;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+/* YouTube inside the app: big in the middle, or a small window at the bottom left of the middle */
+.tube-view .screen-body {
+  aspect-ratio: 16 / 9;
+  max-height: calc(100vh - 130px);
+}
+.tube-view iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.tube-view:fullscreen .screen-body {
+  aspect-ratio: auto;
+  max-height: none;
+}
+.tube-view.mini {
+  position: fixed;
+  left: 266px;
+  bottom: 60px;
+  z-index: 26; /* above the open chat (25), below the panels (30) */
+  width: min(360px, calc(100vw - 32px));
+}
+@media (max-width: 760px) {
+  .tube-view.mini {
+    left: 16px;
+  }
+}
 .watch-get a.btn {
   display: inline-block;
   text-decoration: none;

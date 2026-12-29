@@ -1,8 +1,11 @@
-// WATCH PARTY in the app: joins the rules (party.ts), the lobby messages and the extension.
+// WATCH PARTY in the app: joins the rules (party.ts), the lobby messages and the player:
+// YouTube plays inside the app (tube.ts, TubeView.tsx), film sites in their own tab (extension).
 // The app tab is in the background while people watch, so everything important runs straight
 // from messages, not from drawing the page.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { videoIdFromLink } from '../music/search'
 import { Party, cleanLink, sameLink, type Health, type PartyMsg } from './party'
+import type { TubeAct, TubeReport, Want } from './tube'
 
 export type WatchListener = (msg: PartyMsg, fromUserId: string) => void
 type User = { id: string; name: string; voiceRoom: string | null }
@@ -34,6 +37,10 @@ export function useWatch({ selfId, myRoom, users, send, listen, onStart }: Args)
   const [ext, setExt] = useState('')
   /** the link my film tab was opened for ('' = no tab) */
   const tabUrl = useRef('')
+  /** I watch the party's YouTube video inside the app */
+  const [tubeOn, setTubeOn] = useState(false)
+  /** a video its owner does not allow here: only on YouTube itself, with the extension */
+  const [tubeBad, setTubeBad] = useState('')
   const live = useRef({ users, onStart, send, myRoom })
   live.current = { users, onStart, send, myRoom }
 
@@ -128,21 +135,25 @@ export function useWatch({ selfId, myRoom, users, send, listen, onStart }: Args)
   const url = party.state()?.url ?? ''
   useEffect(() => {
     if (!url && tabUrl.current) toExt({ k: 'leave' })
+    if (!url) setTubeOn(false)
   }, [url])
 
   const open = useCallback(() => {
     const s = party.state()
     if (!s) return
     if (tabUrl.current && sameLink(tabUrl.current, s.url)) return toExt({ k: 'show' })
+    const yt = videoIdFromLink(s.url)
+    if (yt && yt !== tubeBad) return setTubeOn(true)
     tabUrl.current = s.url
     toExt({ k: 'open', url: s.url })
     did()
-  }, [party, did])
+  }, [party, did, tubeBad])
 
   /** false = not a link */
   const start = useCallback(
     (text: string) => {
-      const link = cleanLink(text)
+      const yt = videoIdFromLink(text)
+      const link = yt ? `https://www.youtube.com/watch?v=${yt}` : cleanLink(text)
       if (!link) return false
       party.start(link, new URL(link).hostname.replace(/^www\./, ''), performance.now())
       live.current.onStart()
@@ -163,14 +174,48 @@ export function useWatch({ selfId, myRoom, users, send, listen, onStart }: Args)
     did()
   }, [party, did])
 
+  // --- the YouTube player inside the app (TubeView.tsx)
+  const tubeWant = useCallback((): Want | null => {
+    const s = party.state()
+    return s && { v: s.v, playing: s.playing, hold: s.wait, pos: party.pos(performance.now()), dur: s.dur }
+  }, [party])
+  const tubeReport = useCallback(
+    (r: TubeReport) => {
+      const v = party.state()?.v
+      party.myVideo(r, performance.now())
+      if (party.state()?.v !== v) redraw()
+    },
+    [party, redraw],
+  )
+  const tubeAct = useCallback((a: TubeAct) => act(a), [act])
+  const tubeFailed = useCallback((id: string) => {
+    setTubeBad(id)
+    setTubeOn(false)
+  }, [])
+  const closeTube = useCallback(() => setTubeOn(false), [])
+
   const s = party.state()
+  const yt = s ? videoIdFromLink(s.url) : null
+  const inTab = !!s && !!tabUrl.current && sameLink(tabUrl.current, s.url)
+  /** the video I watch inside the app now */
+  const tube = tubeOn && yt && yt !== tubeBad && !inTab ? yt : null
   return {
     ext,
+    tube,
+    tubeWant,
+    tubeReport,
+    tubeAct,
+    tubeFailed,
+    closeTube,
+    /** this video may only be watched on YouTube itself */
+    tubeBlocked: !!yt && yt === tubeBad,
+    /** this party needs the extension */
+    needsExt: !!s && (!yt || yt === tubeBad),
     state: s,
     pos: party.pos(performance.now()),
     stateOf: (room: string) => party.state(room),
     health: (id: string): Health => party.members.get(id)?.h ?? 'off',
-    mine: !!s && !!tabUrl.current && sameLink(tabUrl.current, s.url),
+    mine: inTab || !!tube,
     start,
     open,
     act,
