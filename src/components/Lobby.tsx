@@ -24,7 +24,7 @@ import AsciiStream from './AsciiStream'
 import AsciiSeagulls from './AsciiSeagulls'
 import AsciiTree from './AsciiTree'
 import { useTree } from '../tree/useTree'
-import { SEED_COST } from '../tree/tree'
+import { MAX_TREES, seedCost } from '../tree/tree'
 import AsciiSpider from './AsciiSpider'
 import AsciiButterfly from './AsciiButterfly'
 import AsciiCaterpillar from './AsciiCaterpillar'
@@ -589,8 +589,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   // who is online (changes when someone comes or goes): the spider leader resends live spiders
   const peopleKey = useMemo(() => rawUsers.map((u) => u.id).sort().join(','), [rawUsers])
 
-  // --- the shared tree on the main screen (src/tree/) ----------------------
-  const tree = useTree({ srv, selfId, isLeader: !!selfId && gullLeader === selfId, peopleKey, sendGull, onGull, addScore })
+  // --- the shared trees on the main screen (src/tree/) ---------------------
+  const forest = useTree({ srv, selfId, isLeader: !!selfId && gullLeader === selfId, peopleKey, sendGull, onGull, addScore })
+  const seedPrice = seedCost(forest.trees.length)
   const [planting, setPlanting] = useState(false)
   const stopPlanting = useCallback(() => setPlanting(false), [])
 
@@ -1213,7 +1214,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     />
   )
 
-  /** nothing in the middle: only then the tree is shown */
+  /** nothing in the middle: only then the trees are shown */
   const middleFree = !env && !game && !(watchView && !watchMini) && !(previewView && !previewMini)
 
   return (
@@ -1256,16 +1257,16 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         onCaught={onGullCaught}
       />
       <AsciiTree
-        tree={tree.tree}
+        trees={forest.trees}
         show={middleFree}
-        planting={planting && middleFree && !tree.tree}
+        planting={planting && middleFree && forest.trees.length < MAX_TREES}
         onPlant={(x) => {
           setPlanting(false)
-          if (scoreNowRef.current >= SEED_COST) tree.plant(x)
+          if (scoreNowRef.current >= seedPrice) forest.plant(x)
         }}
         onStopPlanting={stopPlanting}
-        hit={tree.hit}
-        onEvent={tree.onEvent}
+        hit={forest.hit}
+        onEvent={forest.onEvent}
         selfId={selfId}
         nameOf={nameOf}
       />
@@ -1763,7 +1764,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             />
           )}
 
-          {!myRoom && !watchUid && !env && !game && !tree.tree && (
+          {!myRoom && !watchUid && !env && !game && !forest.trees.length && (
             <div className="idle">
               <pre>{IDLE_ART}</pre>
               <p>Join a voice room on the left, or open a text channel.</p>
@@ -1892,13 +1893,13 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           flockCost={FLOCK_COST}
           onFlock={buyFlock}
           seed={{
-            price: SEED_COST,
-            whyNot: tree.tree
-              ? 'a tree is growing already'
+            price: seedPrice,
+            whyNot: forest.trees.length >= MAX_TREES
+              ? `${MAX_TREES} trees are growing already`
               : !middleFree
                 ? 'leave the game first: the tree grows on the main screen'
-                : gullScore < SEED_COST
-                  ? `tree seed: you need ${SEED_COST} points (you have ${gullScore})`
+                : gullScore < seedPrice
+                  ? `tree seed: you need ${seedPrice} points (you have ${gullScore})`
                   : '',
             pick: () => setPlanting(true),
           }}

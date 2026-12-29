@@ -1,5 +1,5 @@
-// THE TREE on the main screen: the rules only (no drawing, no network).
-// One tree per server. Everything follows from its AGE (seconds since it was planted), so all
+// THE TREES on the main screen: the rules only (no drawing, no network).
+// At most MAX_TREES at once per server, shared by everyone. Everything follows from its AGE (seconds since it was planted), so all
 // screens show the same tree and it also grows while nobody is online.
 // Ages are sent instead of clock times: a PC with a wrong clock changes nothing.
 //
@@ -10,8 +10,11 @@
 
 import { seededRandom } from '../seagull/random'
 
-/** price of a seed */
-export const SEED_COST = 2
+/** this many trees at once */
+export const MAX_TREES = 3
+/** price of a seed when 0, 1, 2 trees stand already */
+const SEED_COSTS = [2, 5, 15]
+export const seedCost = (trees: number) => SEED_COSTS[Math.min(trees, SEED_COSTS.length - 1)]
 /** what one fruit is worth */
 export const FRUIT_POINTS = 1
 /** what cutting the shining tree is worth */
@@ -37,8 +40,8 @@ export type Tree = {
   /** local clock (ms) when it was planted */
   born: number
   ready: number[]
-  /** I planted it */
-  mine?: boolean
+  /** I planted it and paid this much */
+  paid?: number
 }
 
 const gap = (rnd: () => number) => FRUIT_GAP_S[0] + Math.round(rnd() * (FRUIT_GAP_S[1] - FRUIT_GAP_S[0]))
@@ -53,7 +56,7 @@ export function firstReady(seed: number): number[] {
   return ages
 }
 
-export const newTree = (id: string, seed: number, x: number, now: number): Tree => ({ id, seed, x, born: now, ready: firstReady(seed), mine: true })
+export const newTree = (id: string, seed: number, x: number, now: number, paid = 0): Tree => ({ id, seed, x, born: now, ready: firstReady(seed), paid })
 
 export const ageOf = (t: Tree, now: number) => Math.max(0, (now - t.born) / 1000)
 export const isGrown = (age: number) => age >= GROW_S
@@ -75,7 +78,24 @@ export function canTake(t: Tree, k: number, f: number, age: number): boolean {
 /** two copies of the same tree */
 export const mergeReady = (a: number[], b: number[]) => a.map((v, k) => Math.max(v, b[k] ?? v))
 
-/** two different trees (planted at the same moment / while apart): the older one stays */
+/** trees stand at least this far apart, and not at the very edge (0..1 of the middle) */
+const APART = 0.17
+const EDGE = 0.12
+/** the free spot nearest to x. With MAX_TREES = 3 there always is one. */
+export function freeX(x: number, others: number[]): number {
+  const at = Math.max(EDGE, Math.min(1 - EDGE, x))
+  const ok = (v: number) => v >= EDGE && v <= 1 - EDGE && others.every((o) => Math.abs(o - v) >= APART - 1e-6)
+  const spots = [at, ...others.flatMap((o) => [o - APART, o + APART])].filter(ok)
+  return spots.sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0] ?? at
+}
+
+/** too many trees (planted at the same moment / while apart): the youngest one has to go */
+export function youngest<T extends { id: string; age: number }>(list: T[]): T {
+  const beaten = (t: T) => list.filter((o) => o !== t && keepsFirst(o, t)).length
+  return list.reduce((a, b) => (beaten(b) > beaten(a) ? b : a))
+}
+
+/** which of two trees stays: the older one (planted at about the same time: by id) */
 export function keepsFirst(a: { id: string; age: number }, b: { id: string; age: number }): boolean {
   return Math.abs(a.age - b.age) > 10 ? a.age > b.age : a.id < b.id
 }

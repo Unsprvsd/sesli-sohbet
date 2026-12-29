@@ -37,7 +37,7 @@ export const TREE = {
   sway: 0.012, // radians per branch
   swaySpeed: 0.7,
   fallTime: 1.6, // seconds it falls when it is cut
-  fps: 10, // the letters change this often
+  fps: 8, // the letters change this often
 }
 applyFinal(TREE, 'tree')
 
@@ -48,8 +48,6 @@ const smooth = (v: number) => {
 }
 /** drawing units: 1000 = height of the grown tree */
 const U = 1000
-/** the grown tree is about this wide on each side (part of the height) */
-const HALF = 0.62
 
 type Pt = { x: number; y: number; a: number }
 type Branch = {
@@ -285,6 +283,7 @@ export class TreeLayer {
     return !!this.tree || !!this.falling
   }
 
+  /** The caller clears the canvas first (several trees share one). */
   draw(dt: number, age: number, place: Place, still = false) {
     const { ctx } = this
     const S = TREE
@@ -294,7 +293,6 @@ export class TreeLayer {
     this.place = place
     if (!still) this.t += dt
     if (this.falling && (this.falling.t += dt) > S.fallTime + 0.5) this.falling = null
-    ctx.clearRect(0, 0, this.W, this.H)
     const tree = this.falling?.tree ?? this.tree
     if (!tree) return
     const shine = this.falling ? 1 : clamp((age - GROW_S) / 3 + 0.001) * (isGrown(age) ? 1 : 0)
@@ -312,7 +310,7 @@ export class TreeLayer {
     ctx.restore()
     if (this.mark) {
       ctx.save()
-      ctx.globalAlpha = still ? 1 : 0.7 + 0.3 * Math.sin(this.t * 3)
+      ctx.globalAlpha = still ? 1 : 0.8 + 0.2 * Math.sin(this.t * 3)
       ctx.font = `700 ${S.markSize}px ${this.font}`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
@@ -337,7 +335,13 @@ export class TreeLayer {
     const pose = shape.pose(g, this.t)
     const s = this.size / U
     const fall = this.falling
-    const wide = this.size * (fall ? 1.15 : HALF), high = this.size * 1.12
+    // a small tree needs only a small picture
+    let tall = 0, broad = 0
+    for (const p of pose) for (const q of p) {
+      tall = Math.max(tall, -q.y)
+      broad = Math.max(broad, Math.abs(q.x))
+    }
+    const wide = this.size * (fall ? 1.15 : broad / U + 0.06), high = this.size * (tall / U + 0.06)
     const cl = Math.ceil(wide / cellW), bw = cl * 2, bh = Math.ceil(high / lineH)
     const pw = bw * m.sx, ph = bh * m.sy
     if (ink.width !== pw || ink.height !== ph) {
@@ -357,22 +361,6 @@ export class TreeLayer {
     pctx.font = `${S.fontSize}px ${this.font}`
     pctx.textBaseline = 'top'
 
-    const pass = (color: string, blur: number, light: string, paint: () => void) => {
-      ictx.setTransform(1, 0, 0, 1, 0, 0)
-      ictx.fillStyle = '#000'
-      ictx.fillRect(0, 0, pw, ph)
-      ictx.setTransform((m.sx / cellW) * s, 0, 0, (m.sy / lineH) * s, cl * m.sx, ph)
-      if (fall) ictx.rotate(fall.dir * (Math.PI / 2) * 0.97 * Math.pow(clamp(fall.t / S.fallTime), 2.6))
-      paint()
-      pctx.fillStyle = color
-      pctx.shadowColor = light
-      pctx.shadowBlur = blur * dpr
-      m.convert(ictx.getImageData(0, 0, pw, ph).data, bw, bh).forEach((text, r) => {
-        if (text.trim()) pctx.fillText(text, 0, r * lineH)
-      })
-      pctx.shadowBlur = 0
-    }
-
     const fruits: { x: number; y: number; r: number; q: number }[] = []
     for (let k = 0; k < SLOTS; k++) {
       if (this.hidden.get(k) === tree.ready[k]) continue
@@ -386,20 +374,46 @@ export class TreeLayer {
     const mx = p0.x + ((p1.x - p0.x) * (up + p0.y)) / (p0.y - p1.y || 1)
     const marked = isGrown(age) && !fall && S.markSize > 0
     this.mark = marked ? { x: this.rootX(tree) + mx * s, y: this.place.bottom - up * s } : null
-    pass(mixHex(S.color, SPIDER.glowColor, shine), SPIDER.glowBlur * shine, SPIDER.glowColor, () => {
-      this.drawTree(shape, pose, g)
-      // room around the fruits, so they are easy to see
-      ictx.fillStyle = '#000'
-      for (const f of fruits) disc(ictx, f.x, f.y, f.r * f.q * 1.75)
-      if (marked) disc(ictx, mx, -up, (S.markSize * 0.62) / s) // a cut in the bark behind the X
-      ictx.fillStyle = grey(0.5)
-      for (const f of fruits) if (f.q < 1) disc(ictx, f.x, f.y, f.r * f.q)
-    })
-    if (fruits.some((f) => f.q >= 1))
-      pass(S.fruitColor, S.fruitGlow, S.fruitColor, () => {
-        ictx.fillStyle = grey(1)
-        for (const f of fruits) if (f.q >= 1) disc(ictx, f.x, f.y, f.r)
-      })
+    ictx.setTransform(1, 0, 0, 1, 0, 0)
+    ictx.fillStyle = '#000'
+    ictx.fillRect(0, 0, pw, ph)
+    ictx.setTransform((m.sx / cellW) * s, 0, 0, (m.sy / lineH) * s, cl * m.sx, ph)
+    if (fall) ictx.rotate(fall.dir * (Math.PI / 2) * 0.97 * Math.pow(clamp(fall.t / S.fallTime), 2.6))
+    const turn = ictx.getTransform()
+    this.drawTree(shape, pose, g)
+    // room around the fruits, so they are easy to see
+    ictx.fillStyle = '#000'
+    for (const f of fruits) disc(ictx, f.x, f.y, f.r * f.q * 1.75)
+    if (marked) disc(ictx, mx, -up, (S.markSize * 0.62) / s) // a cut in the bark behind the X
+    for (const f of fruits) {
+      ictx.fillStyle = grey(f.q < 1 ? 0.5 : 1)
+      disc(ictx, f.x, f.y, f.r * f.q)
+    }
+    const text = m.convert(ictx.getImageData(0, 0, pw, ph).data, bw, bh)
+    // the letters of ripe fruits get their own colour: cut them out of the tree's lines
+    const bright: { r: number; c: number; t: string }[] = []
+    for (const f of fruits) {
+      if (f.q < 1) continue
+      const at = turn.transformPoint({ x: f.x, y: f.y })
+      const cx = at.x / m.sx, cy = at.y / m.sy, rx = (f.r * s * 1.4) / cellW, ry = (f.r * s * 1.4) / lineH
+      const c0 = Math.max(0, Math.floor(cx - rx)), c1 = Math.min(bw, Math.ceil(cx + rx))
+      for (let r = Math.max(0, Math.floor(cy - ry)); r < Math.min(bh, Math.ceil(cy + ry)); r++) {
+        const t = text[r].slice(c0, c1)
+        if (!t.trim()) continue
+        bright.push({ r, c: c0, t })
+        text[r] = text[r].slice(0, c0) + ' '.repeat(c1 - c0) + text[r].slice(c1)
+      }
+    }
+    const light = (color: string, blur: number, glow: string) => {
+      pctx.fillStyle = color
+      pctx.shadowColor = glow
+      pctx.shadowBlur = blur * dpr
+    }
+    light(mixHex(S.color, SPIDER.glowColor, shine), SPIDER.glowBlur * shine, SPIDER.glowColor)
+    text.forEach((t, r) => t.trim() && pctx.fillText(t, 0, r * lineH))
+    light(S.fruitColor, S.fruitGlow, S.fruitColor)
+    for (const b of bright) pctx.fillText(b.t, b.c * cellW, b.r * lineH)
+    pctx.shadowBlur = 0
   }
 
   private drawTree(shape: Shape, pose: Pt[][], g: number) {
@@ -477,6 +491,7 @@ export function startTree(canvas: HTMLCanvasElement) {
     last = now
     age += dt * (fast ? GROW_S / 30 : 1)
     if (fast && age > GROW_S + 5) fast = 0
+    canvas.getContext('2d')!.clearRect(0, 0, layer.W, layer.H)
     layer.draw(dt, age, { left: 0, right: layer.W, bottom: layer.H - 1, height: layer.H })
   }
   const onDown = (e: PointerEvent) => {

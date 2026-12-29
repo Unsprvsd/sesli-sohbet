@@ -1,9 +1,10 @@
 // node --import ./tools/ts-paths.mjs tools/test-tree.mjs : the rules of the tree
 import assert from 'node:assert/strict'
-import { CUT, GROW_S, SLOTS, canTake, firstReady, isRipe, keepsFirst, mergeReady, newTree, nextReady } from '../src/tree/tree.ts'
+import { CUT, GROW_S, SLOTS, canTake, firstReady, freeX, isRipe, keepsFirst, mergeReady, newTree, nextReady, seedCost, youngest } from '../src/tree/tree.ts'
 const inGap = (d, why) => assert.ok(d >= 60 && d <= 121, `${why}: ${d}`)
 assert.equal(GROW_S, 600)
 assert.equal(SLOTS, 5)
+assert.deepEqual([0, 1, 2].map(seedCost), [2, 5, 15])
 const HOURS = 2
 let picked = 0
 const TREES = 200
@@ -43,4 +44,18 @@ assert.ok(canTake(lazy, CUT, 0, GROW_S))
 assert.deepEqual(mergeReady([1, 9], [5, 2]), [5, 9])
 for (const [a, b] of [[{ id: 'a', age: 5 }, { id: 'b', age: 500 }], [{ id: 'a', age: 5 }, { id: 'b', age: 7 }]])
   assert.notEqual(keepsFirst(a, b), keepsFirst(b, a))
+// too many trees: everyone drops the same one
+const four = [{ id: 'd', age: 900 }, { id: 'a', age: 50 }, { id: 'c', age: 55 }, { id: 'b', age: 300 }]
+assert.equal(youngest(four).id, 'c')
+assert.equal(youngest([...four].reverse()).id, 'c')
+// there is always room for a third tree, never on top of another
+for (let a = 0.12; a <= 0.88; a += 0.01)
+  for (let b = 0.12; b <= 0.88; b += 0.01) {
+    const x1 = freeX(a, []), x2 = freeX(b, [x1])
+    for (const c of [0, 0.3, 0.5, 0.7, 1]) {
+      const x3 = freeX(c, [x1, x2])
+      for (const [p, q] of [[x1, x2], [x1, x3], [x2, x3]]) assert.ok(Math.abs(p - q) > 0.169, `${x1} ${x2} ${x3}`)
+      assert.ok(x3 >= 0.119 && x3 <= 0.881)
+    }
+  }
 console.log('tree ok')

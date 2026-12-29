@@ -2,18 +2,18 @@ import { useEffect, useRef } from 'react'
 import { TREE, TreeLayer, type Place } from '../ascii/scenes/tree'
 import { drawCatchWaves } from '../seagull/render'
 import { SETTINGS, type Wave } from '../seagull'
-import { CUT, CUT_POINTS, FRUIT_POINTS, ageOf, type Tree } from '../tree/tree'
+import { CUT, CUT_POINTS, FRUIT_POINTS, ageOf, freeX, type Tree } from '../tree/tree'
 import type { TreeEvent } from '../tree/useTree'
 
 type Props = {
-  tree: Tree | null
+  trees: Tree[]
   /** nothing in the middle of the screen (no game, environment, big screen view) */
   show: boolean
   /** I bought a seed: the next click in the middle plants it */
   planting: boolean
   onPlant: (x: number) => void
   onStopPlanting: () => void
-  hit: (k: number) => void
+  hit: (id: string, k: number) => void
   onEvent: (fn: (e: TreeEvent) => void) => () => void
   selfId: string
   nameOf: (uid: string) => string
@@ -23,7 +23,7 @@ type Props = {
 const isFree = (t: EventTarget | null) => t instanceof Element && (t.matches('.stage, .content, .layout') || !!t.closest('.idle'))
 
 /**
- * The shared tree on the main screen: it stands on the line of the text chat, BEHIND everything.
+ * The shared trees on the main screen: they stand on the line of the text chat, BEHIND everything.
  * Click a ripe fruit = +1, click the foot of the grown (shining) tree = cut it, +25.
  * Rules: src/tree/tree.ts, network: src/tree/useTree.ts, look: src/ascii/scenes/tree.ts.
  */
@@ -31,17 +31,19 @@ export default function AsciiTree(p: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const live = useRef(p)
   live.current = p
-  const active = p.show && (!!p.tree || p.planting)
-  /** keeps running a moment after the tree is gone (it falls) */
+  const active = p.show && (!!p.trees.length || p.planting)
+  /** keeps running a moment after a tree is gone (it falls) */
   const wake = useRef<() => void>(() => {})
   useEffect(() => wake.current(), [active])
 
   useEffect(() => {
     const canvas = ref.current
     if (!canvas) return
-    const layer = new TreeLayer(canvas)
+    /** one layer per tree (it stays until the tree has fallen), all on this canvas */
+    const layers = new Map<string, TreeLayer>()
+    const grid = new TreeLayer(canvas) // no tree: only the letter sizes for the waves
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (import.meta.env.DEV) (window as unknown as { __treeLayer: TreeLayer }).__treeLayer = layer
+    if (import.meta.env.DEV) (window as unknown as { __treeLayers: object }).__treeLayers = layers
     let waves: Wave[] = []
     let pointer: { x: number; y: number } | null = null
     let place: Place = { left: 0, right: 1, bottom: 1, height: 1 }
@@ -54,9 +56,34 @@ export default function AsciiTree(p: Props) {
       const c = canvas.getBoundingClientRect()
       if (r) place = { left: r.left - c.left, right: r.right - c.left, bottom: r.bottom - c.top, height: r.height }
     }
-    const age = () => (live.current.tree ? ageOf(live.current.tree, Date.now()) : 0)
-    /** a tree at the very edge would be cut off */
-    const xOf = (px: number) => Math.max(0.12, Math.min(0.88, (px - place.left) / (place.right - place.left || 1)))
+    /** where a seed dropped at px would stand */
+    const xOf = (px: number) => freeX((px - place.left) / (place.right - place.left || 1), live.current.trees.map((t) => t.x))
+    /** layers = the trees there are now + the ones that are falling */
+    const sync = () => {
+      const { trees } = live.current
+      for (const [id, l] of layers) {
+        l.tree = trees.find((t) => t.id === id) ?? null
+        if (!l.busy) layers.delete(id)
+      }
+      for (const t of trees)
+        if (!layers.has(t.id)) {
+          const l = new TreeLayer(canvas)
+          l.tree = t
+          layers.set(t.id, l)
+        }
+    }
+    /** what can be clicked at this place */
+    const find = (at: { x: number; y: number }) => {
+      let foot: { tree: Tree; k: number } | null = null
+      for (const l of layers.values()) {
+        const k = l.tree && l.hitTest(at.x, at.y, ageOf(l.tree, Date.now()))
+        if (l.tree && k !== null) {
+          if (k !== CUT) return { tree: l.tree, k } // a fruit wins over a trunk
+          foot = { tree: l.tree, k }
+        }
+      }
+      return foot
+    }
 
     let hand = false
     const cursor = (on: boolean) => {
@@ -70,11 +97,11 @@ export default function AsciiTree(p: Props) {
       const dt = Math.min(0.25, (now - last) / 1000)
       last = now
       const ctx = canvas.getContext('2d')!
-      layer.tree = L.tree
+      sync()
       waves.forEach((w) => (w.age += dt))
       waves = waves.filter((w) => w.age < SETTINGS.catch.wave.duration)
-      if (!L.show || (!layer.busy && !waves.length && !L.planting)) {
-        ctx.clearRect(0, 0, layer.W, layer.H)
+      if (!L.show || (!layers.size && !waves.length && !L.planting)) {
+        ctx.clearRect(0, 0, grid.W, grid.H)
         waves = []
         cursor(false)
         raf = 0
@@ -82,12 +109,13 @@ export default function AsciiTree(p: Props) {
       }
       raf = requestAnimationFrame(loop)
       measure()
-      layer.draw(dt, age(), place, still)
-      drawCatchWaves(ctx, waves, { ...layer, font: layer.font, fontSize: TREE.fontSize })
+      ctx.clearRect(0, 0, grid.W, grid.H)
+      for (const l of layers.values()) l.draw(dt, l.tree ? ageOf(l.tree, Date.now()) : 0, place, still)
+      drawCatchWaves(ctx, waves, { ...grid, font: grid.font, fontSize: TREE.fontSize })
       if (L.planting && pointer) {
         // the seed in my hand + where it will stand
         ctx.fillStyle = '#ffffff'
-        ctx.font = `14px ${layer.font}`
+        ctx.font = `14px ${grid.font}`
         ctx.fillText('o', pointer.x + 8, pointer.y + 6)
         ctx.fillText('^', place.left + xOf(pointer.x) * (place.right - place.left) - 4, place.bottom - 14)
       }
@@ -103,16 +131,16 @@ export default function AsciiTree(p: Props) {
     const offEvent = live.current.onEvent(({ tree, k, uid }) => {
       const L = live.current
       const a = ageOf(tree, Date.now())
+      const layer = layers.get(tree.id)
+      if (!layer) return
       if (k !== CUT) layer.hidden.delete(k)
       if (!L.show || document.hidden) return
-      measure()
-      layer.draw(0, a, place, still)
       const at = layer.spot(tree, a, k)
       if (k === CUT) {
         layer.cut(tree, a)
         at.x += tree.x < 0.5 ? -80 : 80 // beside the trunk, on the side it does not fall to
       }
-      waves.push({ x: at.x / (layer.W || 1), y: at.y / (layer.H || 1), age: 0, label: `<${uid === L.selfId ? 'you' : L.nameOf(uid) || '?'}> +${k === CUT ? CUT_POINTS : FRUIT_POINTS}` })
+      waves.push({ x: at.x / (grid.W || 1), y: at.y / (grid.H || 1), age: 0, label: `<${uid === L.selfId ? 'you' : L.nameOf(uid) || '?'}> +${k === CUT ? CUT_POINTS : FRUIT_POINTS}` })
       start()
     })
 
@@ -123,8 +151,8 @@ export default function AsciiTree(p: Props) {
     const onMove = (e: PointerEvent) => {
       pointer = local(e)
       const L = live.current
-      if (!L.show || (!L.tree && !L.planting)) return cursor(false)
-      cursor(isFree(e.target) && (L.planting || layer.hitTest(pointer.x, pointer.y, age()) !== null))
+      if (!L.show || (!L.trees.length && !L.planting)) return cursor(false)
+      cursor(isFree(e.target) && (L.planting || !!find(pointer)))
     }
     // the animals listen first (they are in front); a click they took never comes here
     const onDown = (e: PointerEvent) => {
@@ -142,23 +170,26 @@ export default function AsciiTree(p: Props) {
         else L.onStopPlanting()
         return
       }
-      if (!L.tree || !isFree(e.target)) return
-      const k = layer.hitTest(at.x, at.y, age())
-      if (k === null) return
+      if (!isFree(e.target)) return
+      const got = find(at)
+      if (!got) return
+      const { tree, k } = got
       e.preventDefault()
-      if (k !== CUT) {
-        const f = L.tree.ready[k]
+      const layer = layers.get(tree.id)
+      if (k !== CUT && layer) {
+        const f = tree.ready[k]
         layer.hidden.set(k, f)
         window.setTimeout(() => layer.hidden.get(k) === f && layer.hidden.delete(k), 4000) // nobody answered
       }
-      L.hit(k)
+      L.hit(tree.id, k)
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && live.current.planting) live.current.onStopPlanting()
     }
 
     const resize = () => {
-      layer.resize()
+      grid.resize()
+      for (const l of layers.values()) l.resize()
       start()
     }
     const ro = new ResizeObserver(resize)

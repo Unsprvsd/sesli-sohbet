@@ -1,18 +1,18 @@
-// The shared tree of the main screen. No server: every browser keeps the tree (localStorage) and
-// sends it when people come (lobby action 'gull', type tr-state). Clicks work like the animals:
+// The shared trees of the main screen. No server: every browser keeps them (localStorage) and
+// sends them when people come (lobby action 'gull', type tr-state, one message per tree). Clicks work like the animals:
 // tr-hit -> the leader decides -> tr-caught (who got it). No answer in 2 s: the click counts.
 // `gone` = ids of trees that were cut: a friend who was away must not bring an old tree back.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GullListener, GullMsg } from '../lobby'
-import { CUT, CUT_POINTS, FRUIT_POINTS, SEED_COST, ageOf, canTake, isReady, keepsFirst, mergeReady, newTree, nextReady, type Tree } from './tree'
+import { CUT, CUT_POINTS, FRUIT_POINTS, MAX_TREES, ageOf, canTake, freeX, isReady, mergeReady, newTree, nextReady, seedCost, youngest, type Tree } from './tree'
 
 const LEADER_TIMEOUT = 2000
 /** after this long here, my own age of the tree counts (before: the one of the others) */
 const NEWCOMER_MS = 20_000
 const MAX_GONE = 20
 
-type Saved = { tree: Tree | null; gone: string[] }
+type Saved = { trees: Tree[]; gone: string[] }
 /** something to show: a fruit was picked (k) or the tree was cut (k = CUT) */
 export type TreeEvent = { tree: Tree; k: number; uid: string }
 
@@ -30,11 +30,10 @@ function load(key: string): Saved {
   try {
     const v = JSON.parse(localStorage.getItem(key) || 'null') as Saved | null
     const gone = Array.isArray(v?.gone) ? v.gone.filter((s) => typeof s === 'string').slice(-MAX_GONE) : []
-    const t = v?.tree
-    const ok = t && typeof t.id === 'string' && [t.seed, t.x, t.born].every(Number.isFinite) && isReady(t.ready)
-    return { tree: ok ? t : null, gone }
+    const ok = (t: Tree) => t && typeof t.id === 'string' && [t.seed, t.x, t.born].every(Number.isFinite) && isReady(t.ready)
+    return { trees: Array.isArray(v?.trees) ? v.trees.filter(ok).slice(0, MAX_TREES) : [], gone }
   } catch {
-    return { tree: null, gone: [] }
+    return { trees: [], gone: [] }
   }
 }
 
@@ -45,14 +44,15 @@ export function useTree(a: Args) {
   const live = useRef(a)
   live.current = a
   const since = useRef(Date.now())
-  const synced = useRef(false)
+  /** trees whose age I do not take from others any more */
+  const synced = useRef(new Set<string>())
   /** fruits / trees already given to someone */
   const taken = useRef(new Set<string>())
   const events = useRef(new Set<(e: TreeEvent) => void>())
 
   const save = useCallback(
-    (tree: Tree | null, gone = ref.current.gone) => {
-      const v = { tree, gone: gone.slice(-MAX_GONE) }
+    (trees: Tree[], gone = ref.current.gone) => {
+      const v = { trees, gone: gone.slice(-MAX_GONE) }
       ref.current = v
       setSaved(v)
       try {
@@ -65,13 +65,11 @@ export function useTree(a: Args) {
   )
 
   const sendState = useCallback(() => {
-    const { tree, gone } = ref.current
-    if (!tree && !gone.length) return
-    live.current.sendGull({
-      t: 'tr-state', gone,
-      id: tree?.id ?? '', seed: tree?.seed ?? 0, x: tree?.x ?? 0, ready: tree?.ready ?? [],
-      age: tree ? Math.round(ageOf(tree, Date.now()) * 10) / 10 : 0,
-    })
+    const { trees, gone } = ref.current
+    const { sendGull } = live.current
+    for (const { id, seed, x, ready, born } of trees)
+      sendGull({ t: 'tr-state', gone, id, seed, x, ready, age: Math.round(Math.max(0, Date.now() - born) / 100) / 10 })
+    if (!trees.length && gone.length) sendGull({ t: 'tr-state', gone, id: '', seed: 0, x: 0, ready: [], age: 0 })
   }, [])
   // an answer to someone with an old tree: a little later, once
   const answerTimer = useRef(0)
@@ -93,10 +91,10 @@ export function useTree(a: Args) {
       const mark = `${id}:${k}:${k === CUT ? 0 : f}`
       if (taken.current.has(mark)) return
       taken.current.add(mark)
-      const { tree, gone } = ref.current
-      const here = tree?.id === id ? tree : null
-      if (k === CUT) save(here ? null : tree, gone.includes(id) ? gone : [...gone, id])
-      else if (here) save({ ...here, ready: here.ready.map((v, i) => (i === k ? Math.max(v, r) : v)) })
+      const { trees, gone } = ref.current
+      const here = trees.find((t) => t.id === id)
+      if (k === CUT) save(trees.filter((t) => t !== here), gone.includes(id) ? gone : [...gone, id])
+      else if (here) save(trees.map((t) => (t === here ? { ...t, ready: t.ready.map((v, i) => (i === k ? Math.max(v, r) : v)) } : t)))
       if (here) for (const fn of events.current) fn({ tree: here, k, uid })
       if (uid && uid === live.current.selfId) live.current.addScore(k === CUT ? CUT_POINTS : FRUIT_POINTS)
     },
@@ -106,9 +104,9 @@ export function useTree(a: Args) {
   /** check a click and tell everyone who got it */
   const decide = useCallback(
     (id: string, k: number, f: number, uid: string) => {
-      const { tree } = ref.current
+      const tree = ref.current.trees.find((t) => t.id === id)
       const now = Date.now()
-      if (!tree || tree.id !== id || !canTake(tree, k, f, ageOf(tree, now))) return
+      if (!tree || !canTake(tree, k, f, ageOf(tree, now))) return
       const r = k === CUT ? 0 : nextReady(tree, k, ageOf(tree, now))
       live.current.sendGull({ t: 'tr-caught', id, uid, k, f, r })
       give(id, k, f, r, uid)
@@ -116,13 +114,12 @@ export function useTree(a: Args) {
     [give],
   )
 
-  /** I clicked the fruit at place k (or CUT) */
+  /** I clicked the fruit at place k (or CUT) of tree `id` */
   const hit = useCallback(
-    (k: number) => {
-      const { tree } = ref.current
+    (id: string, k: number) => {
+      const tree = ref.current.trees.find((t) => t.id === id)
       const L = live.current
       if (!tree || !L.selfId) return
-      const { id } = tree
       const f = k === CUT ? 0 : tree.ready[k]
       if (L.isLeader) return decide(id, k, f, L.selfId)
       L.sendGull({ t: 'tr-hit', id, k, f })
@@ -136,11 +133,14 @@ export function useTree(a: Args) {
 
   const plant = useCallback(
     (x: number) => {
-      if (ref.current.tree) return false
+      const { trees } = ref.current
+      if (trees.length >= MAX_TREES) return false
       const id = 't' + Math.random().toString(36).slice(2, 12)
-      synced.current = true
-      live.current.addScore(-SEED_COST)
-      save(newTree(id, Math.floor(Math.random() * 4294967296), Math.round(x * 1000) / 1000, Date.now()))
+      synced.current.add(id)
+      const paid = seedCost(trees.length)
+      live.current.addScore(-paid)
+      const at = Math.round(freeX(x, trees.map((t) => t.x)) * 1000) / 1000
+      save([...trees, newTree(id, Math.floor(Math.random() * 4294967296), at, Date.now(), paid)])
       sendState()
       return true
     },
@@ -154,44 +154,43 @@ export function useTree(a: Args) {
           if (live.current.isLeader) decide(msg.id, msg.k, msg.f, from)
         } else if (msg.t === 'tr-caught') give(msg.id, msg.k, msg.f, msg.r, msg.uid)
         else if (msg.t === 'tr-state') {
-          let { tree, gone } = ref.current
+          let { trees, gone } = ref.current
           const now = Date.now()
-          const theirs: Tree = { id: msg.id, seed: msg.seed, x: msg.x, born: now - msg.age * 1000, ready: msg.ready }
+          const known = trees.find((t) => t.id === msg.id)
           if (msg.id && gone.includes(msg.id)) answer() // they still have a tree that was cut
-          else if (msg.id && !tree) {
-            tree = theirs
-            synced.current = true
-          } else if (msg.id && tree && tree.id === msg.id) {
-            tree = { ...tree, ready: mergeReady(tree.ready, msg.ready) }
+          else if (known) {
             // I just came: the others know its age better (my PC clock may have been changed)
-            if (!synced.current && now - since.current < NEWCOMER_MS) tree.born = theirs.born
-            synced.current = true
-          } else if (msg.id && tree) {
-            // two trees: the older one stays, the other seed is paid back
-            const mineStays = keepsFirst({ id: tree.id, age: ageOf(tree, now) }, { id: msg.id, age: msg.age })
-            gone = [...gone, mineStays ? msg.id : tree.id]
-            if (mineStays) answer()
-            else {
-              if (tree.mine) live.current.addScore(SEED_COST)
-              tree = theirs
+            const learn = !synced.current.has(msg.id) && now - since.current < NEWCOMER_MS
+            synced.current.add(msg.id)
+            const born = learn ? now - msg.age * 1000 : known.born
+            trees = trees.map((t) => (t === known ? { ...t, born, ready: mergeReady(t.ready, msg.ready) } : t))
+          } else if (msg.id) {
+            synced.current.add(msg.id)
+            trees = [...trees, { id: msg.id, seed: msg.seed, x: msg.x, born: now - msg.age * 1000, ready: msg.ready }]
+            if (trees.length > MAX_TREES) {
+              // one too many: the youngest goes, its seed is paid back to whoever planted it
+              const { id } = youngest(trees.map((t) => ({ id: t.id, age: ageOf(t, now) })))
+              const back = trees.find((t) => t.id === id)?.paid
+              if (back) live.current.addScore(back)
+              trees = trees.filter((t) => t.id !== id)
+              gone = [...gone, id]
+              if (id === msg.id) answer()
             }
           }
           gone = [...new Set([...gone, ...msg.gone])]
-          if (tree && gone.includes(tree.id)) tree = null
-          save(tree, gone)
+          save(trees.filter((t) => !gone.includes(t.id)), gone)
         }
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [a.onGull, decide, give, answer, save],
   )
 
-  // dev only: tests make the tree older
+  // dev only: tests make the trees older
   if (import.meta.env.DEV)
     (window as unknown as { __tree?: object }).__tree = {
       get: () => ref.current,
       older: (s: number) => {
-        const { tree } = ref.current
-        if (tree) save({ ...tree, born: tree.born - s * 1000 })
+        save(ref.current.trees.map((t) => ({ ...t, born: t.born - s * 1000 })))
       },
     }
 
@@ -200,5 +199,5 @@ export function useTree(a: Args) {
     return () => void events.current.delete(fn)
   }, [])
 
-  return { tree: saved.tree, hit, plant, onEvent }
+  return { trees: saved.trees, hit, plant, onEvent }
 }

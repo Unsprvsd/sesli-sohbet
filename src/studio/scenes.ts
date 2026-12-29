@@ -1164,7 +1164,7 @@ export const SCENES: Scene[] = [
   {
     id: 'tree',
     name: 'tree (from a seed)',
-    where: 'main screen: bought as a seed (2 points), one for everyone; ripe fruit +1, cutting the shining tree +25',
+    where: 'main screen: bought as a seed (2 / 5 / 15 points), at most 3 at once, shared; ripe fruit +1, cutting the shining tree +25',
     note: 'Click a fruit to pick it, click the foot of the grown tree to cut it. Growing time, fruits and points are rules, not looks: src/tree/tree.ts. Shine + sparkles = scene "spider".',
     settings: TREE,
     knobs: [
