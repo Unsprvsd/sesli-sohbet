@@ -1,6 +1,6 @@
 // node --import ./tools/ts-paths.mjs tools/test-goose.mjs : the rules of the golden goose
 import assert from 'node:assert/strict'
-import { EGGS, STEP_S, canTake, eggAt, newGoose, nextEgg, poseAt, sitting } from '../src/goose/goose.ts'
+import { EGGS, STEP_S, canTake, eggAt, newGoose, nextEgg, mergeNext, poseAt, sitting, waitS } from '../src/goose/goose.ts'
 import { CUT } from '../src/tree/tree.ts'
 let eggs = 0
 for (let seed = 1; seed <= 100; seed++) {
@@ -31,4 +31,14 @@ for (let seed = 1; seed <= 100; seed++) {
   assert.ok(canTake(g, CUT, 0, 1))
 }
 console.log('eggs per hour, always picking:', (eggs / 200).toFixed(1))
+// the wait: always 1-8 hours, spread out, the same for everyone
+const waits = Array.from({ length: 5000 }, (_, i) => waitS('g' + (i * 7919).toString(36)) / 3600)
+assert.ok(waits.every((h) => h >= 1 && h <= 8))
+for (let h = 1; h < 8; h++) assert.ok(waits.filter((w) => w >= h && w < h + 1).length > 500, `hour ${h} is possible`)
+assert.equal(waitS('gabc'), waitS('gabc'))
+console.log('hours until the next goose: average', (waits.reduce((a, b) => a + b) / waits.length).toFixed(1))
+// a newcomer believes the others, an old countdown never wins
+assert.deepEqual(mergeNext({ n: 0, at: 900 }, { n: 3, at: 5000 }), { n: 3, at: 5000 })
+assert.deepEqual(mergeNext({ n: 3, at: 5000 }, { n: 2, at: 10 }), { n: 3, at: 5000 })
+assert.deepEqual(mergeNext({ n: 3, at: 5000 }, { n: 3, at: 4000 }), { n: 3, at: 4000 })
 console.log('goose ok')

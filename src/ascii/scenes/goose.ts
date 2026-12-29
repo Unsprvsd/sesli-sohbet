@@ -42,8 +42,11 @@ const smooth = (v: number) => {
 }
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const grey = (v: number) => `rgb(${Math.round(v * 255)},${Math.round(v * 255)},${Math.round(v * 255)})`
-const WALK_STEPS = 12
-const POSE_STEPS = 6
+/** pictures per double step / per movement of the neck or of sitting down: many = smooth */
+const WALK_STEPS = 96
+const POSE_STEPS = 24
+/** pictures kept (they are made once, when they are needed first) */
+const MAX_PICS = 600
 
 /** The goose in white, looking right. 1 = its height, feet at (0, 0), up = negative.
  *  walk 0..1 = part of the step (-1 = stands), down 0..1 = head to the ground, sit 0..1. */
@@ -227,7 +230,7 @@ export class GooseLayer {
     g.shadowBlur = glow * dpr
     m.convert(ictx.getImageData(0, 0, ink.width, ink.height).data, bw, bh).forEach((t, r) => t.trim() && g.fillText(t, pad, pad + r * lineH))
     const p = { cv, x: -cl * cellW - pad, y: -u * lineH - pad, w: cv.width / dpr, h: cv.height / dpr }
-    if (this.pics.size > 200) this.pics.clear()
+    if (this.pics.size > MAX_PICS) this.pics.clear()
     this.pics.set(name, p)
     return p
   }
@@ -312,7 +315,7 @@ export class GooseLayer {
       this.lastX = x
       const sit = Math.round(sitting(goose, age) * POSE_STEPS) / POSE_STEPS
       // standing: now and then the head goes down to look for food
-      const eat = p.walking || sit > 0 || still ? 0 : smooth(p.still - 0.4) * smooth(Math.sin(p.still * 0.9 + p.step) * 2.4 - 0.9) * (0.93 + 0.07 * Math.sin(this.t * 9))
+      const eat = p.walking || sit > 0 || still ? 0 : smooth(p.still - 0.4) * smooth(Math.sin(p.still * 0.9 + p.step) * 2.4 - 0.9) * (0.92 + 0.08 * Math.sin(this.t * 7))
       const down = Math.round(eat * POSE_STEPS) / POSE_STEPS
       const walk = p.walking && !still ? Math.floor(((this.walked / (s * S.stride * 2)) % 1) * WALK_STEPS) / WALK_STEPS : -1
       put(
@@ -334,6 +337,7 @@ export class GooseLayer {
       if (!still) this.sparkles.update(Math.min(dt, 0.5), true, x, place.bottom - s * 0.5, s * 0.6, this.H)
     } else {
       this.lastX = NaN
+      if (!this.feathers.length && this.pics.size) this.repaint() // gone: free the memory
       if (!still) this.sparkles.update(Math.min(dt, 0.5), false, 0, 0, 0, this.H)
     }
     if (!still) this.sparkles.draw(ctx, this.font, S.eggColor)
@@ -365,7 +369,7 @@ export class GooseLayer {
 /** One goose for the studio: eggs every few seconds, picking and cutting (no points). */
 export function startGoose(canvas: HTMLCanvasElement) {
   const layer = new GooseLayer(canvas)
-  let raf = 0, last = performance.now(), seen = 0, age = 0, speed = 1
+  let raf = 0, last = performance.now(), seen = 0, knobs = '', age = 0, speed = 1
   const fresh = () => {
     layer.goose = newGoose('studio', Math.floor(Math.random() * 4294967296), 0)
     age = 30
@@ -377,9 +381,11 @@ export function startGoose(canvas: HTMLCanvasElement) {
     const dt = Math.min(0.1, (now - last) / 1000)
     last = now
     age += dt * speed
-    if (now - seen > 400) {
+    if (now - seen > 150) {
       seen = now
-      layer.repaint() // the knobs may have changed
+      const k = JSON.stringify(GOOSE)
+      if (k !== knobs) layer.repaint() // a knob was moved
+      knobs = k
     }
     canvas.getContext('2d')!.clearRect(0, 0, layer.W, layer.H)
     layer.draw(dt, age, { left: 0, right: layer.W, bottom: layer.H - 1, height: layer.H })

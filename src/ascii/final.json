@@ -1,6 +1,22 @@
 {
   "tree": {},
-  "goose": {},
+  "goose": {
+    "size": 0.135,
+    "color": "#d8d8d8",
+    "glow": 0,
+    "bodyInk": 0.62,
+    "wingInk": 0.32,
+    "neckInk": 0.85,
+    "stride": 0.3,
+    "eggSize": 0.036,
+    "eggColor": "#f2c94c",
+    "eggGlow": 7,
+    "fontSize": 5,
+    "letters": " .,:;'\"`^-_~=+*<>/\\|()[]{}!?#%@&$",
+    "contrast": 1.8,
+    "minInk": 0.06,
+    "feathers": 34
+  },
   "audio-flock": {},
   "audio-gift": {
     "from": 0,

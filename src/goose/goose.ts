@@ -6,8 +6,8 @@
 import { seededRandom } from '../seagull/random'
 import { CUT, type Tree } from '../tree/tree'
 
-/** the leader's browser tries once a minute; about one goose in 8 hours with someone online */
-export const CHANCE_PER_MIN = 1 / 480
+/** the next goose comes this long after the last one was cut: never earlier, never later (s) */
+export const WAIT_S = [3600, 8 * 3600]
 export const EGG_POINTS = 2
 export const CUT_POINTS = 50
 /** at most this many eggs lie around (then it waits until one is taken) */
@@ -23,6 +23,20 @@ const MAX_WALK_S = 17
 const SPEED = 0.03
 
 const gap = (rnd: () => number) => GAP_STEPS[0] + Math.floor(rnd() * (GAP_STEPS[1] - GAP_STEPS[0] + 1))
+
+/** How long until the next goose. After a cut the dead goose's id decides: the same for everyone. */
+export function waitS(id: string): number {
+  let h = 7
+  for (const c of id) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0
+  return Math.round(WAIT_S[0] + seededRandom(h)() * (WAIT_S[1] - WAIT_S[0]))
+}
+
+/** the countdown: n = geese cut so far on this server, at = local clock (ms) when the next one comes */
+export type Next = { n: number; at: number }
+/** What to believe when someone tells theirs: more geese cut = newer; the same = the earlier one
+ *  (somebody who just came started a fresh countdown). */
+export const mergeNext = (mine: Next | null, theirs: Next): Next =>
+  !mine || theirs.n > mine.n || (theirs.n === mine.n && theirs.at < mine.at) ? theirs : mine
 
 export function newGoose(id: string, seed: number, now: number): Tree {
   const rnd = seededRandom(seed ^ 0xe66)

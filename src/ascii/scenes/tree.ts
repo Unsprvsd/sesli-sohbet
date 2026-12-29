@@ -560,7 +560,7 @@ const disc = (h: CanvasRenderingContext2D, x: number, y: number, r: number) => {
 /** One tree for the studio: any age, time lapse, picking and cutting (no points). */
 export function startTree(canvas: HTMLCanvasElement) {
   const layer = new TreeLayer(canvas)
-  let raf = 0, last = performance.now(), age = GROW_S * 0.6, fast = 0, seen = 0
+  let raf = 0, last = performance.now(), age = GROW_S * 0.6, fast = 0, seen = 0, knobs = ''
   const fresh = () => {
     layer.tree = newTree('studio', Math.floor(Math.random() * 4294967296), 0.5, 0)
   }
@@ -573,7 +573,9 @@ export function startTree(canvas: HTMLCanvasElement) {
     if (fast && age > GROW_S + 5) fast = 0
     if (now - seen > 150) {
       seen = now
-      layer.repaint() // the knobs may have changed
+      const k = JSON.stringify(TREE)
+      if (k !== knobs) layer.repaint() // a knob was moved
+      knobs = k
     }
     canvas.getContext('2d')!.clearRect(0, 0, layer.W, layer.H)
     layer.draw(dt, age, { left: 0, right: layer.W, bottom: layer.H - 1, height: layer.H })
