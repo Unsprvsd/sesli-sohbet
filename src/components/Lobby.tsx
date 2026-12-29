@@ -23,6 +23,8 @@ import { useSameDeviceTabs } from '../sameDevice'
 import AsciiStream from './AsciiStream'
 import AsciiSeagulls from './AsciiSeagulls'
 import AsciiTree from './AsciiTree'
+import AsciiGoose from './AsciiGoose'
+import { useGoose } from '../goose/useGoose'
 import { useTree } from '../tree/useTree'
 import { MAX_TREES, seedCost } from '../tree/tree'
 import AsciiSpider from './AsciiSpider'
@@ -592,6 +594,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
   // --- the shared trees on the main screen (src/tree/) ---------------------
   const forest = useTree({ srv, selfId, isLeader: !!selfId && gullLeader === selfId, peopleKey, sendGull, onGull, addScore })
+  const goose = useGoose({ srv, selfId, isLeader: !!selfId && gullLeader === selfId, peopleKey, sendGull, onGull, addScore })
   const seedPrice = seedCost(forest.trees.length)
   const [planting, setPlanting] = useState(false)
   const stopPlanting = useCallback(() => setPlanting(false), [])
@@ -1258,6 +1261,16 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         onGull={onGull}
         nameOf={nameOf}
         onCaught={onGullCaught}
+      />
+      {/* before the tree: its clicks come first */}
+      <AsciiGoose
+        goose={goose.goose}
+        show={middleFree}
+        busy={planting}
+        hit={goose.hit}
+        onEvent={goose.onEvent}
+        selfId={selfId}
+        nameOf={nameOf}
       />
       <AsciiTree
         trees={forest.trees}

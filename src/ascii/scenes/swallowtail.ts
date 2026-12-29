@@ -121,7 +121,7 @@ export class Sparkles {
     }
   }
 
-  draw(ctx: CanvasRenderingContext2D, font: string) {
+  draw(ctx: CanvasRenderingContext2D, font: string, color = SPIDER.sparkColor) {
     const S = SPIDER
     if (!this.list.length) return
     ctx.save()
@@ -130,7 +130,7 @@ export class Sparkles {
       const a = Math.min(1, t * 6) * (1 - t) * (0.55 + 0.45 * Math.sin(p.age * p.tw))
       if (a <= 0.02) continue
       ctx.globalAlpha = a
-      const l = sprite(p.ch, S.sparkSize, font, S.sparkColor, S.sparkGlow)
+      const l = sprite(p.ch, S.sparkSize, font, color, S.sparkGlow)
       ctx.drawImage(l.cv, p.x - l.half, p.y - l.half, l.half * 2, l.half * 2)
     }
     ctx.restore()

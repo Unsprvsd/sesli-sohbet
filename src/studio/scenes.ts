@@ -10,6 +10,7 @@ import { GLOW, startGlow } from '../ascii/scenes/glow'
 import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { CATERPILLAR, startCaterpillar } from '../ascii/scenes/caterpillar'
+import { GOOSE, startGoose } from '../ascii/scenes/goose'
 import { TREE, startTree } from '../ascii/scenes/tree'
 import { SWALLOWTAIL } from '../ascii/scenes/swallowtail'
 import { FISH, startFish } from '../ascii/scenes/fish'
@@ -1195,6 +1196,36 @@ export const SCENES: Scene[] = [
     ],
     mount(canvas) {
       return startTree(canvas)
+    },
+  },
+  {
+    id: 'goose',
+    name: 'golden goose',
+    where: 'main screen: appears very rarely, one for everyone; golden egg +2, cutting the goose +50 (then no more eggs)',
+    note: 'Click an egg to pick it, click the goose to cut it. How often it comes, eggs and points are rules, not looks: src/goose/goose.ts.',
+    settings: GOOSE,
+    knobs: [
+      ...grp('goose',
+        n('size', 'height', 0.06, 0.5, 0.005, 'part of the screen height'),
+        color('color', 'colour'),
+        n('glow', 'glow', 0, 20, 0.5),
+        n('bodyInk', 'body ink', 0, 1, 0.01),
+        n('wingInk', 'wing lines ink', 0, 1, 0.01),
+        n('neckInk', 'neck ink', 0, 1, 0.01),
+        n('stride', 'step length', 0.1, 0.8, 0.01)),
+      ...grp('eggs',
+        n('eggSize', 'size', 0.01, 0.12, 0.002),
+        color('eggColor', 'colour'),
+        n('eggGlow', 'glow', 0, 20, 0.5)),
+      ...grp('letters',
+        n('fontSize', 'letter size', 4, 12, 1),
+        { key: 'letters', label: 'letter set', kind: 'choice', options: { symbols: LETTER_SETS.symbols, mixed: LETTER_SETS.mixed, all: LETTER_SETS.all } },
+        n('contrast', 'edge contrast', 1, 4, 0.1),
+        n('minInk', 'min ink', 0, 0.4, 0.01)),
+      ...grp('when it is cut', n('feathers', 'feathers', 0, 100, 1)),
+    ],
+    mount(canvas) {
+      return startGoose(canvas)
     },
   },
   {

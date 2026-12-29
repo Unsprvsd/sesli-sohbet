@@ -468,6 +468,7 @@ pre.logo {
 .ascii-spider,
 .ascii-butterfly,
 .ascii-caterpillar,
+.ascii-goose,
 .ascii-tree {
   position: fixed;
   inset: 0;
@@ -478,6 +479,10 @@ pre.logo {
 }
 
 /* the pointer is over a ripe fruit / the foot of the grown tree, or holds a seed */
+.ascii-tree {
+  z-index: -2; /* the goose walks in front of the trees */
+}
+.on-goose .stage,
 .on-tree .stage {
   cursor: pointer;
 }

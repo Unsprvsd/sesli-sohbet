@@ -4,6 +4,7 @@ import { drawCatchWaves } from '../seagull/render'
 import { SETTINGS, type Wave } from '../seagull'
 import { CUT, CUT_POINTS, FRUIT_POINTS, ageOf, freeX, type Tree } from '../tree/tree'
 import type { TreeEvent } from '../tree/useTree'
+import { isFree } from './freeSpot'
 
 type Props = {
   trees: Tree[]
@@ -19,8 +20,6 @@ type Props = {
   nameOf: (uid: string) => string
 }
 
-/** the empty part of the middle: only there a click reaches the tree (never through a panel) */
-const isFree = (t: EventTarget | null) => t instanceof Element && (t.matches('.stage, .content, .layout') || !!t.closest('.idle'))
 
 /**
  * The shared trees on the main screen: they stand on the line of the text chat, BEHIND everything.

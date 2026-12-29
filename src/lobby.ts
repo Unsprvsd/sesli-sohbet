@@ -63,6 +63,7 @@ export type Presence = {
  * points (a spider at its corner web is worth more)
  * bf-spawn / bf-hit / bf-caught - the same for the ASCII butterfly
  * ct-spawn / ct-hit / ct-caught - the same for the caterpillar (and the butterfly from its cocoon, worth more)
+ * (go-state / go-hit / go-caught: the same for the golden goose, src/goose/)
  * tr-state / tr-hit / tr-caught - the shared tree (src/tree/): the tree I know (age in seconds, `ready` per
  *          fruit place, `gone` = cut trees) / clicked fruit `f` at place k (k = -1: cut it) / who got it (r = next fruit)
  * flock  - someone bought a seagull flock (id + seed; its gulls are caught with 'hit' / 'caught' like any other)
@@ -75,9 +76,9 @@ export type GullMsg =
   | { t: 'spawn' | 'sp-spawn' | 'bf-spawn' | 'ct-spawn' | 'flock'; id: string; seed: number; age?: number }
   | { t: 'hit' | 'sp-hit' | 'bf-hit' | 'ct-hit'; id: string; x: number; y: number }
   | { t: 'caught' | 'sp-caught' | 'bf-caught' | 'ct-caught'; id: string; uid: string; x: number; y: number; n?: number }
-  | { t: 'tr-state'; id: string; seed: number; x: number; age: number; ready: number[]; gone: string[] }
-  | { t: 'tr-hit'; id: string; k: number; f: number }
-  | { t: 'tr-caught'; id: string; uid: string; k: number; f: number; r: number }
+  | { t: 'tr-state' | 'go-state'; id: string; seed: number; x: number; age: number; ready: number[]; gone: string[] }
+  | { t: 'tr-hit' | 'go-hit'; id: string; k: number; f: number }
+  | { t: 'tr-caught' | 'go-caught'; id: string; uid: string; k: number; f: number; r: number }
   | { t: 'shut'; id: string; uid: string }
   | { t: 'gift'; id: string; uid: string; amount: number }
   | { t: 'loud'; id: string; y: number; p: number; r?: string }
@@ -94,12 +95,12 @@ function isGullMsg(m: unknown): m is GullMsg {
   if (x.t === 'hit' || x.t === 'sp-hit' || x.t === 'bf-hit' || x.t === 'ct-hit') return num(x.x) && num(x.y)
   if (x.t === 'loud') return (x.r === undefined || (typeof x.r === 'string' && x.r.length <= 64)) && num(x.y) && (x.y as number) >= 0 && (x.y as number) <= 1 && num(x.p) && (x.p as number) >= 0 && (x.p as number) <= 2
   const whole = (v: unknown, a: number, b: number) => Number.isInteger(v) && (v as number) >= a && (v as number) <= b
-  if (x.t === 'tr-state')
+  if (x.t === 'tr-state' || x.t === 'go-state')
     return num(x.seed) && num(x.x) && (x.x as number) >= 0 && (x.x as number) <= 1 && num(x.age) && (x.age as number) >= 0 && (x.age as number) <= 1e9 &&
       (x.id === '' || isReady(x.ready)) && Array.isArray(x.gone) && x.gone.length <= 20 && x.gone.every((g) => typeof g === 'string' && g.length <= 16)
-  if (x.t === 'tr-hit' || x.t === 'tr-caught')
+  if (x.t === 'tr-hit' || x.t === 'tr-caught' || x.t === 'go-hit' || x.t === 'go-caught')
     return whole(x.k, -1, SLOTS - 1) && whole(x.f, 0, 1e9) &&
-      (x.t === 'tr-hit' || (typeof x.uid === 'string' && x.uid.length <= 128 && whole(x.r, 0, 1e9)))
+      (x.t === 'tr-hit' || x.t === 'go-hit' || (typeof x.uid === 'string' && x.uid.length <= 128 && whole(x.r, 0, 1e9)))
   if (x.t === 'shut') return typeof x.uid === 'string' && x.uid.length <= 128
   if (x.t === 'gift')
     return typeof x.uid === 'string' && x.uid.length <= 128 && Number.isInteger(x.amount) && (x.amount as number) >= 1 && (x.amount as number) <= 100000
