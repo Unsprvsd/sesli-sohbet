@@ -49,6 +49,9 @@ export default function AsciiTree(p: Props) {
     let place: Place = { left: 0, right: 1, bottom: 1, height: 1 }
     let raf = 0
     let last = 0
+    let measured = 0
+    let dirty = true
+    const ctx = canvas.getContext('2d')!
 
     const stage = () => canvas.parentElement?.querySelector('.stage') ?? null
     const measure = () => {
@@ -63,7 +66,10 @@ export default function AsciiTree(p: Props) {
       const { trees } = live.current
       for (const [id, l] of layers) {
         l.tree = trees.find((t) => t.id === id) ?? null
-        if (!l.busy) layers.delete(id)
+        if (!l.busy) {
+          layers.delete(id)
+          dirty = true // its last picture is still there
+        }
       }
       for (const t of trees)
         if (!layers.has(t.id)) {
@@ -96,7 +102,6 @@ export default function AsciiTree(p: Props) {
       const L = live.current
       const dt = Math.min(0.25, (now - last) / 1000)
       last = now
-      const ctx = canvas.getContext('2d')!
       sync()
       waves.forEach((w) => (w.age += dt))
       waves = waves.filter((w) => w.age < SETTINGS.catch.wave.duration)
@@ -108,8 +113,18 @@ export default function AsciiTree(p: Props) {
         return
       }
       raf = requestAnimationFrame(loop)
-      measure()
-      ctx.clearRect(0, 0, grid.W, grid.H)
+      if (now - measured > 100) {
+        measured = now
+        const { left, right, bottom, height } = place
+        measure()
+        if (left !== place.left || right !== place.right || bottom !== place.bottom || height !== place.height) dirty = true
+        // asking the page for places is slow: not on every frame
+      }
+      // only clear what was drawn: the trees' own places, or everything after waves / a seed in the hand
+      const more = waves.length > 0 || L.planting
+      if (more || dirty) ctx.clearRect(0, 0, grid.W, grid.H)
+      else for (const l of layers.values()) l.clear()
+      dirty = more
       for (const l of layers.values()) l.draw(dt, l.tree ? ageOf(l.tree, Date.now()) : 0, place, still)
       drawCatchWaves(ctx, waves, { ...grid, font: grid.font, fontSize: TREE.fontSize })
       if (L.planting && pointer) {
@@ -123,6 +138,8 @@ export default function AsciiTree(p: Props) {
     const start = () => {
       if (raf) return
       last = performance.now()
+      measured = 0
+      dirty = true
       raf = requestAnimationFrame(loop)
     }
     wake.current = start
@@ -130,14 +147,13 @@ export default function AsciiTree(p: Props) {
 
     const offEvent = live.current.onEvent(({ tree, k, uid }) => {
       const L = live.current
-      const a = ageOf(tree, Date.now())
       const layer = layers.get(tree.id)
       if (!layer) return
       if (k !== CUT) layer.hidden.delete(k)
       if (!L.show || document.hidden) return
-      const at = layer.spot(tree, a, k)
+      const at = layer.spot(tree, k)
       if (k === CUT) {
-        layer.cut(tree, a)
+        layer.cut(tree)
         at.x += tree.x < 0.5 ? -80 : 80 // beside the trunk, on the side it does not fall to
       }
       waves.push({ x: at.x / (grid.W || 1), y: at.y / (grid.H || 1), age: 0, label: `<${uid === L.selfId ? 'you' : L.nameOf(uid) || '?'}> +${k === CUT ? CUT_POINTS : FRUIT_POINTS}` })

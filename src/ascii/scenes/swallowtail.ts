@@ -67,6 +67,32 @@ export function drawSwallowtail(h: CanvasRenderingContext2D, b: Butterfly, s: nu
   h.restore()
 }
 
+type Sprite = { cv: HTMLCanvasElement; half: number }
+const sprites = new Map<string, Sprite>()
+/** One glowing letter as a small ready picture (its middle = the middle of the letter). Drawing a
+ *  picture is nearly free; a soft light worked out for every letter on every frame is not. */
+export function sprite(ch: string, size: number, font: string, color: string, glow: number, weight = 400): Sprite {
+  const dpr = window.devicePixelRatio || 1
+  const key = [ch, size, font, color, glow, weight, dpr, document.fonts?.status].join('|')
+  let s = sprites.get(key)
+  if (!s) {
+    if (sprites.size > 100) sprites.clear()
+    const half = Math.ceil(size + glow * 1.5)
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = Math.ceil(half * 2 * dpr)
+    const g = cv.getContext('2d')!
+    g.scale(dpr, dpr)
+    g.font = `${weight} ${size}px ${font}`
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillStyle = g.shadowColor = color
+    g.shadowBlur = glow
+    g.fillText(ch, half, half)
+    sprites.set(key, (s = { cv, half }))
+  }
+  return s
+}
+
 /** Sparkles that float off it, the same as at the spider's web. Places in px of my screen. */
 export class Sparkles {
   private list: Spark[] = []
@@ -99,17 +125,13 @@ export class Sparkles {
     const S = SPIDER
     if (!this.list.length) return
     ctx.save()
-    ctx.font = `${S.sparkSize}px ${font}`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillStyle = ctx.shadowColor = S.sparkColor
-    ctx.shadowBlur = S.sparkGlow
     for (const p of this.list) {
       const t = p.age / p.life
       const a = Math.min(1, t * 6) * (1 - t) * (0.55 + 0.45 * Math.sin(p.age * p.tw))
       if (a <= 0.02) continue
       ctx.globalAlpha = a
-      ctx.fillText(p.ch, p.x, p.y)
+      const l = sprite(p.ch, S.sparkSize, font, S.sparkColor, S.sparkGlow)
+      ctx.drawImage(l.cv, p.x - l.half, p.y - l.half, l.half * 2, l.half * 2)
     }
     ctx.restore()
   }
