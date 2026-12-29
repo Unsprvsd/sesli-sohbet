@@ -30,6 +30,9 @@ export const TREE = {
   fruitSize: 0.021, // radius (part of the height)
   fruitColor: '#ffffff',
   fruitGlow: 5, // soft light (px)
+  // ---- the X on the foot: it can be cut now ----
+  markSize: 15, // px, 0 = no X
+  markUp: 0.09, // height above the ground (part of the height)
   // ---- moving ----
   sway: 0.012, // radians per branch
   swaySpeed: 0.7,
@@ -174,6 +177,7 @@ export class TreeLayer {
   private key = ''
   private place: Place = { left: 0, right: 1, bottom: 1, height: 1 }
   private box = { x: 0, y: 0, w: 0, h: 0 } // where pic goes
+  private mark: { x: number; y: number } | null = null // the X, canvas px
   private wait = 0
   private t = 0
   readonly font: string
@@ -305,6 +309,17 @@ export class TreeLayer {
     if (this.falling) ctx.globalAlpha = 1 - clamp((this.falling.t - S.fallTime) / 0.5)
     ctx.drawImage(this.pic, this.box.x, this.box.y, this.box.w, this.box.h)
     ctx.restore()
+    if (this.mark) {
+      ctx.save()
+      ctx.globalAlpha = still ? 1 : 0.7 + 0.3 * Math.sin(this.t * 3)
+      ctx.font = `700 ${S.markSize}px ${this.font}`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = ctx.shadowColor = '#ffffff'
+      ctx.shadowBlur = 5
+      ctx.fillText('X', this.mark.x, this.mark.y)
+      ctx.restore()
+    }
     if (still) return
     this.sparkles.update(Math.min(dt, 0.5), shine > 0 && !this.falling, this.rootX(tree), place.bottom - this.size * 0.6, this.size * 0.42, this.H)
     this.sparkles.draw(ctx, this.font)
@@ -363,11 +378,19 @@ export class TreeLayer {
       const q = clamp(1 - (tree.ready[k] - age) / REGROW_S) // it grows in the last seconds
       if (q > 0.15) fruits.push({ ...this.fruitAt(pose, shape, k, g), q })
     }
+    // the X sits on the trunk (which is not quite straight)
+    const up = S.markUp * U
+    const i = Math.max(1, pose[0].findIndex((q) => q.y <= -up))
+    const p0 = pose[0][i - 1], p1 = pose[0][i]
+    const mx = p0.x + ((p1.x - p0.x) * (up + p0.y)) / (p0.y - p1.y || 1)
+    const marked = isGrown(age) && !fall && S.markSize > 0
+    this.mark = marked ? { x: this.rootX(tree) + mx * s, y: this.place.bottom - up * s } : null
     pass(mixHex(S.color, SPIDER.glowColor, shine), SPIDER.glowBlur * shine, SPIDER.glowColor, () => {
       this.drawTree(shape, pose, g)
       // room around the fruits, so they are easy to see
       ictx.fillStyle = '#000'
       for (const f of fruits) disc(ictx, f.x, f.y, f.r * f.q * 1.75)
+      if (marked) disc(ictx, mx, -up, (S.markSize * 0.62) / s) // a cut in the bark behind the X
       ictx.fillStyle = grey(0.5)
       for (const f of fruits) if (f.q < 1) disc(ictx, f.x, f.y, f.r * f.q)
     })
