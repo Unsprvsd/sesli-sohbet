@@ -8,7 +8,7 @@
 import { applyFinal } from '../tune'
 import { LETTER_SETS, ShapeAscii } from '../shapeAscii'
 import { seededRandom } from '../../seagull/engine'
-import { CUT, GROW_S, REGROW_S, SLOTS, isGrown, isRipe, newTree, nextReady, opensAt, type Tree } from '../../tree/tree'
+import { CUT, GROW_S, SLOTS, firstReady, isGrown, isRipe, newTree, nextReady, type Tree } from '../../tree/tree'
 import { SPIDER, mixHex } from './spider'
 import { Sparkles } from './swallowtail'
 
@@ -101,11 +101,12 @@ class Shape {
     }
     // fruit places: branches that are there in time, as far as possible from the other fruits
     const pose = this.pose(1, 0)
+    const opens = firstReady(seed)
     const end = (i: number) => pose[i][Math.floor(pose[i].length * 0.6)]
     for (let k = 0; k < SLOTS; k++) {
       let best = -1, bestD = -1
       this.branches.forEach((b, i) => {
-        if (b.depth !== 2 || this.slots.includes(i) || b.born > growth(opensAt(k)) - 0.12) return
+        if (b.depth !== 2 || this.slots.includes(i) || b.born > growth(opens[k]) - 0.12) return
         const p = end(i)
         const d = Math.min(300, ...this.slots.map((o) => Math.hypot(end(o).x - p.x, end(o).y - p.y)))
         if (d > bestD) {
@@ -375,7 +376,7 @@ export class TreeLayer {
     const fruits: { x: number; y: number; r: number; q: number }[] = []
     for (let k = 0; k < SLOTS; k++) {
       if (this.hidden.get(k) === tree.ready[k]) continue
-      const q = clamp(1 - (tree.ready[k] - age) / REGROW_S) // it grows in the last seconds
+      const q = clamp(1 - (tree.ready[k] - age) / 45) // it grows in the last seconds
       if (q > 0.15) fruits.push({ ...this.fruitAt(pose, shape, k, g), q })
     }
     // the X sits on the trunk (which is not quite straight)

@@ -5,6 +5,7 @@ import { SHAPE, type P2, type P3 } from './shape'
 import { SHEETS, type ActionKey, type Pose } from './sheets'
 import { SETTINGS, type ScreenSize } from './settings'
 import { ShapeAscii } from '../ascii/shapeAscii'
+import { seededRandom } from './random'
 
 const TAU = Math.PI * 2
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -174,16 +175,7 @@ function bezD(P: P2[], u: number): P2 {
 // =========================== seeded randomness =============================
 // Same seed -> same numbers on every computer -> same flight path everywhere.
 
-export function seededRandom(seed: number) {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
+export { seededRandom }
 
 // ============================ one flying gull ==============================
 
