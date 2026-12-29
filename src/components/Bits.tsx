@@ -94,6 +94,15 @@ export function Birds() {
   )
 }
 
+/** A sprout (shop: tree seed). */
+export function Sprout() {
+  return (
+    <svg className="sprout" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2 14.5h12M8 14.5V7M8 8.5C8 5 5.5 3.5 2.5 3.5C2.5 6.5 4.5 8.5 8 8.5M8 7C8 4 10 2 13.5 2C13.5 5 11.5 7 8 7" />
+    </svg>
+  )
+}
+
 /** thin-line icons of the settings window */
 const SETTING_ICONS = {
   // microphone

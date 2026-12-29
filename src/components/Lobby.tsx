@@ -22,6 +22,9 @@ import {
 import { useSameDeviceTabs } from '../sameDevice'
 import AsciiStream from './AsciiStream'
 import AsciiSeagulls from './AsciiSeagulls'
+import AsciiTree from './AsciiTree'
+import { useTree } from '../tree/useTree'
+import { SEED_COST } from '../tree/tree'
 import AsciiSpider from './AsciiSpider'
 import AsciiButterfly from './AsciiButterfly'
 import AsciiCaterpillar from './AsciiCaterpillar'
@@ -585,6 +588,11 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
   // who is online (changes when someone comes or goes): the spider leader resends live spiders
   const peopleKey = useMemo(() => rawUsers.map((u) => u.id).sort().join(','), [rawUsers])
+
+  // --- the shared tree on the main screen (src/tree/) ----------------------
+  const tree = useTree({ srv, selfId, isLeader: !!selfId && gullLeader === selfId, peopleKey, sendGull, onGull, addScore })
+  const [planting, setPlanting] = useState(false)
+  const stopPlanting = useCallback(() => setPlanting(false), [])
 
   const users = useMemo(
     () => rawUsers.map((u) => (adminIds.has(u.id) ? { ...u, admin: true } : u)),
@@ -1205,6 +1213,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     />
   )
 
+  /** nothing in the middle: only then the tree is shown */
+  const middleFree = !env && !game && !(watchView && !watchMini) && !(previewView && !previewMini)
+
   return (
     <div className="layout">
       <AsciiStream />
@@ -1243,6 +1254,20 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         onGull={onGull}
         nameOf={nameOf}
         onCaught={onGullCaught}
+      />
+      <AsciiTree
+        tree={tree.tree}
+        show={middleFree}
+        planting={planting && middleFree && !tree.tree}
+        onPlant={(x) => {
+          setPlanting(false)
+          if (scoreNowRef.current >= SEED_COST) tree.plant(x)
+        }}
+        onStopPlanting={stopPlanting}
+        hit={tree.hit}
+        onEvent={tree.onEvent}
+        selfId={selfId}
+        nameOf={nameOf}
       />
       <aside className="sidebar">
         <div className="server-name">
@@ -1738,7 +1763,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             />
           )}
 
-          {!myRoom && !watchUid && !env && !game && (
+          {!myRoom && !watchUid && !env && !game && !tree.tree && (
             <div className="idle">
               <pre>{IDLE_ART}</pre>
               <p>Join a voice room on the left, or open a text channel.</p>
@@ -1866,6 +1891,17 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           points={gullScore}
           flockCost={FLOCK_COST}
           onFlock={buyFlock}
+          seed={{
+            price: SEED_COST,
+            whyNot: tree.tree
+              ? 'a tree is growing already'
+              : !middleFree
+                ? 'leave the game first: the tree grows on the main screen'
+                : gullScore < SEED_COST
+                  ? `tree seed: you need ${SEED_COST} points (you have ${gullScore})`
+                  : '',
+            pick: () => setPlanting(true),
+          }}
           antfarm={
             env === 'antfarm'
               ? {

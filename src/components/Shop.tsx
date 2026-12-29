@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Birds } from './Bits'
+import { Birds, Sprout } from './Bits'
 import { MAX_FISH_NAME, type FishKind } from '../aquarium/tank'
 import { cleanName } from '../server'
 
@@ -12,6 +12,8 @@ type Props = {
   flockCost: number
   /** buy a seagull flock (flies over everyone's screen, everybody can catch the gulls) */
   onFlock: () => void
+  /** a seed for the shared tree on the main screen: taken in hand, paid when it is planted */
+  seed: { price: number; whyNot: string; pick: () => void }
   /** set while I am in the ant farm: the panel then sells a queen, food and a boost */
   antfarm?: {
     queen: AntItem
@@ -244,6 +246,19 @@ export default function Shop(p: Props) {
           >
             <Birds />
             <span className="cost">~v~ {p.flockCost}</span>
+          </button>
+          <button
+            className="shop-item"
+            disabled={!!p.seed.whyNot}
+            aria-label="tree seed"
+            title={p.seed.whyNot || 'tree seed: click in the middle to plant it. It grows for everyone and gives fruit; when it shines, cut it at its foot'}
+            onClick={() => {
+              p.seed.pick()
+              setOpen(false)
+            }}
+          >
+            <Sprout />
+            <span className="cost">~v~ {p.seed.price}</span>
           </button>
         </div>
       )}

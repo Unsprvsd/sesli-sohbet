@@ -10,6 +10,7 @@ import { GLOW, startGlow } from '../ascii/scenes/glow'
 import { SPIDER, startSpider } from '../ascii/scenes/spider'
 import { BUTTERFLY, startButterfly } from '../ascii/scenes/butterfly'
 import { CATERPILLAR, startCaterpillar } from '../ascii/scenes/caterpillar'
+import { TREE, startTree } from '../ascii/scenes/tree'
 import { SWALLOWTAIL } from '../ascii/scenes/swallowtail'
 import { FISH, startFish } from '../ascii/scenes/fish'
 import { FISH2, startFish2 } from '../ascii/scenes/fish2'
@@ -1158,6 +1159,40 @@ export const SCENES: Scene[] = [
         stop: () => { run.stop(); mock.remove() },
         actions: { 'new caterpillar': run.newOne, 'to the cocoon': run.toCocoon, 'to the butterfly': run.toButterfly },
       }
+    },
+  },
+  {
+    id: 'tree',
+    name: 'tree (from a seed)',
+    where: 'main screen: bought as a seed (2 points), one for everyone; ripe fruit +1, cutting the shining tree +25',
+    note: 'Click a fruit to pick it, click the foot of the grown tree to cut it. Growing time, fruits and points are rules, not looks: src/tree/tree.ts. Shine + sparkles = scene "spider".',
+    settings: TREE,
+    knobs: [
+      ...grp('tree',
+        n('height', 'height', 0.2, 0.9, 0.01, 'grown, part of the screen height'),
+        n('trunk', 'trunk thickness', 0.01, 0.15, 0.005),
+        n('trunkInk', 'wood ink', 0, 1, 0.01),
+        n('leafInk', 'leaf ink', 0, 1, 0.01),
+        n('leafSize', 'leaf size', 0, 0.1, 0.002),
+        n('leaves', 'leaves per twig', 0, 5, 1)),
+      ...grp('fruit',
+        n('fruitSize', 'size', 0.005, 0.05, 0.001),
+        color('fruitColor', 'colour'),
+        n('fruitGlow', 'glow', 0, 20, 0.5)),
+      ...grp('moving',
+        n('sway', 'sway', 0, 0.06, 0.001),
+        n('swaySpeed', 'sway speed', 0, 3, 0.05),
+        n('fallTime', 'fall time (s)', 0.5, 5, 0.1),
+        n('fps', 'letters per second', 4, 30, 1)),
+      ...grp('letters',
+        color('color', 'colour'),
+        n('fontSize', 'letter size', 4, 12, 1),
+        { key: 'letters', label: 'letter set', kind: 'choice', options: { symbols: LETTER_SETS.symbols, mixed: LETTER_SETS.mixed, all: LETTER_SETS.all } },
+        n('contrast', 'edge contrast', 1, 4, 0.1),
+        n('minInk', 'min ink', 0, 0.4, 0.01)),
+    ],
+    mount(canvas) {
+      return startTree(canvas)
     },
   },
   {

@@ -467,13 +467,19 @@ pre.logo {
 .ascii-gulls,
 .ascii-spider,
 .ascii-butterfly,
-.ascii-caterpillar {
+.ascii-caterpillar,
+.ascii-tree {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
   z-index: -1;
   pointer-events: none;
+}
+
+/* the pointer is over a ripe fruit / the foot of the grown tree, or holds a seed */
+.on-tree .stage {
+  cursor: pointer;
 }
 
 .ascii-gulls,
@@ -1026,6 +1032,16 @@ button.shop-item:disabled {
 
 .shop-item {
   align-items: center;
+}
+
+.shop-item .sprout {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .shop-item .birds {
