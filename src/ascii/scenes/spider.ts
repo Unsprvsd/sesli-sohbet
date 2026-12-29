@@ -258,6 +258,8 @@ export class Spider {
   /** the corner its route ends in (set by buildPath) and its web */
   private corner: { real: P2; c: P2; u: P2; v: P2 } | null = null
   web: Web | null = null
+  /** 0..1: how much it has moved over from the layout's places to its web's places (see screenPos) */
+  onWeb = 0
   private node = 0 // web walking: the crossing it is going to
   private prevNode = -1
   private weaveSpeed = 0
@@ -757,6 +759,7 @@ export class Spider {
   private updateWeb(dt: number, H: number) {
     const S = SPIDER
     const web = this.web!
+    this.onWeb = Math.min(1, this.onWeb + dt / 2)
     this.updateSparks(dt, H)
     if (this.gone) {
       this.fade -= dt / Math.max(0.1, S.webFade)
@@ -1087,7 +1090,24 @@ export class SpiderLayer {
       s.sx = m ? m.x(s.x) : s.x
       s.sy = m ? m.y(s.y) : s.y
       s.sk = m ? m.k : 1
+      if (m && s.web) {
+        // The web hangs on MY corner and never moves; its spider walks on the web, not on the
+        // layout. (Before, the web was drawn around the spider's body: on screens with other
+        // proportions than the reference one the whole web slid along with every step.)
+        const [wx, wy] = this.webPos(s, s.x, s.y)
+        const q = s.onWeb * s.onWeb * (3 - 2 * s.onWeb)
+        s.sx += (wx - s.sx) * q
+        s.sy += (wy - s.sy) * q
+      }
     }
+  }
+
+  /** a place on the spider's web -> my screen: measured from the corner the web hangs in */
+  private webPos(s: Spider, x: number, y: number): P2 {
+    const m = this.ref ? this.map : null
+    if (!m || !s.web) return [x, y]
+    const [cx, cy] = s.web.real
+    return [m.x(cx) + (x - cx) * m.k, m.y(cy) + (y - cy) * m.k]
   }
 
   /** The spider under (x, y) canvas px, if any. */
@@ -1111,6 +1131,13 @@ export class SpiderLayer {
     for (const sp of this.spiders) {
       const rb = sp.box(simH)
       const b = { x0: sp.sx + (rb.x0 - sp.x) * sp.sk, y0: sp.sy + (rb.y0 - sp.y) * sp.sk, x1: sp.sx + (rb.x1 - sp.x) * sp.sk, y1: sp.sy + (rb.y1 - sp.y) * sp.sk }
+      if (sp.web) {
+        const [x0, y0] = this.webPos(sp, rb.x0, rb.y0), [x1, y1] = this.webPos(sp, rb.x1, rb.y1)
+        b.x0 = Math.min(b.x0, x0)
+        b.y0 = Math.min(b.y0, y0)
+        b.x1 = Math.max(b.x1, x1)
+        b.y1 = Math.max(b.y1, y1)
+      }
       const c0 = Math.max(0, Math.floor(b.x0 / cellW)), c1 = Math.min(cols, Math.ceil(b.x1 / cellW))
       const r0 = Math.max(0, Math.floor(b.y0 / lineH)), r1 = Math.min(rows, Math.ceil(b.y1 / lineH))
       const bw = c1 - c0, bh = r1 - r0
@@ -1118,19 +1145,24 @@ export class SpiderLayer {
       hctx.setTransform(1, 0, 0, 1, 0, 0)
       hctx.fillStyle = '#000'
       hctx.fillRect(c0 * sx, r0 * sy, bw * sx, bh * sy)
-      hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
-      // around the body: reference screen -> my screen
-      hctx.translate(sp.sx, sp.sy)
-      hctx.scale(sp.sk, sp.sk)
-      hctx.translate(-sp.x, -sp.y)
+      /** reference screen -> my screen, so that (x, y) lands on (mx, my) */
+      const around = (mx: number, my: number, x: number, y: number) => {
+        hctx.setTransform(sx / cellW, 0, 0, sy / lineH, 0, 0)
+        hctx.translate(mx, my)
+        hctx.scale(sp.sk, sp.sk)
+        hctx.translate(-x, -y)
+      }
       const glow = sp.web?.glow ?? 0
       // glowing spider: draw the web alone first, so we know which letters are the spider's
       let webOnly: Uint8ClampedArray | null = null
-      if (glow > 0) {
+      if (sp.web) {
+        const [cx, cy] = sp.web.real
+        around(...this.webPos(sp, cx, cy), cx, cy)
         sp.draw(hctx, simH, 'web')
-        webOnly = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
-        sp.draw(hctx, simH, 'body')
-      } else sp.draw(hctx, simH)
+        if (glow > 0) webOnly = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
+      }
+      around(sp.sx, sp.sy, sp.x, sp.y)
+      sp.draw(hctx, simH, 'body')
       const data = hctx.getImageData(c0 * sx, r0 * sy, bw * sx, bh * sy).data
       ctx.fillStyle = S.color
       ctx.font = `${S.fontSize}px ${this.font}`
@@ -1184,7 +1216,7 @@ export class SpiderLayer {
           const a = Math.min(1, t * 6) * (1 - t) * (0.55 + 0.45 * Math.sin(p.age * p.tw))
           if (a <= 0.02) continue
           ctx.globalAlpha = base * a
-          ctx.fillText(p.ch, sp.sx + (p.x - sp.x) * sp.sk, sp.sy + (p.y - sp.y) * sp.sk)
+          ctx.fillText(p.ch, ...this.webPos(sp, p.x, p.y))
         }
         ctx.shadowBlur = 0
         ctx.textAlign = 'left'
