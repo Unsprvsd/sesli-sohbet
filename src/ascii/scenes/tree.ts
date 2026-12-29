@@ -20,7 +20,7 @@ export const TREE = {
   leafInk: 0.42,
   leafSize: 0.03, // leaf length (part of the height)
   leaves: 4, // per twig
-  color: '#a8a8a8',
+  color: '#868686', // while it grows (user: 20 % darker than the first version); grown = SPIDER.glowColor
   fontSize: 5,
   lineHeight: 1.15,
   letters: LETTER_SETS.symbols,
