@@ -226,14 +226,19 @@ export class SnitchLayer {
   }
 }
 
-/** studio: one after the other; a click = catch */
-export function startSnitch(canvas: HTMLCanvasElement) {
+/** studio: one after the other; a click = catch. `sound` = as in the app: with it in the air */
+export function startSnitch(canvas: HTMLCanvasElement, sound: { start: () => void; stop: () => void }) {
   const layer = new SnitchLayer(canvas)
   let raf = 0, last = performance.now(), wait = 0.3
-  const again = () => (layer.list = [new Snitch('s', Math.floor(Math.random() * 2 ** 32))])
+  const again = () => {
+    layer.list = [new Snitch('s', Math.floor(Math.random() * 2 ** 32))]
+    sound.start()
+  }
   const down = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect(), hit = layer.hitTest(((e.clientX - r.left) * layer.W) / r.width, ((e.clientY - r.top) * layer.H) / r.height)
-    if (hit) layer.list = []
+    if (!hit) return
+    layer.list = []
+    sound.stop()
   }
   canvas.addEventListener('pointerdown', down)
   const ro = new ResizeObserver(() => layer.resize())
@@ -244,9 +249,11 @@ export function startSnitch(canvas: HTMLCanvasElement) {
     last = now
     if (!layer.list.length && (wait -= dt) <= 0) {
       again()
-      wait = 1.5
+      wait = 2
     }
+    const had = layer.list.length > 0
     layer.update(dt)
+    if (had && !layer.list.length) sound.stop()
     layer.draw()
   }
   raf = requestAnimationFrame(frame)
@@ -254,6 +261,7 @@ export function startSnitch(canvas: HTMLCanvasElement) {
   return {
     stop() {
       cancelAnimationFrame(raf)
+      sound.stop()
       ro.disconnect()
       canvas.removeEventListener('pointerdown', down)
     },

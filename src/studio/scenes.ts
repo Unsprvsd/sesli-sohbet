@@ -70,6 +70,7 @@ import { LUDO, startLudo } from '../ascii/scenes/ludo'
 import { OKEY, startOkey } from '../ascii/scenes/okey'
 import { AVIATOR, startAviator } from '../ascii/scenes/aviator'
 import { CANDLES, startCandles } from '../ascii/scenes/candles'
+import { playSound, stopSound } from '../sounds/play'
 import { SNITCH, startSnitch } from '../ascii/scenes/snitch'
 import { ROULETTE, startRoulette } from '../ascii/scenes/roulette'
 import { ANTNEST, startAntNest } from '../ascii/scenes/antnest'
@@ -1292,7 +1293,7 @@ export const SCENES: Scene[] = [
     id: 'snitch',
     name: 'golden snitch',
     where: 'server screen: very rare, a few seconds, click = +150',
-    note: 'One after the other, so you can look at it. Click it to catch it. Its sound: audio studio, "snitch".',
+    note: 'One after the other, with its sound, exactly as in the app (press "again" once: the browser allows sound only after a click). Click it to catch it. Loudness: audio studio, "snitch".',
     settings: SNITCH,
     knobs: [
       ...grp('flight', pair('stops', 'stops in the air', 1, 20, 1), pair('hang', 'hangs there (s)', 0.05, 2, 0.01), pair('dart', 'from place to place (s)', 0.08, 1, 0.01), n('buzz', 'trembling', 0, 0.03, 0.001)),
@@ -1300,8 +1301,13 @@ export const SCENES: Scene[] = [
       ...grp('look', n('size', 'size with wings', 0.03, 0.2, 0.005), color('gold', 'gold'), color('wing', 'wings'), n('flapHz', 'wing beats / s', 2, 40, 1), n('glow', 'glow (px)', 0, 16, 1), n('trail', 'trail (s)', 0, 0.5, 0.01), n('fontSize', 'letter size', 3, 8, 0.5)),
     ],
     mount(canvas) {
-      const d = startSnitch(canvas)
-      return { stop: d.stop, actions: { again: d.again } }
+      let on = true
+      const d = startSnitch(canvas, { start: () => on && void playSound('snitch', 1, true), stop: () => stopSound('snitch') })
+      const mute = () => {
+        on = !on
+        if (!on) stopSound('snitch')
+      }
+      return { stop: d.stop, actions: { again: d.again, 'sound on / off': mute } }
     },
   },
   {
