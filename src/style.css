@@ -4450,6 +4450,9 @@ button.shop-item:disabled {
   margin-top: 0;
   padding-top: 8px;
 }
+.watch-remote .shop-btn {
+  white-space: nowrap;
+}
 .watch-remote-panel {
   padding-bottom: 10px;
 }
@@ -4497,6 +4500,18 @@ button.shop-item:disabled {
   .tube-view.mini {
     left: 16px;
   }
+}
+.tube-view.mini .screen-head {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tube-view.pulling .screen-head {
+  cursor: grabbing;
+}
+.tube-view.pulling iframe {
+  pointer-events: none; /* the video must not swallow the mouse */
 }
 .watch-get a.btn {
   display: inline-block;

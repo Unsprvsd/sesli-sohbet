@@ -89,7 +89,7 @@ export default function WatchRemote({ watch, keysOff, talkKey }: Props) {
       )}
       <button className={`shop-btn ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} title={s.title}>
         <span>watch party</span>
-        <span className="cost">{s.wait ? 'waiting…' : s.dur ? `${s.playing ? '' : 'paused '}${clock(at)}` : ''}</span>
+        <span className="cost">{s.wait ? 'waiting…' : s.dur ? `${s.playing ? '' : '‖ '}${clock(at)}` : ''}</span>
       </button>
     </div>
   )

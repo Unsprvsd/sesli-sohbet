@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { loadYouTube, type YTPlayer } from '../music/youtube'
 import { Tube } from '../watch/tube'
 import type { Watch } from '../watch/useWatch'
+import { useDragWindow } from './useDragWindow'
 
 type Props = { id: string; watch: Watch; muted: boolean; mini: boolean; onToggleMini: () => void }
 
@@ -14,6 +15,8 @@ export default function TubeView({ id, watch, muted, mini, onToggleMini }: Props
   const player = useRef<YTPlayer | null>(null)
   const [title, setTitle] = useState('')
   const [note, setNote] = useState('loading…')
+  /** the small window can be pulled around by its head */
+  const drag = useDragWindow(box, 'tubePlace', mini)
   const live = useRef({ watch, muted })
   live.current = { watch, muted }
 
@@ -67,8 +70,8 @@ export default function TubeView({ id, watch, muted, mini, onToggleMini }: Props
   }, [muted])
 
   return (
-    <section className={`screen-view tube-view ${mini ? 'mini' : ''}`} ref={box} aria-label="YouTube watch party">
-      <div className="screen-head">
+    <section className={`screen-view tube-view ${mini ? 'mini' : ''} ${drag.pulling ? 'pulling' : ''}`} ref={box} aria-label="YouTube watch party">
+      <div className="screen-head" {...drag.head}>
         <span className="screen-title">
           {title || 'YouTube'}
           {note && <small className="muted"> · {note}</small>}
