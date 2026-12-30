@@ -36,7 +36,12 @@ export function useDragWindow(box: RefObject<HTMLElement | null>, key: string, o
     }
     put()
     window.addEventListener('resize', put)
-    return () => window.removeEventListener('resize', put)
+    const ro = new ResizeObserver(put) // hidden / shown, or the video told its size
+    ro.observe(el)
+    return () => {
+      window.removeEventListener('resize', put)
+      ro.disconnect()
+    }
   }, [box, on, place, free])
 
   // made big while it is pulled
@@ -53,6 +58,8 @@ export function useDragWindow(box: RefObject<HTMLElement | null>, key: string, o
   }
   return {
     pulling: !!pulling,
+    /** somebody moved it: it no longer stands in its usual place */
+    moved: on && !!place,
     head: {
       onPointerDown: (e: PointerEvent<HTMLElement>) => {
         // (the buttons in the head stay buttons)

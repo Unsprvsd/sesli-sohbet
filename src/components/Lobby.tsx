@@ -1236,6 +1236,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       stream={screen}
       muted
       volume={0}
+      placeKey="previewPlace"
       mini={previewMini}
       onToggleMini={() => setPreviewMini((m) => !m)}
     />
@@ -1249,6 +1250,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       stream={voice.screens[watchUid] ?? null}
       muted={deafened}
       volume={volumesById[watchUid] ?? 1}
+      placeKey="screenPlace"
       mini={watchMini}
       onToggleMini={() => setWatchMini((m) => !m)}
       onClose={() => setWatchUid(null)}

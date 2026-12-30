@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useDragWindow } from './useDragWindow'
 
 type Props = {
   /** Text in the head, e.g. "Ali is sharing their screen". */
@@ -8,20 +9,24 @@ type Props = {
   stream: MediaStream | null // null = still connecting
   muted: boolean
   volume: number // 0..1
-  /** Small window docked bottom-right (true) or big in the middle (false). */
+  /** the setting that remembers where the small window was put */
+  placeKey: string
+  /** Small window (bottom right until somebody moves it) or big in the middle (false). */
   mini: boolean
   onToggleMini: () => void
   /** Stop watching. Not given for my own preview (stop sharing is in the sharing bar). */
   onClose?: () => void
 }
 
-/** A shared screen: big in the middle, or as a small window bottom-right. */
-export default function ScreenView({ title, label, stream, muted, volume, mini, onToggleMini, onClose }: Props) {
+/** A shared screen: big in the middle, or as a small window that can be pulled around. */
+export default function ScreenView({ title, label, stream, muted, volume, placeKey, mini, onToggleMini, onClose }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   // small window put away (only the label + Show stay): the video stays in the page, so its sound goes on
   const [hidden, setHidden] = useState(false)
   const away = mini && hidden
+  /** the small window can be pulled around by its head */
+  const drag = useDragWindow(boxRef, placeKey, mini)
 
   useEffect(() => {
     const v = videoRef.current
@@ -64,8 +69,8 @@ export default function ScreenView({ title, label, stream, muted, volume, mini, 
   }
 
   return (
-    <section className={`screen-view ${mini ? 'mini' : ''} ${away ? 'away' : ''}`} ref={boxRef}>
-      <div className="screen-head">
+    <section className={`screen-view ${mini ? 'mini' : ''} ${away ? 'away' : ''} ${drag.moved ? 'moved' : ''} ${drag.pulling ? 'pulling' : ''}`} ref={boxRef}>
+      <div className="screen-head" {...drag.head}>
         <span className="screen-title">
           {!away && <span className="tag live">LIVE</span>} {away ? label : title}
           {got && !mini && <small className="muted"> · {got}</small>}
@@ -77,7 +82,7 @@ export default function ScreenView({ title, label, stream, muted, volume, mini, 
             </button>
           )}
           {!away && (
-            <button onClick={onToggleMini} title={mini ? 'Make it big' : 'Small window bottom-right'}>
+            <button onClick={onToggleMini} title={mini ? 'Make it big' : 'Small window'}>
               {mini ? 'Expand' : 'Minimize'}
             </button>
           )}
