@@ -1,5 +1,5 @@
-// The watch party panel (same place as the music bot): paste a link, play / pause / jump for
-// everyone, who is watching. YouTube plays inside the app (TubeView.tsx); other sites play in
+// The watch party panel (same place as the music bot): paste a link, who is
+// watching, end it. Pause / jump: WatchRemote.tsx. YouTube plays inside the app (TubeView.tsx); other sites play in
 // their own tab and need our extension (extension/), so its steps open only for those.
 import { useEffect, useState } from 'react'
 import type { OnlineUser } from '../lobby'
@@ -18,8 +18,6 @@ export default function WatchBox({ roomName, watch, users, onClose }: { roomName
   const { state: s, pos } = watch
   const [link, setLink] = useState('')
   const [bad, setBad] = useState(false)
-  /** the bar while I drag it */
-  const [drag, setDrag] = useState<number | null>(null)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -37,11 +35,6 @@ export default function WatchBox({ roomName, watch, users, onClose }: { roomName
   const openIt = () => {
     watch.open()
     if (!watch.needsExt && !watch.mine) onClose()
-  }
-
-  const drop = () => {
-    if (drag !== null) watch.act({ pos: drag, jump: true })
-    setDrag(null)
   }
 
   return (
@@ -90,35 +83,12 @@ export default function WatchBox({ roomName, watch, users, onClose }: { roomName
             {s.title}
           </div>
           <small className="muted">
-            {s.dur ? `${clock(drag ?? pos)} / ${clock(s.dur)}` : 'open the film'}
+            {s.dur ? `${clock(pos)} / ${clock(s.dur)}` : 'open the film'}
             {s.wait ? ' · waiting…' : s.dur && !s.playing ? ' · paused' : ''}
           </small>
-          {s.dur > 0 && (
-            <input
-              className="watch-bar"
-              type="range"
-              min={0}
-              max={Math.floor(s.dur)}
-              value={Math.floor(drag ?? pos)}
-              onChange={(e) => setDrag(Number(e.target.value))}
-              onPointerUp={drop}
-              onKeyUp={drop}
-              onBlur={drop}
-              aria-label="Position"
-            />
-          )}
           <div className="music-controls">
             <button className="btn" onClick={openIt} disabled={watch.needsExt && !watch.ext} title={s.url}>
               {watch.mine && !watch.tube ? 'show' : 'watch'}
-            </button>
-            <button className="btn ghost" onClick={() => watch.act({ playing: !s.playing })} disabled={!s.dur}>
-              {s.playing ? 'pause' : 'play'}
-            </button>
-            <button className="btn ghost" onClick={() => watch.act({ pos: pos - 10, jump: true })} disabled={!s.dur} title="Back 10 seconds">
-              -10
-            </button>
-            <button className="btn ghost" onClick={() => watch.act({ pos: pos + 10, jump: true })} disabled={!s.dur} title="Forward 10 seconds">
-              +10
             </button>
             <button className="btn ghost" onClick={watch.stop} title="End the party for everyone">
               end

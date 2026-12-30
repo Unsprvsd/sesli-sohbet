@@ -72,6 +72,7 @@ import { useClockCheck } from '../useClockCheck'
 import MusicBox from './MusicBox'
 import WatchBox from './WatchBox'
 import TubeView from './TubeView'
+import WatchRemote from './WatchRemote'
 import { useWatch } from '../watch/useWatch'
 import AlertBox from './AlertBox'
 import { useAlerts } from '../alerts/useAlerts'
@@ -1924,6 +1925,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
             }}
           />
         )}
+        {myRoom && <WatchRemote watch={watch} keysOff={showSettings} talkKey={pttEnabled ? pttKey : null} />}
         <Shop
           points={gullScore}
           flockCost={FLOCK_COST}

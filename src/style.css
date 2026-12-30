@@ -4344,6 +4344,25 @@ button.shop-item:disabled {
 .watch-bar {
   width: 100%;
 }
+.watch-remote {
+  margin-top: auto;
+  padding-top: 16px;
+}
+.watch-remote + .shop {
+  margin-top: 0;
+  padding-top: 8px;
+}
+.watch-remote-panel {
+  padding-bottom: 10px;
+}
+.watch-remote .music-controls {
+  gap: 6px;
+}
+.watch-remote .music-controls .btn {
+  flex: 1;
+  padding: 7px 2px;
+  font-size: 12px;
+}
 .watch-box .music-controls .btn {
   flex: 1;
   padding-inline: 6px;

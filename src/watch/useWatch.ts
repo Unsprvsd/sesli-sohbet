@@ -169,6 +169,31 @@ export function useWatch({ selfId, myRoom, users, send, listen, onStart }: Args)
     },
     [party, did],
   )
+  /** -10 / +10: several quick presses become one jump (every jump makes everybody load) */
+  const step = useRef({ by: 0, timer: 0 })
+  const nudge = useCallback(
+    (by: number) => {
+      const s = party.state()
+      if (!s?.dur) return
+      const q = step.current
+      q.by += by
+      window.clearTimeout(q.timer)
+      q.timer = window.setTimeout(() => {
+        const pos = party.pos(performance.now()) + q.by
+        q.by = 0
+        act({ pos, jump: true })
+      }, 350)
+      redraw()
+    },
+    [party, act, redraw],
+  )
+  /** pause / play; at the end: from the start again */
+  const toggle = useCallback(() => {
+    const s = party.state()
+    if (!s?.dur) return
+    if (party.pos(performance.now()) >= s.dur - 0.5) act({ playing: true, pos: 0, jump: true })
+    else act({ playing: !s.playing })
+  }, [party, act])
   const stop = useCallback(() => {
     party.stop(performance.now())
     did()
@@ -212,13 +237,15 @@ export function useWatch({ selfId, myRoom, users, send, listen, onStart }: Args)
     /** this party needs the extension */
     needsExt: !!s && (!yt || yt === tubeBad),
     state: s,
-    pos: party.pos(performance.now()),
+    pos: Math.max(0, Math.min(party.pos(performance.now()) + step.current.by, s?.dur || 200_000)),
     stateOf: (room: string) => party.state(room),
     health: (id: string): Health => party.members.get(id)?.h ?? 'off',
     mine: inTab || !!tube,
     start,
     open,
     act,
+    nudge,
+    toggle,
     stop,
   }
 }
