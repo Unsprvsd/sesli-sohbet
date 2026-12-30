@@ -312,11 +312,9 @@ export const SCENES: Scene[] = [
     note: 'Bet, then take your money before the plane flies away. Play chips; ada, can and ece are pretend friends. "fly to 100x" shows a long flight.',
     settings: AVIATOR,
     knobs: [
-      ...grp('colours', color('plane', 'plane'), color('band', 'nose + propeller'), color('glass', 'window'), color('line', 'line'), color('gold', 'my win')),
-      ...grp('plane', n('size', 'length', 0.12, 0.45, 0.01), n('tilt', 'follows the line', 0, 1, 0.05), n('bob', 'floating up and down', 0, 0.08, 0.005), n('prop', 'propeller speed', 0, 60, 1), n('flash', 'flashing letters', 0, 20, 1), n('glow', 'glow (px)', 0, 16, 0.5)),
-      ...grp('line', n('climb', 'shape (1 = straight)', 1, 3, 0.1), n('lineBright', 'brightness', 0.1, 1.4, 0.05), n('field', 'letters under it', 0, 1, 0.02), n('wind', 'wind (px / s)', 0, 300, 5)),
-      ...grp('letters', { key: 'letters', label: 'letters', kind: 'text' }, n('fontSize', 'letter size (px)', 3, 8, 0.5), n('contrast', 'contrast', 1, 3, 0.1), n('mix', 'different letters', 0, 0.9, 0.05)),
-      ...grp('number', n('number', 'size', 0.08, 0.35, 0.01), n('dots', 'passing dots', 0, 1, 0.05)),
+      ...grp('plane (letters + grey = seagulls)', n('size', 'size', 0.04, 0.2, 0.005), n('tilt', 'follows the line', 0, 1, 0.05), n('bob', 'floating up and down', 0, 0.08, 0.005), n('prop', 'propeller speed', 0, 60, 1)),
+      ...grp('line', color('line', 'colour'), n('climb', 'shape (1 = straight)', 1, 3, 0.1), n('field', 'letters under it', 0, 1, 0.02), n('wind', 'wind (px / s)', 0, 300, 5)),
+      ...grp('number', color('gone', 'flew away'), color('gold', 'my win'), n('number', 'size', 0.08, 0.35, 0.01), n('dots', 'passing dots', 0, 1, 0.05)),
     ],
     mount(canvas) {
       const d = startAviator(canvas)

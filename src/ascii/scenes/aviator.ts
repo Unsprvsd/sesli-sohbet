@@ -1,40 +1,30 @@
-// AVIATOR — the plane, its line and the big number, in the quiet look of the game tables
-// (thin grey lines, the faded card colours); the plane itself is a "living letters" picture.
-// The plane is turned into letters ONCE and then moved and tilted as a whole, so its letters
-// never jump; only the propeller and a few flashing letters change.
+// AVIATOR — the plane, its line and the big number, in the quiet look of the game tables.
+// The plane is drawn EXACTLY like our seagulls (user, 2026-12-30; a big red detailed one was
+// rejected): a small white silhouette from the side on a hidden canvas -> letters by brightness, one grey.
+// Letters, letter size and grey are read from the seagull settings, so they always match.
 // AviatorSky.draw() only needs the phase and its age, so somebody who comes later sees the same.
 // Rules: src/games/aviator.ts.
 
 import { applyFinal } from '../tune'
-import { ShapeAscii } from '../shapeAscii'
+import { SETTINGS as GULL } from '../../seagull/settings'
+import { toAscii } from '../../seagull/engine'
 import { CARDS, fadeHex } from './cards'
 import { MAX_X, multAt, payOf, pickEnd, showX, timeOf } from '../../games/aviator'
 
 export const AVIATOR = {
-  // colours
-  plane: '#ff2b2b',
-  band: '#f2f2ff',
-  glass: '#8fd0ff',
-  line: '#ff2b2b',
-  gold: '#f2c94c',
-  // the plane
-  size: 0.27, // length, part of the picture's width
-  tilt: 0.5, // how much it follows the slope of the line
+  // the plane (colour, letters and letter size = the seagulls)
+  size: 0.085, // length, part of the picture's width (a gull: 0.059 of the screen)
+  tilt: 0.25, // how much it follows the slope of the line
   bob: 0.02, // floating up and down, part of the height
-  prop: 26, // propeller speed
-  flash: 5, // flashing letters at the same time
-  glow: 5, // px
+  prop: 17, // propeller speed
   // the line
+  line: '#5c5c5c',
   climb: 1.7, // 1 = straight, more = starts flat
-  lineBright: 0.9,
-  field: 0.45, // letters under the line
+  field: 0.16, // letters under the line
   wind: 60, // how fast they pass (px / s)
-  // letters
-  letters: ' .:;-~=+*oe/\\|()<>^_',
-  fontSize: 5,
-  contrast: 1.4,
-  mix: 0.55, // how different the letters inside the plane are (0 = all the same)
   // the number
+  gone: '#ff2b2b', // flew away
+  gold: '#f2c94c', // my win
   number: 0.17, // part of the height
   dots: 0.35, // the passing dots at the edges
 }
@@ -59,132 +49,53 @@ const tone = (hex: string, k: number, a = 1) => `rgba(${rgb(hex).map((v) => Math
 const dprNow = () => window.devicePixelRatio || 1
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 
-// ---- the plane: nose to the right, unit = half its length, y down
-const BODY = new Path2D('M.84 -.17 C.55 -.24 .2 -.25 -.1 -.2 C-.5 -.14 -.8 -.09 -1 -.05 L-1 .03 C-.6 .15 -.1 .23 .3 .22 C.6 .21 .76 .18 .84 .14 Z')
-const NOSE = new Path2D('M.84 -.17 C.74 -.2 .66 -.215 .58 -.225 L.58 .205 C.68 .195 .78 .17 .84 .14 Z')
-const SPIN = new Path2D('M.86 -.1 Q1.03 -.02 .86 .07 Z')
-const GLASS = new Path2D('M-.1 -.2 C-.02 -.42 .28 -.43 .42 -.235 C.25 -.25 .1 -.235 -.1 -.2 Z')
-const FIN = new Path2D('M-.62 -.11 C-.76 -.2 -.84 -.44 -.92 -.5 L-1.08 -.5 L-1 -.04 Z')
-const TAIL = new Path2D('M-.7 -.02 L-1.02 .1 L-1.18 .1 L-.98 -.03 Z')
-const WING = new Path2D('M.4 .08 L-.02 .09 L-.5 .46 L-.24 .48 Z')
-const PROP_X = 0.9
-/** the picture reaches this far (units) */
-const LEFT = 1.3, RIGHT = 1.15, UP = 0.6, DOWN = 0.62
+// ---- the plane exactly from the side (user), nose to the right; unit = half its length, y down
+const BODY = new Path2D('M.88 -.15 C.6 -.23 .2 -.25 -.1 -.2 C-.5 -.14 -.8 -.1 -1 -.07 L-1 .03 C-.6 .15 -.1 .23 .3 .22 C.6 .21 .8 .18 .88 .13 Z')
+const SPIN = new Path2D('M.87 -.1 Q1.04 -.01 .87 .08 Z')
+const GLASS = new Path2D('M-.12 -.18 C-.04 -.44 .28 -.45 .44 -.2 Z')
+const FIN = new Path2D('M-.6 -.1 C-.76 -.2 -.84 -.46 -.9 -.54 L-1.1 -.54 L-1 0 Z')
+const WING = new Path2D('M.44 .06 C.46 .1 .42 .14 .36 .14 L-.2 .14 C-.26 .12 -.24 .07 -.16 .06 Z')
+const TAIL = new Path2D('M-.74 -.07 L-1.14 -.07 L-1.14 .01 L-.78 .01 Z')
 
-type Cell = { x: number; y: number; ch: string; color: string }
-type Plane = { cv: HTMLCanvasElement; cells: Cell[]; s: number; k: number }
-
-function paintPlane(g: Ctx) {
-  const A = AVIATOR
-  const part = (p: Path2D, hex: string, y0: number, y1: number, k = 1) => {
-    // lit from above; a black frame keeps the parts apart, a thin bright edge draws them
-    const light = g.createLinearGradient(0, y0, 0, y1)
-    light.addColorStop(0, tone(hex, 1.35 * k))
-    light.addColorStop(0.45, tone(hex, 0.85 * k))
-    light.addColorStop(1, tone(hex, 0.42 * k))
+/** the silhouette at the current transform (origin = its middle) */
+function paintPlane(g: Ctx, turn: number) {
+  const white = (p: Path2D, v = 255) => {
+    g.fillStyle = `rgb(${v},${v},${v})`
+    g.fill(p)
+  }
+  /** a dark gap around a part that lies on the body */
+  const over = (p: Path2D) => {
     g.strokeStyle = '#000'
     g.lineWidth = 0.09
     g.stroke(p)
-    g.fillStyle = light
-    g.fill(p)
-    g.strokeStyle = tone(hex, 1.3 * k)
-    g.lineWidth = 0.022
-    g.stroke(p)
+    white(p)
   }
-  g.lineJoin = 'round'
-  // wheels
-  for (const x of [0.46, -0.86]) {
-    const big = x > 0, y = big ? 0.44 : 0.16, r = big ? 0.085 : 0.045
-    g.strokeStyle = tone(A.band, 0.8)
-    g.lineWidth = 0.035
-    g.beginPath()
-    g.moveTo(x - 0.05, big ? 0.18 : 0.04)
-    g.lineTo(x, y)
-    g.stroke()
-    g.fillStyle = tone(A.band, 0.75)
-    g.beginPath()
-    g.arc(x, y, r, 0, 7)
-    g.fill()
-  }
-  part(FIN, A.plane, -0.5, -0.05)
-  part(BODY, A.plane, -0.24, 0.22)
-  part(NOSE, A.band, -0.22, 0.2, 0.9)
-  part(SPIN, A.plane, -0.1, 0.07)
-  part(GLASS, A.glass, -0.42, -0.2)
-  part(TAIL, A.plane, -0.03, 0.1, 1.1)
-  part(WING, A.plane, 0.05, 0.62, 1.15)
-}
-
-/** the plane as letters, `s` = px of half its length */
-function makePlane(s: number, font: string): Plane {
-  const A = AVIATOR, f = A.fontSize, cw = f * 0.62, lh = f, sx = 4, sy = 6
-  const cols = Math.ceil(((LEFT + RIGHT) * s) / cw), rows = Math.ceil(((UP + DOWN) * s) / lh)
-  const h = document.createElement('canvas')
-  h.width = cols * sx
-  h.height = rows * sy
-  const hg = h.getContext('2d', { willReadFrequently: true })!
-  hg.setTransform((sx / cw) * s, 0, 0, (sy / lh) * s, (LEFT * s * sx) / cw, (UP * s * sy) / lh)
-  paintPlane(hg)
-  const d = hg.getImageData(0, 0, h.width, h.height).data
-  const shape = new ShapeAscii(font, f, cw, lh, { chars: A.letters, sub: [sx, sy], contrast: A.contrast, minInk: 0.12 })
-  const cells: Cell[] = [], v = new Float32Array(6)
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < cols; c++) {
-      v.fill(0)
-      let R = 0, G = 0, B = 0, sum = 0
-      for (let y = 0; y < sy; y++)
-        for (let x = 0; x < sx; x++) {
-          const i = ((r * sy + y) * h.width + c * sx + x) * 4, a = d[i + 3] / 255
-          const ink = (Math.max(d[i], d[i + 1], d[i + 2]) / 255) * a
-          v[Math.floor(y / 2) * 2 + (x < 2 ? 0 : 1)] += ink / 4
-          R += d[i] * ink
-          G += d[i + 1] * ink
-          B += d[i + 2] * ink
-          sum += ink
-        }
-      if (sum < 1) continue
-      // inside a part all cells are the same: a little chance makes them different letters
-      const lo = Math.min(...v), k = 1 - A.mix * Math.random()
-      if (lo > 0.25) for (let q = 0; q < 6; q++) v[q] *= k
-      const ch = shape.letter(v)
-      if (ch === ' ') continue
-      // small letters are thin: a bit more light, so that the colour stays strong
-      const col = [R, G, B].map((q) => Math.round(Math.min(255, (q / sum) * 1.12 + 10)))
-      cells.push({ x: (c + 0.5) * cw - LEFT * s, y: (r + 0.5) * lh - UP * s, ch, color: `rgb(${col.join()})` })
-    }
-  // one ready picture (twice as fine, because it gets tilted)
-  const k = dprNow() * 2, cv = document.createElement('canvas')
-  cv.width = Math.ceil((LEFT + RIGHT) * s * k)
-  cv.height = Math.ceil((UP + DOWN) * s * k)
-  const g = cv.getContext('2d')!
-  g.setTransform(k, 0, 0, k, LEFT * s * k, UP * s * k)
-  // the solid dark body: nothing shines through
-  g.save()
-  g.scale(s, s)
-  g.fillStyle = g.strokeStyle = '#000'
-  g.lineWidth = 0.05
-  for (const p of [FIN, BODY, SPIN, GLASS, TAIL, WING]) {
-    g.fill(p)
-    g.stroke(p)
-  }
-  g.restore()
-  g.font = `400 ${f}px ${font}`
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  for (const c of cells) {
-    g.fillStyle = c.color
-    g.fillText(c.ch, c.x, c.y)
-  }
-  return { cv, cells, s, k }
+  // wheel
+  g.strokeStyle = g.fillStyle = '#fff'
+  g.lineWidth = 0.06
+  g.beginPath()
+  g.moveTo(0.4, 0.15)
+  g.lineTo(0.46, 0.4)
+  g.stroke()
+  g.beginPath()
+  g.arc(0.47, 0.42, 0.09, 0, 7)
+  g.fill()
+  white(FIN)
+  white(GLASS, 170)
+  white(BODY)
+  white(SPIN)
+  over(WING)
+  over(TAIL)
+  // the propeller from the side: one blade that gets long and short
+  const len = 0.1 + 0.34 * Math.abs(Math.cos(turn))
+  g.fillRect(0.95, -0.01 - len, 0.06, len * 2)
 }
 
 export class AviatorSky {
-  private plane: Plane | null = null
-  private planeKey = ''
+  private hidden = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
   private tile: HTMLCanvasElement | null = null
   private tileKey = ''
   private time = 0
-  private flashes: { i: number; age: number; life: number }[] = []
   private font: string
 
   constructor(font: string) {
@@ -193,10 +104,10 @@ export class AviatorSky {
 
   /** letters that fill the space under the line */
   private field(): HTMLCanvasElement {
-    const A = AVIATOR, dpr = dprNow(), key = [A.letters, A.fontSize, A.line, dpr, document.fonts?.status].join('|')
+    const A = AVIATOR, dpr = dprNow(), R = GULL.render, key = [R.ramp, R.fontSize, A.line, dpr, document.fonts?.status].join('|')
     if (this.tile && this.tileKey === key) return this.tile
     this.tileKey = key
-    const f = A.fontSize, cw = f * 0.62 * 1.5, lh = f * 1.5, cols = 64, rows = 40, c = document.createElement('canvas'), set = [...A.letters.trim()]
+    const f = R.fontSize, cw = f * 0.62 * 1.5, lh = f * 1.5, cols = 64, rows = 40, c = document.createElement('canvas'), set = [...R.ramp.trim()]
     c.width = Math.round(cols * cw * dpr)
     c.height = Math.round(rows * lh * dpr)
     const g = c.getContext('2d')!
@@ -212,46 +123,36 @@ export class AviatorSky {
     return (this.tile = c)
   }
 
-  private drawPlane(g: Ctx, x: number, y: number, tilt: number, s: number, dt: number, speed: number) {
-    const A = AVIATOR
-    const key = [Math.round(s), A.plane, A.band, A.glass, A.letters, A.fontSize, A.contrast, A.mix, dprNow(), document.fonts?.status].join('|')
-    if (!this.plane || this.planeKey !== key) {
-      this.plane = makePlane(Math.round(s), this.font)
-      this.planeKey = key
-      this.flashes = []
-    }
-    const p = this.plane, w = p.cv.width / p.k, h = p.cv.height / p.k
+  private drawPlane(g: Ctx, x: number, y: number, pitch: number, span: number, speed: number) {
+    const A = AVIATOR, R = GULL.render
     g.save()
-    g.translate(x, y)
-    g.rotate(tilt)
-    g.shadowColor = tone(A.plane, 1, 0.8)
-    g.shadowBlur = A.glow * dprNow()
-    g.drawImage(p.cv, -LEFT * p.s, -UP * p.s, w, h)
-    g.shadowBlur = 0
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    // a few letters flash now and then
-    while (this.flashes.length < A.flash && p.cells.length) this.flashes.push({ i: Math.floor(Math.random() * p.cells.length), age: -Math.random(), life: 0.5 + Math.random() * 0.7 })
-    g.font = `700 ${A.fontSize + 0.5}px ${this.font}`
-    g.fillStyle = '#fff'
-    for (const q of this.flashes) {
-      q.age += dt
-      const c = p.cells[q.i]
-      if (q.age <= 0 || !c) continue
-      g.globalAlpha = Math.sin(Math.PI * clamp(q.age / q.life))
-      g.fillText(c.ch, c.x, c.y)
+    g.font = `${R.fontSize}px ${this.font}`
+    g.textAlign = 'left'
+    g.textBaseline = 'top'
+    const cw = g.measureText('M').width || 3, lh = Math.round(R.fontSize * R.lineHeight)
+    const s = span / 2, c0 = Math.floor((x - span * 0.62) / cw), r0 = Math.floor((y - span * 0.62) / lh)
+    const cols = Math.ceil((span * 1.24) / cw) + 1, rows = Math.ceil((span * 1.24) / lh) + 1
+    // one hidden pixel = one letter, on a letter grid that stands still (as the gulls)
+    const o = this.hidden
+    if (o.canvas.width !== cols || o.canvas.height !== rows) {
+      o.canvas.width = cols
+      o.canvas.height = rows
     }
-    this.flashes = this.flashes.filter((q) => q.age < q.life && q.i < p.cells.length).slice(0, A.flash)
-    // the propeller: two blades seen from the side, they get long and short as they turn
-    g.font = `400 ${A.fontSize}px ${this.font}`
-    const R = p.s * 0.36, lh = A.fontSize * 0.9
-    for (let blade = 0; blade < 3; blade++) {
-      const a = this.time * A.prop * speed + (blade * Math.PI) / 3, len = Math.cos(a) * R, near = Math.sin(a)
-      g.fillStyle = tone(A.band, 1)
-      g.globalAlpha = 0.35 + 0.35 * Math.abs(near)
-      const n = Math.max(1, Math.round(Math.abs(len) / lh))
-      for (let i = -n; i <= n; i++) g.fillText(Math.abs(i) === n ? "'" : '|', PROP_X * p.s + near * 1.6, (i / n) * len - 0.015 * p.s)
-    }
+    o.setTransform(1, 0, 0, 1, 0, 0)
+    o.fillStyle = '#000'
+    o.fillRect(0, 0, cols, rows)
+    o.setTransform(s / cw, 0, 0, s / lh, x / cw - c0, y / lh - r0)
+    o.rotate(-pitch)
+    paintPlane(o, this.time * A.prop * speed)
+    const lines = toAscii(o, 0, 0, cols, rows)
+    // black behind it, so that the letters under the line do not show through
+    g.fillStyle = '#000'
+    lines.forEach((l, i) => {
+      const a = l.length - l.trimStart().length, b = l.trimEnd().length
+      if (b > a) g.fillRect((c0 + a) * cw, (r0 + i) * lh, (b - a) * cw, lh)
+    })
+    g.fillStyle = R.color
+    lines.forEach((l, i) => l.trim() && g.fillText(l, c0 * cw, (r0 + i) * lh))
     g.restore()
   }
 
@@ -260,14 +161,18 @@ export class AviatorSky {
     this.time += dt
     const flying = st.phase === 'fly', gone = st.phase === 'gone'
     const T = flying ? st.t : gone ? timeOf(st.end) : 0
-    const s = (Math.min(w, h * 2.2) * A.size) / 2
+    const span = Math.max(56, w * A.size), s = span / 2
     const x0 = 14, y0 = h - 18
     // it leaves the ground, climbs to its place on the right and then stays there, floating
     const go = 1 - Math.exp(-T / 3.2)
     const reach = Math.max(80, w - x0 - s * 1.5), rise = Math.max(40, y0 - s * 0.9 - h * 0.08)
     const ex = x0 + s * 1.3 + (reach - s * 1.3) * go
     const ey = y0 - s * 0.5 * (1 - go) - rise * Math.pow(go, 1.35) + Math.sin(T * 1.3) * A.bob * h * go
-    const at = (u: number): [number, number] => [x0 + (ex - x0) * u, y0 + (ey - y0) * Math.pow(u, A.climb)]
+
+    const slope = Math.atan2((A.climb * (y0 - ey)) / Math.max(1, ex - x0), 1) * A.tilt * clamp(T / 1.5)
+    // the line comes out of the tail
+    const tx = ex - s * 1.08, ty = ey + Math.sin(slope) * s * 1.08
+    const at = (u: number): [number, number] => [x0 + (tx - x0) * u, y0 + (ty - y0) * Math.pow(u, A.climb)]
 
     // edges: thin grey lines, dots pass by (time below, height at the left)
     g.strokeStyle = '#262626'
@@ -288,7 +193,7 @@ export class AviatorSky {
       const path = new Path2D()
       for (let i = 0; i <= 48; i++) path.lineTo(...at(i / 48))
       const under = new Path2D(path)
-      under.lineTo(ex, y0)
+      under.lineTo(tx, y0)
       under.lineTo(x0, y0)
       under.closePath()
       const tile = this.field(), pat = g.createPattern(tile, 'repeat')
@@ -300,18 +205,17 @@ export class AviatorSky {
         g.fill(under)
       }
       g.globalAlpha = fade
-      g.strokeStyle = tone(fadeHex(A.line), A.lineBright)
+      g.strokeStyle = A.line
       g.lineWidth = CARDS.neon.lineWidth
       g.stroke(path)
       g.globalAlpha = 1
     }
 
     // the plane
-    const slope = Math.atan2((A.climb * (y0 - ey)) / Math.max(1, ex - x0), 1) * A.tilt * clamp(T / 1.5)
     if (gone) {
       const q = st.t, far = w * (0.5 * q + 1.6 * q * q)
-      if (far < w * 1.3) this.drawPlane(g, ex + far, ey - far * 0.42, -slope - Math.min(0.2, q * 0.5), s, dt, 1.4)
-    } else this.drawPlane(g, ex, ey, -slope, s, dt, flying ? 1 : 0.35)
+      if (far < w * 1.3) this.drawPlane(g, ex + far, ey - far * 0.42, slope + Math.min(0.2, q * 0.5), span, 1.4)
+    } else this.drawPlane(g, ex, ey, slope, span, flying ? 1 : 0.35)
 
     // (in front of the plane: who just left is right behind it)
     if (st.phase !== 'bet' && fade > 0) {
@@ -320,16 +224,17 @@ export class AviatorSky {
       g.font = `400 11px ${this.font}`
       g.textAlign = 'center'
       g.textBaseline = 'alphabetic'
-      let lastX = 1e9, up = 0
+      let lastX = 1e9, lastY = 1e9
       for (const m of [...st.marks].sort((a, b) => b.x - a.x)) {
         const [mx, my] = at(clamp(T > 0 ? timeOf(m.x) / T : 0))
-        up = lastX - mx < 84 ? up + 1 : 0
+        // names close to each other go on top of each other
+        lastY = lastX - mx < 90 ? Math.min(my - 9, lastY - 13) : my - 9
         lastX = mx
         g.fillStyle = m.me ? A.gold : '#ededed'
         g.beginPath()
         g.arc(mx, my, 2.5, 0, 7)
         g.fill()
-        g.fillText(`${m.name} ${showX(m.x)}`, Math.max(mx, x0 + 50), my - 9 - up * 14)
+        g.fillText(`${m.name} ${showX(m.x)}`, Math.max(mx, x0 + 50), lastY)
       }
       g.globalAlpha = 1
     }
@@ -356,7 +261,7 @@ export class AviatorSky {
       g.fillRect(cx - (bw / 2) * left, cy + big * 0.62, bw * left, 2)
     } else {
       const x = gone ? st.end : multAt(T), top = x >= MAX_X
-      write(showX(x), cy, big, top ? A.gold : gone ? fadeHex(A.line) : '#ffffff', 300)
+      write(showX(x), cy, big, top ? A.gold : gone ? fadeHex(A.gone) : '#ffffff', 300)
       if (gone) write(top ? 'the top!' : 'flew away', cy + big * 0.78, Math.max(12, big * 0.17), '#9a9a9a')
     }
   }
