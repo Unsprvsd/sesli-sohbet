@@ -122,7 +122,7 @@ export const SOUNDS = {
     from: 0,
     to: FLOCK_SECONDS,
   },
-  /** the golden snitch is here: quiet wings (ElevenLabs recording, made deeper + more fluttering);
+  /** the golden snitch is here: quiet wings (ElevenLabs recording, its flight three times in a row);
    *  it stops when the snitch is caught or gone */
   snitch: {
     volume: 0.35,
