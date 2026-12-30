@@ -260,7 +260,6 @@ export default function Okey101Room({ table, view, isHost, hostGone, onAction, o
             prize="the lowest score"
             onStake={(stake, fun) => onAction({ a: 'stake', stake, fun })}
             onIn={(value) => onAction({ a: 'in', value })}
-            rules="21 tiles each. Open your hand with melds worth 101 or more in one turn (3-4 of one number in different colours, or 3+ in a row in one colour; no 12-13-1), or with 5 pairs. Then lay more melds and put single tiles onto any meld on the table. The tile from the left has to be used at once. Throwing the okey or a tile that fits on the table: 101 penalty points. First without tiles: -101. The others: the sum of their tiles (an okey 101, double after pairs), 202 if they never opened."
           >
             {isHost ? (
               <button className="btn ghost" onClick={() => onAction({ a: 'hands', value: HANDS[(HANDS.indexOf(view.hands) + 1) % HANDS.length] })} title="How many hands are played">

@@ -184,7 +184,6 @@ export default function OkeyRoom({ table, view, isHost, hostGone, onAction, onLe
             prize="the best player"
             onStake={(stake, fun) => onAction({ a: 'stake', stake, fun })}
             onIn={(value) => onAction({ a: 'in', value })}
-            rules="The tile one higher than the turned one is the okey: it stands for any tile (the star stands for the okey's own number). Finish with groups of 3+ (one number in different colours, or a row in one colour) or with 7 pairs. The others lose 2 points, 4 with pairs or when you finish with the okey, 8 with both. The turned tile's twin in your first turn: show it, the others lose 1. Somebody at 0 ends the game."
           >
             {isHost ? (
               <button className="btn ghost" onClick={() => onAction({ a: 'from', value: view.from === 20 ? 10 : 20 })} title="How many points everybody starts with">

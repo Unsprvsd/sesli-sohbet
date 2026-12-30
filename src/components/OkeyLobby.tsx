@@ -10,15 +10,14 @@ type Props = {
   myPoints: number
   /** who takes the pot, for the text */
   prize: string
-  rules: string
   onStake: (stake: number, fun: boolean) => void
   onIn: (value: boolean) => void
   /** settings of this game */
   children: React.ReactNode
 }
 
-/** Before an okey / 101 game: who sits here, the stake, the rules in short. */
-export default function OkeyLobby({ seats, me, isHost, fun, stake, myPoints, prize, rules, onStake, onIn, children }: Props) {
+/** Before an okey / 101 game: who sits here, the stake. */
+export default function OkeyLobby({ seats, me, isHost, fun, stake, myPoints, prize, onStake, onIn, children }: Props) {
   const free = SEATS - seats.length, short = !fun && myPoints < stake
   return (
     <>
@@ -73,7 +72,8 @@ export default function OkeyLobby({ seats, me, isHost, fun, stake, myPoints, pri
           starts when everyone at the table is in{free > 0 ? ` · bots take the free seats (${free})` : ''}
         </small>
       </div>
-      <div className="bt-rules muted">{rules}</div>
+      {/* keeps the box in the middle */}
+      <div aria-hidden="true" />
     </>
   )
 }
