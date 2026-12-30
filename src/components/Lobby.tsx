@@ -1753,7 +1753,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           )}
 
           {game?.kind === 'aviator' && !bigView && (
-            <AviatorRoom key={game.id} table={game} view={av.view} isHost={av.isHost} hostGone={av.hostGone} onAction={av.doAction} onLeave={() => setGame(null)} myPoints={gullScore} />
+            <AviatorRoom key={game.id} table={game} view={av.view} hostGone={av.hostGone} onAction={av.doAction} onLeave={() => setGame(null)} myPoints={gullScore} />
           )}
 
           {game?.kind === 'batak' && !bigView && (

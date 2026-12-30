@@ -33,11 +33,6 @@ const ok = (s, i, t) => assert(T.isView(JSON.parse(JSON.stringify(T.viewFor(s, '
   T.tick(s, 1e6); assert.deepEqual(s.history.at(-1).won, { p0: 500, p1: 15 }); T.tick(s, 2e6); assert.equal(s.players.length, 1)
   act(s, 0, { a: 'bet', amount: 5, auto: 3 }); T.tick(s, 3e6, () => 2.99); T.tick(s, 4e6); assert.deepEqual(s.history.at(-1).won, {})
 }
-{ // for fun: only the opener, from the next bets on; never more than I have
-  const s = table(2); assert.equal(act(s, 1, { a: 'fun', value: true }), false); act(s, 1, { a: 'bet', amount: 5, auto: 0 }); assert(act(s, 0, { a: 'fun', value: true })); assert.equal(s.fun, false)
-  T.tick(s, 5000, () => 1); T.tick(s, 9000); T.tick(s, 19000); assert.equal(s.fun, true); assert.equal(act(s, 0, { a: 'bet', amount: 201, auto: 0 }), false); assert(act(s, 0, { a: 'bet', amount: 200, auto: 2 }))
-  T.tick(s, 29000, () => 2); assert.equal(s.players[0].chips, 0); T.tick(s, 60000); assert.equal(s.players[0].chips, 400); assert.equal(s.history.length, 1); act(s, 1, { a: 'bet', amount: 500, auto: 0 }); T.tick(s, 70000); assert.equal(s.players[1].bet, null)
-}
 { // many flights with an auto: about 97 % comes back
   let put = 0, back = 0, t = 1e4, seed = 7; const s = table(1), rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647
   const { pickEnd } = await import('../src/games/aviator.ts')

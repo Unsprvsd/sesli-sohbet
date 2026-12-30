@@ -19,10 +19,10 @@ export const AVIATOR_RULES: Rules<AviatorState, AviatorView, Action> = {
   viewFor,
   isView,
   seated: (s) => s.players,
-  paidIn: (v) => (!v.fun && running(v.phase) ? (v.players[v.me]?.bet?.amount ?? 0) : 0),
+  paidIn: (v) => (running(v.phase) ? (v.players[v.me]?.bet?.amount ?? 0) : 0),
   history: (v) => v.history,
   onPoints: (v, points) => {
-    if (v.fun || running(v.phase)) return null
+    if (running(v.phase)) return null
     const p = v.players[v.me], b = v.phase === 'bet' ? p?.bet : p?.next
     return b && b.amount > points ? { a: 'cap', max: Math.max(0, points) } : null
   },
@@ -32,7 +32,6 @@ type Props = {
   table: TableInfo
   /** the game (null = waiting for the table's host) */
   view: AviatorView | null
-  isHost: boolean
   /** nobody runs the table right now */
   hostGone: boolean
   onAction: (action: Action) => void
@@ -74,7 +73,7 @@ function Sky({ view, since }: { view: AviatorView; since: React.RefObject<{ at: 
   return <canvas ref={ref} className="av-sky" role="img" aria-label="the plane" />
 }
 
-export default function AviatorRoom({ table, view, isHost, hostGone, onAction, onLeave, myPoints }: Props) {
+export default function AviatorRoom({ table, view, hostGone, onAction, onLeave, myPoints }: Props) {
   const first = useRef(saved())
   const [stake, setStake] = useState(first.current.stake)
   const [auto, setAuto] = useState(first.current.auto)
@@ -110,12 +109,11 @@ export default function AviatorRoom({ table, view, isHost, hostGone, onAction, o
   const now = view ? shownOf(view, clock.current.at) : { phase: 'bet' as const, t: 0 }
   const flying = now.phase === 'fly', gone = now.phase === 'gone'
   const x = flying ? multAt(now.t) : gone && view ? view.end : 1
-  const unit = view?.fun ? 'chips' : '~v~'
-  const purse = me && view ? (view.fun ? me.chips : myPoints) : 0
+  const unit = '~v~'
+  const purse = me ? myPoints : 0
   /** the bet the buttons are about: this flight's, or the next one's when the plane is up */
   const mine = phase === 'bet' ? me?.bet : me?.next
-  const free = phase === 'bet' || !view?.fun ? purse : MAX_BET
-  const most = Math.max(0, Math.min(MAX_BET, free))
+  const most = Math.max(0, Math.min(MAX_BET, purse))
   const amount = Math.min(stake, most)
 
   const autoX = auto.trim() ? Math.round(Number(auto.replace(',', '.')) * 100) / 100 : 0
@@ -170,16 +168,10 @@ export default function AviatorRoom({ table, view, isHost, hostGone, onAction, o
         <span>
           ~ {table.name}
           <small className="muted">
-            {view && ` · ${view.fun ? 'for fun, play chips' : 'points'}`}
             {view && !me && ' · watching'}
           </small>
         </span>
         <span className="game-bar-right">
-          {isHost && view && (
-            <button className="btn ghost" onClick={() => onAction({ a: 'fun', value: !view.nextFun })} title="From the next flight on">
-              {view.nextFun ? 'play with points' : 'for fun'}
-            </button>
-          )}
           <button className="btn ghost" onClick={onLeave}>
             Leave
           </button>
@@ -245,7 +237,7 @@ export default function AviatorRoom({ table, view, isHost, hostGone, onAction, o
                 </label>
               </div>
             )}
-            {me && !view.fun && purse < 1 && !me.bet && <small className="warn-text">no points: catch some gulls first, or play for fun</small>}
+            {me && purse < 1 && !me.bet && <small className="warn-text">no points: catch some gulls first</small>}
           </>
         )}
       </div>

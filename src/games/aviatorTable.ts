@@ -11,7 +11,6 @@
 import { MAX_X, multAt, payOf, pickEnd, timeOf } from './aviator'
 
 export const AV_MAX_PLAYERS = 6
-export const FUN_CHIPS = 200
 export const BET_MS = 4000
 export const DELAY_MS = 500
 export const GRACE_MS = 1200
@@ -32,17 +31,12 @@ export type Player = {
   next: Bet | null
   /** the number I took it out at (0 = still in / lost) */
   out: number
-  /** play chips (only used "for fun") */
-  chips: number
 }
 export type Phase = 'bet' | 'fly' | 'end'
 export type Done = { round: string; puts: Record<string, number>; won: Record<string, number> }
 export type AviatorState = {
   phase: Phase
   round: string
-  fun: boolean
-  /** the opener switched: counts from the next bets on */
-  nextFun: boolean
   players: Player[]
   /** where it flies away (secret until `known`) */
   end: number
@@ -58,10 +52,9 @@ export type Action =
   | { a: 'bet'; amount: number; auto: number }
   /** take my money, at the number I saw */
   | { a: 'take'; x: number }
-  | { a: 'fun'; value: boolean }
   | { a: 'cap'; max: number }
 
-export const emptyState = (): AviatorState => ({ phase: 'bet', round: '', fun: false, nextFun: false, players: [], end: 1, known: false, flight: 0, came: [], history: [], since: 0 })
+export const emptyState = (): AviatorState => ({ phase: 'bet', round: '', players: [], end: 1, known: false, flight: 0, came: [], history: [], since: 0 })
 export const running = (p: string) => p === 'fly'
 /** what a player gets back after a flight */
 export const wonOf = (p: Player) => (p.bet && p.out ? payOf(p.bet.amount, p.out) : 0)
@@ -95,7 +88,7 @@ export function setSeats(s: AviatorState, people: { pid: string; name: string }[
   for (const p of people) {
     if (s.players.length >= AV_MAX_PLAYERS) break
     if (s.players.some((x) => x.pid === p.pid)) continue
-    s.players.push({ pid: p.pid, name: p.name, away: false, bet: null, next: null, out: 0, chips: FUN_CHIPS })
+    s.players.push({ pid: p.pid, name: p.name, away: false, bet: null, next: null, out: 0 })
     changed = true
   }
   return changed
@@ -118,7 +111,6 @@ export function tick(s: AviatorState, now: number, pick: () => number = pickEnd)
   const age = now - s.since
   if (s.phase === 'bet') {
     if (age < BET_MS || !s.players.length) return false
-    if (s.fun) for (const p of s.players) p.chips -= p.bet?.amount ?? 0
     Object.assign(s, { phase: 'fly', round: newId(), flight: s.flight + 1, end: pick(), known: false, since: now })
     return true
   }
@@ -128,8 +120,7 @@ export function tick(s: AviatorState, now: number, pick: () => number = pickEnd)
     if (age >= T && !s.known) changed = s.known = true
     if (age < T + GRACE_MS) return changed
     const bettors = s.players.filter((p) => p.bet)
-    if (s.fun) for (const p of bettors) p.chips += wonOf(p)
-    else if (bettors.length)
+    if (bettors.length)
       s.history = [...s.history, { round: s.round, puts: Object.fromEntries(bettors.map((p) => [p.pid, p.bet!.amount])), won: Object.fromEntries(bettors.filter((p) => p.out).map((p) => [p.pid, wonOf(p)])) }].slice(-8)
     s.came = [s.end, ...s.came].slice(0, 14)
     Object.assign(s, { phase: 'end', since: now })
@@ -137,18 +128,12 @@ export function tick(s: AviatorState, now: number, pick: () => number = pickEnd)
   }
   if (age < END_MS) return false
   s.players = s.players.filter((p) => !p.away)
-  const other = s.fun !== s.nextFun
-  s.fun = s.nextFun
-  for (const p of s.players) {
-    if (other || p.chips < 1) p.chips = FUN_CHIPS
-    const next = other || (s.fun && (p.next?.amount ?? 0) > p.chips) ? null : p.next
-    Object.assign(p, { bet: next, next: null, out: 0 })
-  }
+  for (const p of s.players) Object.assign(p, { bet: p.next, next: null, out: 0 })
   Object.assign(s, { phase: 'bet', round: '', known: false, since: now })
   return true
 }
 
-export function act(s: AviatorState, pid: string, action: Action, hostPid: string, now: number): boolean {
+export function act(s: AviatorState, pid: string, action: Action, _hostPid: string, now: number): boolean {
   const p = s.players.find((x) => x.pid === pid)
   if (!p) return false
   switch (action.a) {
@@ -162,7 +147,6 @@ export function act(s: AviatorState, pid: string, action: Action, hostPid: strin
       }
       if (!Number.isInteger(amount) || amount < 1 || amount > MAX_BET) return false
       if (!(auto === 0 || (auto >= MIN_X && auto <= MAX_X))) return false
-      if (key === 'bet' && s.fun && amount > p.chips) return false
       p[key] = { amount, auto }
       return true
     }
@@ -177,16 +161,12 @@ export function act(s: AviatorState, pid: string, action: Action, hostPid: strin
     case 'cap': {
       // fewer points than the bet (spent meanwhile): the bet gets smaller
       const max = Math.max(0, Math.floor(Number(action.max) || 0))
-      if (s.fun || s.phase === 'fly') return false
+      if (s.phase === 'fly') return false
       const key = s.phase === 'bet' ? 'bet' : 'next', b = p[key]
       if (!b || b.amount <= max) return false
       p[key] = max ? { ...b, amount: max } : null
       return true
     }
-    case 'fun':
-      if (pid !== hostPid || s.nextFun === !!action.value) return false
-      s.nextFun = !!action.value
-      return true
   }
   return false
 }
@@ -203,7 +183,7 @@ const isBet = (b: any) => b === null || (!!b && int(b.amount, 1, MAX_BET) && (b.
 export function isView(v: any): v is AviatorView {
   return (
     !!v && typeof v === 'object' && ['bet', 'fly', 'end'].includes(v.phase) && typeof v.round === 'string' && Array.isArray(v.players) && v.players.length <= AV_MAX_PLAYERS &&
-    v.players.every((p: any) => p && typeof p.pid === 'string' && typeof p.name === 'string' && isBet(p.bet) && isBet(p.next) && (p.out === 0 || isX(p.out)) && int(p.chips, 0, 1e9)) &&
+    v.players.every((p: any) => p && typeof p.pid === 'string' && typeof p.name === 'string' && isBet(p.bet) && isBet(p.next) && (p.out === 0 || isX(p.out))) &&
     int(v.me, -1, v.players.length - 1) && int(v.flight, 0, 1e9) && (v.end === 0 ? v.phase !== 'end' : isX(v.end)) && typeof v.age === 'number' && v.age >= 0 &&
     Array.isArray(v.came) && v.came.length <= 14 && v.came.every(isX) &&
     Array.isArray(v.history) && v.history.length <= 8 && v.history.every((h: any) => h && typeof h.round === 'string' && h.puts && h.won)
