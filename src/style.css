@@ -4344,6 +4344,35 @@ button.shop-item:disabled {
 .watch-bar {
   width: 100%;
 }
+/* the + next to the bell: music bot, watch party */
+.bot-adder {
+  display: inline-flex;
+}
+/* the list hangs on the row, so a long room name does not push it out */
+.room-name:has(> .label > .bot-adder) {
+  position: relative;
+}
+.bot-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 6;
+  width: 140px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+}
+.bot-menu .game-pick {
+  font-size: 13px;
+  font-weight: 400;
+}
+.bot-symbol {
+  display: inline-block;
+  width: 14px;
+  color: var(--muted);
+}
 .watch-remote {
   margin-top: auto;
   padding-top: 16px;

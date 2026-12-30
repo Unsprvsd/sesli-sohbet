@@ -70,6 +70,7 @@ import { BOOST_PRICE, FOOD_PRICE, QUEEN_PRICE } from '../antfarm/farm'
 import { useFindPeople } from '../useFindPeople'
 import { useClockCheck } from '../useClockCheck'
 import MusicBox from './MusicBox'
+import BotAdder from './BotAdder'
 import WatchBox from './WatchBox'
 import TubeView from './TubeView'
 import WatchRemote from './WatchRemote'
@@ -1323,6 +1324,20 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         {voiceRooms.map((room) => {
           const members = users.filter((u) => u.voiceRoom === room.id)
           const inside = myRoom === room.id
+          // the music bot + watch party only have a row while they are used (or their panel is open);
+          // the + next to the bell brings them in
+          const hasMusic = !!music.stateOf(room.id)?.s.queue[0] || (inside && musicOpen)
+          const hasParty = !!watch.stateOf(room.id) || (inside && watchOpen)
+          const toggleMusic = () => {
+            setAlertsOpen(false)
+            setWatchOpen(false)
+            setMusicOpen((o) => !o)
+          }
+          const toggleParty = () => {
+            setAlertsOpen(false)
+            setMusicOpen(false)
+            setWatchOpen((o) => !o)
+          }
           return (
             <div key={room.id} className={`room ${inside ? 'active' : ''}`} data-voice-room={room.id}>
               <div className="row">
@@ -1353,6 +1368,12 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                       >
                         <SettingIcon name="bell" />
                       </button>
+                      <BotAdder
+                        items={[
+                          ...(hasMusic ? [] : [{ name: 'music bot', symbol: '♪', onPick: toggleMusic }]),
+                          ...(hasParty ? [] : [{ name: 'watch party', symbol: '▷', onPick: toggleParty }]),
+                        ]}
+                      />
                     </span>
                     {members.length > 0 && <span className="count">{members.length}</span>}
                   </div>
@@ -1373,29 +1394,21 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               </div>
               <RoomMembers
                 bot={
-                  inside || music.stateOf(room.id)?.s.queue[0]
+                  hasMusic
                     ? {
                         title: music.stateOf(room.id)?.s.queue[0]?.title ?? null,
                         note: music.stateOf(room.id)?.s.note,
                         canOpen: inside,
-                        onOpen: () => {
-                          setAlertsOpen(false)
-                          setWatchOpen(false)
-                          setMusicOpen((o) => !o)
-                        },
+                        onOpen: toggleMusic,
                       }
                     : null
                 }
                 party={
-                  inside || watch.stateOf(room.id)
+                  hasParty
                     ? {
                         title: watch.stateOf(room.id)?.title || null,
                         canOpen: inside,
-                        onOpen: () => {
-                          setAlertsOpen(false)
-                          setMusicOpen(false)
-                          setWatchOpen((o) => !o)
-                        },
+                        onOpen: toggleParty,
                       }
                     : null
                 }
