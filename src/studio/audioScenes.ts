@@ -42,6 +42,9 @@ export const SCENES: Scene[] = [
   sound('flock', 'a seagull flock from "$ spend" flies over everyone', [
     ...grp('gulls', n('gulls', 'level', 0, 1.5, 0.05), n('at', 'starts (s)', 0, 5, 0.05), n('rate', 'pitch', 0.4, 2, 0.01, 'lower = bigger birds, slower'), n('length', 'length', 0.2, 1, 0.01, '1 = as recorded, less = fades out earlier')),
   ]),
+  sound('snitch', 'the golden snitch flies over the screen (stops when it is caught or gone)', [
+    ...grp('wings', n('wings', 'level', 0, 1.5, 0.05), n('at', 'starts (s)', 0, 3, 0.05), n('rate', 'pitch', 0.4, 2, 0.01, 'lower = bigger, slower wings'), n('length', 'length', 0.2, 1, 0.01)),
+  ]),
   sound('mic-on', 'I turn my microphone on (only I hear it)', CLICK_BEEPS),
   sound('mic-off', 'I turn my microphone off (only I hear it)', CLICK_BEEPS),
   sound('message', 'a new text message (when I am not reading that channel)', KEYS),

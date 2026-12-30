@@ -469,6 +469,7 @@ pre.logo {
 .ascii-butterfly,
 .ascii-caterpillar,
 .ascii-goose,
+.ascii-snitch,
 .ascii-tree {
   position: fixed;
   inset: 0;
@@ -490,6 +491,7 @@ pre.logo {
 .ascii-gulls,
 .ascii-spider,
 .ascii-butterfly,
+.ascii-snitch,
 .ascii-caterpillar {
   z-index: 40;
 }

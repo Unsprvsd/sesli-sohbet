@@ -29,6 +29,7 @@ import { useTree } from '../tree/useTree'
 import { MAX_TREES, seedCost } from '../tree/tree'
 import AsciiSpider from './AsciiSpider'
 import AsciiButterfly from './AsciiButterfly'
+import AsciiSnitch from './AsciiSnitch'
 import AsciiCaterpillar from './AsciiCaterpillar'
 import { keyLabel, useSetting } from '../settings'
 import {
@@ -1262,6 +1263,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     <div className="layout">
       <AsciiStream />
       {ask && isAdmin && <ChannelBox key={`${ask.what}:${ask.kind}:${ask.ch?.id}`} ask={ask} maxLength={MAX_CHANNEL_NAME} blocked={askBlocked} onOk={doAsk} onClose={closeAsk} />}
+      {/* first: its click comes before the other animals */}
+      <AsciiSnitch selfId={selfId} isLeader={!!selfId && gullLeader === selfId} sendGull={sendGull} onGull={onGull} nameOf={nameOf} onCaught={onGullCaught} volume={soundRef} />
       <AsciiSeagulls
         selfId={selfId}
         isLeader={!!selfId && gullLeader === selfId}

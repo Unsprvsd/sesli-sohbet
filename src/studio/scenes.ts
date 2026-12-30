@@ -70,6 +70,7 @@ import { LUDO, startLudo } from '../ascii/scenes/ludo'
 import { OKEY, startOkey } from '../ascii/scenes/okey'
 import { AVIATOR, startAviator } from '../ascii/scenes/aviator'
 import { CANDLES, startCandles } from '../ascii/scenes/candles'
+import { SNITCH, startSnitch } from '../ascii/scenes/snitch'
 import { ROULETTE, startRoulette } from '../ascii/scenes/roulette'
 import { ANTNEST, startAntNest } from '../ascii/scenes/antnest'
 import { ANT, startAnt } from '../ascii/scenes/ant'
@@ -1285,6 +1286,22 @@ export const SCENES: Scene[] = [
       stage.appendChild(mock)
       const run = startCaterpillar(canvas, { linesRoot: mock, onlyButterfly: true })
       return { stop: () => { run.stop(); mock.remove() }, actions: { 'new butterfly': run.newOne } }
+    },
+  },
+  {
+    id: 'snitch',
+    name: 'golden snitch',
+    where: 'server screen: very rare, a few seconds, click = +150',
+    note: 'One after the other, so you can look at it. Click it to catch it. Its sound: audio studio, "snitch".',
+    settings: SNITCH,
+    knobs: [
+      ...grp('flight', pair('stops', 'stops in the air', 1, 20, 1), pair('hang', 'hangs there (s)', 0.05, 2, 0.01), pair('dart', 'from place to place (s)', 0.08, 1, 0.01), n('buzz', 'trembling', 0, 0.03, 0.001)),
+      ...grp('app', n('every', 'about once in (minutes)', 5, 480, 5, 'by chance'), n('hit', 'click this close (px)', 10, 80, 1)),
+      ...grp('look', n('size', 'size with wings', 0.03, 0.2, 0.005), color('gold', 'gold'), color('wing', 'wings'), n('flapHz', 'wing beats / s', 2, 40, 1), n('glow', 'glow (px)', 0, 16, 1), n('trail', 'trail (s)', 0, 0.5, 0.01), n('fontSize', 'letter size', 3, 8, 0.5)),
+    ],
+    mount(canvas) {
+      const d = startSnitch(canvas)
+      return { stop: d.stop, actions: { again: d.again } }
     },
   },
   {

@@ -988,5 +988,7 @@
     "followMouse": false
   },
   "aviator": {},
-  "candles": {}
+  "candles": {},
+  "snitch": {},
+  "audio-snitch": {}
 }

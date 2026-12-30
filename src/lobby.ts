@@ -74,6 +74,9 @@ export type Presence = {
  *          the sender's voice room `r` in the sidebar (y = fallback height 0..1, p = strength 0.5..1.5)
  */
 export type GullMsg =
+  | { t: 'sn-spawn'; id: string; seed: number }
+  | { t: 'sn-hit'; id: string; x: number; y: number }
+  | { t: 'sn-caught'; id: string; uid: string; x: number; y: number }
   | { t: 'spawn' | 'sp-spawn' | 'bf-spawn' | 'ct-spawn' | 'flock'; id: string; seed: number; age?: number }
   | { t: 'hit' | 'sp-hit' | 'bf-hit' | 'ct-hit'; id: string; x: number; y: number }
   | { t: 'caught' | 'sp-caught' | 'bf-caught' | 'ct-caught'; id: string; uid: string; x: number; y: number; n?: number }
@@ -95,6 +98,9 @@ function isGullMsg(m: unknown): m is GullMsg {
   if (x.t === 'spawn' || x.t === 'sp-spawn' || x.t === 'bf-spawn' || x.t === 'ct-spawn' || x.t === 'flock')
     return num(x.seed) && (x.age === undefined || (num(x.age) && (x.age as number) >= 0 && (x.age as number) <= 86400))
   if (x.t === 'hit' || x.t === 'sp-hit' || x.t === 'bf-hit' || x.t === 'ct-hit') return num(x.x) && num(x.y)
+  if (x.t === 'sn-spawn') return num(x.seed)
+  if (x.t === 'sn-hit') return num(x.x) && num(x.y)
+  if (x.t === 'sn-caught') return typeof x.uid === 'string' && x.uid.length <= 128 && num(x.x) && num(x.y)
   if (x.t === 'loud') return (x.r === undefined || (typeof x.r === 'string' && x.r.length <= 64)) && num(x.y) && (x.y as number) >= 0 && (x.y as number) <= 1 && num(x.p) && (x.p as number) >= 0 && (x.p as number) <= 2
   const whole = (v: unknown, a: number, b: number) => Number.isInteger(v) && (v as number) >= a && (v as number) <= b
   if (x.t === 'tr-state' || x.t === 'go-state')
