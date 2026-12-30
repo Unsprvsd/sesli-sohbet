@@ -9,7 +9,7 @@ import { CUT, type Tree } from '../tree/tree'
 /** the next goose comes this long after the last one was cut: never earlier, never later (s) */
 export const WAIT_S = [3600, 8 * 3600]
 export const EGG_POINTS = 2
-export const CUT_POINTS = 50
+export const CUT_POINTS = 25
 /** at most this many eggs lie around (then it waits until one is taken) */
 export const EGGS = 5
 export const STEP_S = 24

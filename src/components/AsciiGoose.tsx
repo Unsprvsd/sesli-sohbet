@@ -22,7 +22,7 @@ type Props = {
 
 /**
  * The golden goose on the main screen (very rare, the same one for everyone), in front of the trees,
- * behind all panels. Click a golden egg = +2; click the goose (an X shows) = cut it, +50, no more eggs.
+ * behind all panels. Click a golden egg = +2; click the goose (an X shows) = cut it, +25, no more eggs.
  * Rules: src/goose/goose.ts, network: src/tree/useShared.ts, look: src/ascii/scenes/goose.ts.
  */
 export default function AsciiGoose(p: Props) {

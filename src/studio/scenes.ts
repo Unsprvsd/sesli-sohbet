@@ -1237,7 +1237,7 @@ export const SCENES: Scene[] = [
   {
     id: 'goose',
     name: 'golden goose',
-    where: 'main screen: appears very rarely, one for everyone; golden egg +2, cutting the goose +50 (then no more eggs)',
+    where: 'main screen: appears very rarely, one for everyone; golden egg +2, cutting the goose +25 (then no more eggs)',
     note: 'Click an egg to pick it, click the goose to cut it. How often it comes, eggs and points are rules, not looks: src/goose/goose.ts.',
     settings: GOOSE,
     knobs: [
