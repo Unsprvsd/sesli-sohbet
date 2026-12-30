@@ -986,5 +986,6 @@
     ],
     "pauseChance": 0.35,
     "followMouse": false
-  }
+  },
+  "aviator": {}
 }
