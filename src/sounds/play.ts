@@ -8,6 +8,7 @@ import clickSpots from '../dice/sounds/click.json'
 import gullsUrl from './gulls.mp3'
 import joinUrl from './join.wav'
 import snitchUrl from './snitch.mp3'
+import snitch2Url from './snitch-2.mp3'
 
 /** a small sound is at most this long (s); the studio shows this much */
 export const SOUND_SECONDS = 0.8
@@ -135,6 +136,18 @@ export const SOUNDS = {
     from: 0,
     to: SNITCH_SECONDS,
   },
+  /** the second one: each snitch has one of the two */
+  'snitch-2': {
+    volume: 0.8,
+    pitch: 1,
+    tone: 20000,
+    wings: 1,
+    at: 0,
+    rate: 1,
+    length: 1,
+    from: 0,
+    to: SNITCH_SECONDS,
+  },
   /** a new text message: a few keys typed quickly, the last one is Enter (deeper) */
   message: {
     volume: 0.5,
@@ -182,7 +195,7 @@ for (const [name, s] of Object.entries(SOUNDS)) applyFinal(s, `audio-${name}`)
 
 export type SoundName = keyof typeof SOUNDS
 /** how much time the sound has (s) = what the studio shows */
-export const secondsOf = (name: SoundName) => (name === 'flock' ? FLOCK_SECONDS : name === 'snitch' ? SNITCH_SECONDS : SOUND_SECONDS)
+export const secondsOf = (name: SoundName) => (name === 'flock' ? FLOCK_SECONDS : name.startsWith('snitch') ? SNITCH_SECONDS : SOUND_SECONDS)
 /** every sound has these; the other settings belong to its parts */
 export type SoundSettings = { volume: number; pitch: number; tone: number; from: number; to: number } & Record<string, number>
 
@@ -226,6 +239,10 @@ const PARTS: Record<SoundName, Part[]> = {
   snitch: [{
     id: 'wings', label: 'wings', at: 'at', lengthKey: 'length', note: { key: 'rate', unit: 'x', min: 0.4, max: 2 },
     rec: () => ({ url: snitchUrl, at: 0, len: 5.95, hz: 1 }),
+  }],
+  'snitch-2': [{
+    id: 'wings', label: 'wings', at: 'at', lengthKey: 'length', note: { key: 'rate', unit: 'x', min: 0.4, max: 2 },
+    rec: () => ({ url: snitch2Url, at: 0, len: 5.95, hz: 1 }),
   }],
   message: [keyPart(1, 0), keyPart(2, 1), keyPart(3, 2), keyPart(4, 5), keyPart(5, 1), keyPart(6, 0), keyPart(7, 4), keyPart(8, 5)],
 }
@@ -326,7 +343,7 @@ export async function renderCut(name: SoundName): Promise<Float32Array> {
 }
 
 /** several people / messages quickly after each other = one sound */
-const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, gift: 300, flock: 9000, snitch: 0, message: 3000 }
+const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, gift: 300, flock: 9000, snitch: 0, 'snitch-2': 0, message: 3000 }
 const last = new Map<SoundName, number>()
 let ctx: AudioContext | null = null
 /** what plays now, to stop it early */

@@ -34,6 +34,8 @@ const smooth = (k: number) => k * k * (3 - 2 * k)
 
 export class Snitch {
   id: string
+  /** which of its two sounds it has (from the seed: the same for everyone) */
+  sound: 'snitch' | 'snitch-2'
   /** how long it has been here (s) */
   t = 0
   /** how long it stays (s) */
@@ -45,6 +47,7 @@ export class Snitch {
   constructor(id: string, seed: number, age = 0) {
     this.id = id
     this.t = age
+    this.sound = seed % 2 ? 'snitch-2' : 'snitch'
     const rnd = seededRandom(seed), S = SNITCH, r = ([a, b]: P2) => a + rnd() * (b - a)
     const side = rnd() < 0.5 ? 0 : 1
     let here: P2 = [side ? 1.06 : -0.06, 0.15 + rnd() * 0.6]
@@ -227,12 +230,15 @@ export class SnitchLayer {
 }
 
 /** studio: one after the other; a click = catch. `sound` = as in the app: with it in the air */
-export function startSnitch(canvas: HTMLCanvasElement, sound: { start: () => void; stop: () => void }) {
+export function startSnitch(canvas: HTMLCanvasElement, sound: { start: (name: Snitch['sound']) => void; stop: () => void }) {
   const layer = new SnitchLayer(canvas)
   let raf = 0, last = performance.now(), wait = 0.3
-  const again = () => {
-    layer.list = [new Snitch('s', Math.floor(Math.random() * 2 ** 32))]
-    sound.start()
+  /** which = only this sound (0 / 1) */
+  const again = (which?: number) => {
+    const seed = Math.floor(Math.random() * 2 ** 31) * 2 + (which ?? (Math.random() < 0.5 ? 0 : 1)), s = new Snitch('s', seed)
+    layer.list = [s]
+    sound.stop()
+    sound.start(s.sound)
   }
   const down = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect(), hit = layer.hitTest(((e.clientX - r.left) * layer.W) / r.width, ((e.clientY - r.top) * layer.H) / r.height)

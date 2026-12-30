@@ -1293,7 +1293,7 @@ export const SCENES: Scene[] = [
     id: 'snitch',
     name: 'golden snitch',
     where: 'server screen: very rare, a few seconds, click = +150',
-    note: 'One after the other, with its sound, exactly as in the app (press "again" once: the browser allows sound only after a click). Click it to catch it. Loudness: audio studio, "snitch".',
+    note: 'One after the other, with its sound, exactly as in the app (each one has sound 1 or 2 by chance; press a button once: the browser allows sound only after a click). Click it to catch it. Loudness: audio studio, "snitch" + "snitch-2".',
     settings: SNITCH,
     knobs: [
       ...grp('flight', pair('stops', 'stops in the air', 1, 20, 1), pair('hang', 'hangs there (s)', 0.05, 2, 0.01), pair('dart', 'from place to place (s)', 0.08, 1, 0.01), n('buzz', 'trembling', 0, 0.03, 0.001)),
@@ -1302,12 +1302,16 @@ export const SCENES: Scene[] = [
     ],
     mount(canvas) {
       let on = true
-      const d = startSnitch(canvas, { start: () => on && void playSound('snitch', 1, true), stop: () => stopSound('snitch') })
+      const quiet = () => {
+        stopSound('snitch')
+        stopSound('snitch-2')
+      }
+      const d = startSnitch(canvas, { start: (name) => on && void playSound(name, 1, true), stop: quiet })
       const mute = () => {
         on = !on
-        if (!on) stopSound('snitch')
+        if (!on) quiet()
       }
-      return { stop: d.stop, actions: { again: d.again, 'sound on / off': mute } }
+      return { stop: d.stop, actions: { 'sound 1': () => d.again(0), 'sound 2': () => d.again(1), 'sound on / off': mute } }
     },
   },
   {

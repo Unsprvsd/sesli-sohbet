@@ -18,6 +18,11 @@ type Props = {
   volume: { current: number }
 }
 
+const quiet = () => {
+  stopSound('snitch')
+  stopSound('snitch-2')
+}
+
 /** ms to wait for the leader's "caught" answer before taking the points myself */
 const LEADER_TIMEOUT = 2000
 
@@ -35,8 +40,9 @@ export default function AsciiSnitch(p: Props) {
   const add = (id: string, seed: number, age = 0) => {
     const st = state.current
     if (!st.layer || st.caught.has(id) || st.layer.list.some((s) => s.id === id)) return
-    st.layer.list.push(new Snitch(id, seed, age))
-    if (document.visibilityState === 'visible') void playSound('snitch', live.current.volume.current)
+    const s = new Snitch(id, seed, age)
+    st.layer.list.push(s)
+    if (document.visibilityState === 'visible') void playSound(s.sound, live.current.volume.current)
   }
 
   const applyCaught = (id: string, uid: string, x: number, y: number) => {
@@ -44,7 +50,7 @@ export default function AsciiSnitch(p: Props) {
     if (st.caught.has(id)) return
     st.caught.add(id)
     if (st.layer) st.layer.list = st.layer.list.filter((s) => s.id !== id)
-    stopSound('snitch')
+    quiet()
     const L = live.current
     const label = `<${uid === L.selfId ? 'you' : L.nameOf(uid) || '?'}> +${SNITCH_POINTS}`
     const mine = st.mine.get(id)
@@ -88,7 +94,7 @@ export default function AsciiSnitch(p: Props) {
     if (import.meta.env.DEV) (window as unknown as { __snitch: object }).__snitch = { layer, spawnNew }
 
     // it is only here for seconds: its sound must be ready
-    const ready = window.setTimeout(() => void renderSound('snitch').catch(() => {}), 4000)
+    const ready = window.setTimeout(() => void Promise.all([renderSound('snitch'), renderSound('snitch-2')]).catch(() => {}), 4000)
 
     let blockClickUntil = 0
     const onPointer = (e: PointerEvent) => {
@@ -105,7 +111,7 @@ export default function AsciiSnitch(p: Props) {
         return
       }
       layer.list = layer.list.filter((q) => q !== s)
-      stopSound('snitch')
+      quiet()
       const w: Wave = { x, y, age: 0, label: '' }
       st.waves.push(w)
       st.mine.set(id, w)
@@ -137,7 +143,7 @@ export default function AsciiSnitch(p: Props) {
       for (const w of st.waves) w.age += dt
       st.waves = st.waves.filter((w) => w.age < SETTINGS.catch.wave.duration)
       layer.update(dt)
-      if (had && !layer.list.length) stopSound('snitch')
+      if (had && !layer.list.length) quiet()
       if (had || st.waves.length) after = 3 // the last sparkles
       if (after <= 0) return
       after -= dt
