@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { OnlineUser } from '../lobby'
+import { LeaveX } from './Bits'
 import UserName from './UserName'
 
 type Props = {
@@ -15,9 +16,9 @@ type Props = {
   myPoints: number
   onShut: (uid: string) => void
   /** the music bot as a member of this room (null = not here): a click opens / closes its panel */
-  bot?: { title: string | null; note?: string; canOpen: boolean; onOpen: () => void } | null
+  bot?: { title: string | null; note?: string; canOpen: boolean; onOpen: () => void; onDrop: () => void } | null
   /** the watch party of this room, same kind of row */
-  party?: { title: string | null; canOpen: boolean; onOpen: () => void } | null
+  party?: { title: string | null; canOpen: boolean; onOpen: () => void; onDrop: () => void } | null
 }
 
 /**
@@ -65,6 +66,11 @@ export default function RoomMembers(p: Props) {
               <span className="rm-bot-name">music bot</span>
               <small className="muted rm-bot-song" title={p.bot.note}>{p.bot.note || (p.bot.title ? `♪ ${p.bot.title}` : 'idle')}</small>
             </button>
+            {p.bot.canOpen && (
+              <button className="rm-drop" onClick={p.bot.onDrop} title={p.bot.title ? 'Remove (it ends for everyone)' : 'Remove'} aria-label="Remove the music bot">
+                <LeaveX />
+              </button>
+            )}
           </div>
         </li>
       )}
@@ -79,6 +85,11 @@ export default function RoomMembers(p: Props) {
               <span className="rm-bot-name">watch party</span>
               <small className="muted rm-bot-song">{p.party.title ? `▷ ${p.party.title}` : 'idle'}</small>
             </button>
+            {p.party.canOpen && (
+              <button className="rm-drop" onClick={p.party.onDrop} title={p.party.title ? 'Remove (it ends for everyone)' : 'Remove'} aria-label="Remove the watch party">
+                <LeaveX />
+              </button>
+            )}
           </div>
         </li>
       )}

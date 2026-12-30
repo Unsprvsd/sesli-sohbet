@@ -3311,6 +3311,30 @@ button.shop-item:disabled {
   align-items: flex-start;
   gap: 0;
 }
+.rm-bot .rm-name {
+  min-width: 0;
+}
+.rm-drop {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--muted);
+}
+.rm-drop:hover {
+  color: var(--strong);
+}
+.rm-drop .leave-x {
+  display: block;
+  visibility: visible;
+  width: 9px;
+  height: 9px;
+  stroke: currentColor;
+}
 .rm-bot-name {
   color: var(--muted);
   font-style: italic;

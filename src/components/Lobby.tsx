@@ -1077,6 +1077,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     listenData: onAlertData,
   })
   const [alertsOpen, setAlertsOpen] = useState(false)
+  /** the music bot / watch party I added with the + next to the bell ("<room>:music"): their row
+   *  stays when nothing plays, until its × is pressed */
+  const [bots, setBots] = useState<string[]>([])
   const closeAlerts = useCallback(() => setAlertsOpen(false), [])
   useEffect(() => {
     if (!myRoom) setMusicOpen(false)
@@ -1324,10 +1327,25 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
         {voiceRooms.map((room) => {
           const members = users.filter((u) => u.voiceRoom === room.id)
           const inside = myRoom === room.id
-          // the music bot + watch party only have a row while they are used (or their panel is open);
-          // the + next to the bell brings them in
-          const hasMusic = !!music.stateOf(room.id)?.s.queue[0] || (inside && musicOpen)
-          const hasParty = !!watch.stateOf(room.id) || (inside && watchOpen)
+          // the music bot + watch party have a row while they are used, or after I added them (+ next
+          // to the bell) until their × is pressed
+          const hasMusic = !!music.stateOf(room.id)?.s.queue[0] || (inside && (musicOpen || bots.includes(`${room.id}:music`)))
+          const hasParty = !!watch.stateOf(room.id) || (inside && (watchOpen || bots.includes(`${room.id}:watch`)))
+          const addBot = (kind: 'music' | 'watch', open: () => void) => {
+            setBots((b) => [...b, `${room.id}:${kind}`])
+            open()
+          }
+          /** ×: gone, and what plays ends for everyone */
+          const dropBot = (kind: 'music' | 'watch') => {
+            setBots((b) => b.filter((x) => x !== `${room.id}:${kind}`))
+            if (kind === 'music') {
+              setMusicOpen(false)
+              music.clear()
+            } else {
+              setWatchOpen(false)
+              watch.stop()
+            }
+          }
           const toggleMusic = () => {
             setAlertsOpen(false)
             setWatchOpen(false)
@@ -1370,8 +1388,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                       </button>
                       <BotAdder
                         items={[
-                          ...(hasMusic ? [] : [{ name: 'music bot', symbol: '♪', onPick: toggleMusic }]),
-                          ...(hasParty ? [] : [{ name: 'watch party', symbol: '▷', onPick: toggleParty }]),
+                          ...(hasMusic ? [] : [{ name: 'music bot', symbol: '♪', onPick: () => addBot('music', toggleMusic) }]),
+                          ...(hasParty ? [] : [{ name: 'watch party', symbol: '▷', onPick: () => addBot('watch', toggleParty) }]),
                         ]}
                       />
                     </span>
@@ -1400,6 +1418,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                         note: music.stateOf(room.id)?.s.note,
                         canOpen: inside,
                         onOpen: toggleMusic,
+                        onDrop: () => dropBot('music'),
                       }
                     : null
                 }
@@ -1409,6 +1428,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                         title: watch.stateOf(room.id)?.title || null,
                         canOpen: inside,
                         onOpen: toggleParty,
+                        onDrop: () => dropBot('watch'),
                       }
                     : null
                 }

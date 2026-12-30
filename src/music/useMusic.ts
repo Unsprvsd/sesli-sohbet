@@ -164,6 +164,8 @@ export function useMusic({ selfId, myName, myRoom, users, send, listen }: Args) 
     [change],
   )
   const skip = useCallback(() => change((s) => (s.queue.length ? { queue: s.queue.slice(1), pos: -PREP_S, playing: true } : null)), [change])
+  /** the bot leaves the room: no songs any more, for everyone */
+  const clear = useCallback(() => change((s) => (s.queue.length ? { queue: [], pos: 0, playing: false } : null)), [change])
   const remove = useCallback(
     (uid: string) =>
       change((s, pos) => {
@@ -270,5 +272,5 @@ export function useMusic({ selfId, myName, myRoom, users, send, listen }: Args) 
     [posOf],
   )
 
-  return { stateOf, add, skip, remove, setPlaying, failed, setPlayerClock }
+  return { stateOf, add, skip, clear, remove, setPlaying, failed, setPlayerClock }
 }
