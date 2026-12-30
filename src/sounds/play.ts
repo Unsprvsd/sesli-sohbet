@@ -122,12 +122,12 @@ export const SOUNDS = {
     from: 0,
     to: FLOCK_SECONDS,
   },
-  /** the golden snitch is here: quiet wings (ElevenLabs recording, its flight three times in a row);
+  /** the golden snitch is here: quiet wings (ElevenLabs recording, several times in a row; nearly all of it is around 10 kHz, so no treble is cut);
    *  it stops when the snitch is caught or gone */
   snitch: {
-    volume: 0.35,
+    volume: 0.8,
     pitch: 1,
-    tone: 8000,
+    tone: 20000,
     wings: 1,
     at: 0,
     rate: 1,

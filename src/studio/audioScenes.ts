@@ -26,7 +26,7 @@ const sound = (name: SoundName, where: string, parts: Knob[]): Scene => ({
   settings: SOUNDS[name],
   knobs: [
     ...grp('cut', n('from', 'start (s)', 0, secondsOf(name), 0.005), n('to', 'end (s)', 0, secondsOf(name), 0.005)),
-    ...grp('loudness + tone', n('volume', 'volume', 0, 3, 0.05), n('pitch', 'pitch (all)', 0.5, 1.6, 0.02, 'lower = deeper and calmer'), n('tone', 'treble up to (Hz)', 500, 8000, 100, 'lower = softer, duller')),
+    ...grp('loudness + tone', n('volume', 'volume', 0, 3, 0.05), n('pitch', 'pitch (all)', 0.5, 1.6, 0.02, 'lower = deeper and calmer'), n('tone', 'treble up to (Hz)', 500, name === 'snitch' ? 20000 : 8000, 100, 'lower = softer, duller')),
     ...parts,
   ],
   mount(canvas, _stage, changed) {
