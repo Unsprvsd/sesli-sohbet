@@ -44,6 +44,12 @@ export type ChartState = {
   piece: Pick<Piece, 'past' | 'next'>
   /** how many of the new candles are done (2.5 = the third one is half done) */
   done: number
+  /** the lines people drew (price), all of them stay visible */
+  lines?: { price: number; dir: 'up' | 'down'; text: string; /** mine / somebody else's / only looking */ kind: 'me' | 'other' | 'look' }[]
+  /** prices that must fit in the picture */
+  room?: number[]
+  /** a line is being pulled: the picture may only get wider */
+  hold?: boolean
   /** a new number = another chart (no gliding from the old prices) */
   key: number | string
 }
@@ -52,9 +58,16 @@ export class CandleChart {
   private range: { lo: number; hi: number; key: number | string } | null = null
   private tiles = new Map<string, HTMLCanvasElement>()
   private font: string
+  private place = { top: 0, H: 1 }
 
   constructor(font: string) {
     this.font = font
+  }
+
+  /** the price at this height of the picture (also a bit outside of it) */
+  priceAtY(y: number): number {
+    const r = this.range
+    return r ? r.hi - ((y - this.place.top) / this.place.H) * (r.hi - r.lo) : 0
   }
 
   private tile(color: string): HTMLCanvasElement {
@@ -88,14 +101,17 @@ export class CandleChart {
     const start = past[past.length - 1][3], price = shown[shown.length - 1][3]
 
     // the price range glides, it never jumps
-    const lo0 = Math.min(...shown.map((c) => c[2])), hi0 = Math.max(...shown.map((c) => c[1])), pad = (hi0 - lo0) * 0.08 || start * 0.001
-    const lo1 = lo0 - pad, hi1 = hi0 + pad
+    const more = [...(st.room ?? []), ...(st.lines ?? []).map((l) => l.price)]
+    const lo0 = Math.min(...shown.map((c) => c[2]), ...more), hi0 = Math.max(...shown.map((c) => c[1]), ...more), pad = (hi0 - lo0) * 0.08 || start * 0.001
+    const old = this.range, wide = st.hold && old?.key === st.key
+    const lo1 = wide ? Math.min(old!.lo, lo0 - pad) : lo0 - pad, hi1 = wide ? Math.max(old!.hi, hi0 + pad) : hi0 + pad
     if (!this.range || this.range.key !== st.key) this.range = { lo: lo1, hi: hi1, key: st.key }
     const r = this.range, k = 1 - Math.exp(-dt * 7)
     r.lo += (lo1 - r.lo) * k
     r.hi += (hi1 - r.hi) * k
 
     const right = w < 480 ? 46 : 62, W = w - right, top = numberSize(w, h) * 1.45 + 14, H = h - top - 8, step = W / (PAST + NEXT)
+    this.place = { top, H }
     const X = (i: number) => (i + 0.5) * step, Y = (p: number) => top + ((r.hi - p) / (r.hi - r.lo)) * H
     g.font = `400 11px ${this.font}`
     g.textBaseline = 'middle'
@@ -118,8 +134,8 @@ export class CandleChart {
     for (let i = 0; i < shown.length; i++) {
       const [o, hi, l, c] = shown[i], up = c >= o, color = up ? A.up : A.down, x = X(i)
       const bw = Math.max(3, Math.round(step * A.body)), y0 = Y(Math.max(o, c)), bh = Math.max(1.5, Y(Math.min(o, c)) - y0), x0 = Math.round(x - bw / 2) + 0.5
-      const old = i < past.length ? 0.95 : 1.2
-      g.strokeStyle = bright(color, A.lines * old)
+      const lit = i < past.length ? 0.95 : 1.2
+      g.strokeStyle = bright(color, A.lines * lit)
       g.lineWidth = CARDS.neon.lineWidth
       g.beginPath()
       g.moveTo(x0 + bw / 2, Y(hi))
@@ -130,13 +146,42 @@ export class CandleChart {
       const tile = this.tile(color), pat = g.createPattern(tile, 'repeat')
       if (pat && bh > 3) {
         pat.setTransform(new DOMMatrix().translate(x0, y0).scale(1 / (window.devicePixelRatio || 1)))
-        g.globalAlpha = A.field * old * 0.85
+        g.globalAlpha = A.field * lit * 0.85
         g.fillStyle = pat
         g.fillRect(x0, y0, bw, bh)
         g.globalAlpha = 1
       }
       g.strokeRect(x0, y0, bw, bh)
     }
+
+    // the lines people drew; behind mine the winning side has a breath of its colour
+    const from = PAST * step
+    for (const l of [...(st.lines ?? [])].sort((a, b) => Number(a.kind === 'me') - Number(b.kind === 'me'))) {
+      const y = Math.round(Y(l.price)) + 0.5, col = bright(l.dir === 'up' ? A.up : A.down, 1.3), mine = l.kind === 'me'
+      g.globalAlpha = mine ? 1 : l.kind === 'look' ? 0.75 : 0.5
+      if (mine) {
+        g.globalAlpha = 0.1
+        g.fillStyle = col
+        if (l.dir === 'up') g.fillRect(from, top, W - from, Math.max(0, y - top))
+        else g.fillRect(from, y, W - from, Math.max(0, top + H - y))
+        g.globalAlpha = 1
+      }
+      g.strokeStyle = g.fillStyle = col
+      g.lineWidth = mine ? 1.5 : 1
+      g.setLineDash(mine ? [] : [3, 4])
+      g.beginPath()
+      g.moveTo(mine ? X(PAST - 1) : from, y)
+      g.lineTo(W, y)
+      g.stroke()
+      g.setLineDash([])
+      // the text stands on the far side, away from the candles; other people's at the left
+      g.font = `400 ${mine || l.kind === 'look' ? 13 : 11}px ${this.font}`
+      g.textAlign = l.kind === 'other' ? 'left' : 'right'
+      g.fillText(l.text, l.kind === 'other' ? from + 4 : W - 4, y + (l.dir === 'up' ? -10 : 11))
+      g.globalAlpha = 1
+    }
+    g.font = `400 11px ${this.font}`
+    g.textAlign = 'left'
 
     // the price of the bet, and the price now
     const ys = Math.round(Y(start)) + 0.5

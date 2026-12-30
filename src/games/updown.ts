@@ -1,9 +1,12 @@
 // UP / DOWN — the game table: a piece of a real coin's past, will the price be higher or lower
 // after the next candles? (no network, no screen). Prices: coins.ts. The table's HOST browser
 // keeps the state (useTable.ts); the coming candles are only sent when the bets are closed.
-// Bets are gull points (taken when the candles start, paid when they are done): right = twice the bet.
+// Bets are gull points (taken when the candles start, paid when they are done).
+// Only the direction = 2x. With a LINE the price must end behind it: the further, the more it pays
+// (up to 100x, the maths: LEVELS in coins.ts). Right direction but not behind the line = lost.
 
-import { NEXT, PAST, pickPiece, type Candle, type Piece } from './coins'
+import { payOf } from './aviator'
+import { LEVELS, NEXT, PAST, payFor, pickPiece, type Candle, type Piece } from './coins'
 
 export const UD_MAX_PLAYERS = 6
 export const BET_MS = 8000
@@ -16,7 +19,8 @@ export const END_MS = 3500
 export const MAX_BET = 500
 
 export type Dir = 'up' | 'down'
-export type Bet = { amount: number; dir: Dir }
+/** line = how far from the price of the bet (0.02 = 2 %, 0 = only the direction), x = what it pays */
+export type Bet = { amount: number; dir: Dir; line: number; x: number }
 export type Player = { pid: string; name: string; away: boolean; bet: Bet | null }
 export type Phase = 'bet' | 'run' | 'end'
 export type Done = { round: string; puts: Record<string, number>; won: Record<string, number> }
@@ -34,7 +38,7 @@ export type UpDownState = {
 }
 export type Action =
   /** my bet (amount 0 = none) */
-  | { a: 'bet'; amount: number; dir: Dir }
+  | { a: 'bet'; amount: number; dir: Dir; line: number }
   | { a: 'cap'; max: number }
 
 export const emptyState = (): UpDownState => ({ phase: 'bet', round: '', players: [], piece: null, no: 0, came: [], history: [], since: 0 })
@@ -42,6 +46,15 @@ export const running = (p: string) => p === 'run'
 /** the price the bets are about */
 export const priceOf = (p: { past: Candle[] }) => p.past[p.past.length - 1][3]
 export const wayOf = (p: { past: Candle[]; next: Candle[] }): Dir => (p.next[p.next.length - 1][3] > priceOf(p) ? 'up' : 'down')
+
+export const lineOf = (line: number) => Math.round(line * 1e4) / 1e4
+/** did the price end behind the line? */
+export function isRight(b: Bet, p: { past: Candle[]; next: Candle[] }): boolean {
+  const from = priceOf(p), move = ((p.next[p.next.length - 1][3] - from) / from) * (b.dir === 'up' ? 1 : -1)
+  return move > 0 && move >= b.line - 1e-9
+}
+/** the line's price */
+export const linePrice = (from: number, b: { dir: Dir; line: number }) => from * (1 + (b.dir === 'up' ? b.line : -b.line))
 
 const newId = () => Math.floor(Math.random() * 1e12).toString(36) + Math.floor(Math.random() * 1e12).toString(36)
 
@@ -90,7 +103,7 @@ export function tick(s: UpDownState, now: number, pick: () => Piece | null = pic
     if (age < RUN_MS + GRACE_MS) return false
     const way = wayOf(s.piece!), bettors = s.players.filter((p) => p.bet)
     if (bettors.length)
-      s.history = [...s.history, { round: s.round, puts: Object.fromEntries(bettors.map((p) => [p.pid, p.bet!.amount])), won: Object.fromEntries(bettors.filter((p) => p.bet!.dir === way).map((p) => [p.pid, p.bet!.amount * 2])) }].slice(-8)
+      s.history = [...s.history, { round: s.round, puts: Object.fromEntries(bettors.map((p) => [p.pid, p.bet!.amount])), won: Object.fromEntries(bettors.filter((p) => isRight(p.bet!, s.piece!)).map((p) => [p.pid, payOf(p.bet!.amount, p.bet!.x)])) }].slice(-8)
     s.came = [way, ...s.came].slice(0, 20)
     Object.assign(s, { phase: 'end', since: now })
     return true
@@ -114,7 +127,11 @@ export function act(s: UpDownState, pid: string, action: Action, _hostPid: strin
       return true
     }
     if (!s.piece || !Number.isInteger(amount) || amount < 1 || amount > MAX_BET || (action.dir !== 'up' && action.dir !== 'down')) return false
-    p.bet = { amount, dir: action.dir }
+    const far = s.piece.far[action.dir], max = far[far.length - 1]
+    let line = Number(action.line)
+    if (!(line >= 0 && line < 10)) return false
+    line = line <= far[0] ? 0 : Math.min(lineOf(line), max)
+    p.bet = { amount, dir: action.dir, line, x: payFor(far, line) }
     return true
   }
   if (action.a === 'cap') {
@@ -135,13 +152,14 @@ export function viewFor(s: UpDownState, pid: string, now: number): UpDownView {
 }
 const int = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi
 const isCandles = (v: any, n: number) => Array.isArray(v) && v.length === n && v.every((c: any) => Array.isArray(c) && c.length === 4 && c.every((x: unknown) => typeof x === 'number' && x > 0 && x < 1e9) && c[1] >= Math.max(c[0], c[3]) && c[2] <= Math.min(c[0], c[3]))
-const isBet = (b: any) => b === null || (!!b && int(b.amount, 1, MAX_BET) && (b.dir === 'up' || b.dir === 'down'))
+const isBet = (b: any) => b === null || (!!b && int(b.amount, 1, MAX_BET) && (b.dir === 'up' || b.dir === 'down') && typeof b.line === 'number' && b.line >= 0 && b.line < 10 && typeof b.x === 'number' && b.x >= 2 && b.x <= 100)
+const isFar = (v: any) => Array.isArray(v) && v.length === LEVELS.length && v.every((x: unknown, i: number) => typeof x === 'number' && x > (i ? v[i - 1] : 0) && x < 10)
 export function isView(v: any): v is UpDownView {
   return (
     !!v && typeof v === 'object' && ['bet', 'run', 'end'].includes(v.phase) && typeof v.round === 'string' && Array.isArray(v.players) && v.players.length <= UD_MAX_PLAYERS &&
     v.players.every((p: any) => p && typeof p.pid === 'string' && typeof p.name === 'string' && isBet(p.bet)) &&
     int(v.me, -1, v.players.length - 1) && int(v.no, 0, 1e9) && typeof v.age === 'number' && v.age >= 0 &&
-    (v.piece === null ? v.phase === 'bet' : !!v.piece && typeof v.piece.coin === 'string' && v.piece.coin.length <= 10 && int(v.piece.at, 0, 1e14) && isCandles(v.piece.past, PAST) && isCandles(v.piece.next, v.phase === 'bet' ? 0 : NEXT)) &&
+    (v.piece === null ? v.phase === 'bet' : !!v.piece && typeof v.piece.coin === 'string' && v.piece.coin.length <= 10 && !!v.piece.far && isFar(v.piece.far.up) && isFar(v.piece.far.down) && int(v.piece.at, 0, 1e14) && isCandles(v.piece.past, PAST) && isCandles(v.piece.next, v.phase === 'bet' ? 0 : NEXT)) &&
     Array.isArray(v.came) && v.came.length <= 20 && v.came.every((d: unknown) => d === 'up' || d === 'down') &&
     Array.isArray(v.history) && v.history.length <= 8 && v.history.every((h: any) => h && typeof h.round === 'string' && h.puts && h.won)
   )

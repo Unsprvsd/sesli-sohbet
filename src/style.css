@@ -4373,8 +4373,9 @@ button.shop-item:disabled {
 }
 .ud-dir {
   flex: 1;
-  padding: 12px 8px;
-  font-size: 15px;
+  padding: 13px 4px;
+  font-size: 13px;
+  white-space: nowrap;
   color: var(--dir);
 }
 .ud-dir:hover:not(:disabled) {

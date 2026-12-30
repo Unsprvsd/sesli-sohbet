@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { CandleChart, dirColor, moveOf, priceAt } from '../ascii/scenes/candles'
-import { NEXT } from '../games/coins'
-import { BET_MS, CANDLE_MS, MAX_BET, RUN_MS, act, emptyState, isView, priceOf, running, setSeats, tick, viewFor, wayOf, type Action, type Dir, type UpDownState, type UpDownView } from '../games/updown'
+import { payOf } from '../games/aviator'
+import { NEXT, payFor } from '../games/coins'
+import { BET_MS, CANDLE_MS, MAX_BET, RUN_MS, act, emptyState, isRight, isView, lineOf, linePrice, priceOf, running, setSeats, tick, viewFor, type Action, type Bet, type Dir, type UpDownState, type UpDownView } from '../games/updown'
 import type { Rules } from '../games/useTable'
 import { ChipButton, fontOf, useCanvas } from './RouletteRoom'
 import type { TableInfo } from './GameRoom'
@@ -44,22 +45,83 @@ type Clock = React.RefObject<{ at: number }>
 /** how many new candles MY screen shows */
 const doneOf = (v: UpDownView, at: number) => (v.phase === 'bet' ? 0 : v.phase === 'end' ? NEXT : Math.min(NEXT, Math.max(0, Date.now() - at) / CANDLE_MS))
 
-/** the picture (it only exists once the game is there) */
-function Chart({ view, clock }: { view: UpDownView; clock: Clock }) {
+/** a line on the chart (0 = only the direction) */
+type Line = { dir: Dir; line: number }
+/** levels up to this one (13x) always fit in the picture; further out: pull the line over the edge */
+const ROOM = 10
+const pct = (l: Line) => `${l.dir === 'up' ? '+' : '-'}${(l.line * 100).toFixed(2)}%`
+
+type ChartProps = {
+  view: UpDownView
+  clock: Clock
+  canBet: boolean
+  /** a line was put there */
+  onLine: (l: Line) => void
+}
+/** the picture (it only exists once the game is there): press or pull = my line */
+function Chart({ view, clock, canBet, onLine }: ChartProps) {
   const chart = useRef<CandleChart | null>(null)
+  /** where my pointer is; down = I pull a line */
+  const hand = useRef<{ y: number; down: boolean } | null>(null)
+  /** just put there: shown until the host has it */
+  const sent = useRef<{ l: Line; until: number } | null>(null)
+  const p = view.piece!
+  const from = priceOf(p)
+  const lineAt = (y: number): Line => {
+    const move = (chart.current!.priceAtY(y) - from) / from, dir: Dir = move >= 0 ? 'up' : 'down', far = p.far[dir]
+    const line = Math.min(far[far.length - 1], Math.abs(move))
+    return { dir, line: line <= far[0] ? 0 : lineOf(line) }
+  }
   const ref = useCanvas((g, w, h, dt) => {
-    const p = view.piece
-    if (!p) return
     const c = (chart.current ??= new CandleChart(fontOf(ref.current!)))
     const done = doneOf(view, clock.current.at)
-    c.draw(g, w, h, { piece: p, done, key: view.no }, dt)
+    const show = (l: Line, x: number) => `${l.line ? `${pct(l)} · ` : ''}${x}x`
+    const at = hand.current, look = canBet && at ? lineAt(at.y) : null
+    if (sent.current && (Date.now() > sent.current.until || view.phase !== 'bet')) sent.current = null
+    const pulled = at?.down && look ? look : (sent.current?.l ?? null)
+    const lines: NonNullable<Parameters<CandleChart['draw']>[3]['lines']> = []
+    view.players.forEach((q, i) => {
+      const b = q.bet, mine = i === view.me
+      if (!b || !b.line || (mine && pulled)) return
+      lines.push({ price: linePrice(from, b), dir: b.dir, text: mine ? show(b, b.x) : `${q.name} ${b.x}x`, kind: mine ? 'me' : 'other' })
+    })
+    if (pulled) lines.push({ price: linePrice(from, pulled), dir: pulled.dir, text: show(pulled, payFor(p.far[pulled.dir], pulled.line)), kind: 'me' })
+    else if (look) lines.push({ price: linePrice(from, look), dir: look.dir, text: show(look, payFor(p.far[look.dir], look.line)), kind: 'look' })
+    c.draw(g, w, h, { piece: p, done, key: view.no, lines, room: [from * (1 + p.far.up[ROOM]), from * (1 - p.far.down[ROOM])], hold: !!at?.down }, dt)
     if (view.phase === 'bet') c.number(g, w, h, String(Math.max(0, Math.ceil((BET_MS - (Date.now() - clock.current.at)) / 1000))), '#ededed', p.coin)
     else {
-      const m = moveOf(priceOf(p), priceAt(p, done))
+      const m = moveOf(from, priceAt(p, done))
       c.number(g, w, h, m.text, m.color, done >= NEXT ? `${p.coin} · ${new Date(p.at).toLocaleDateString()}` : p.coin)
     }
   })
-  return <canvas ref={ref} className="av-sky" role="img" aria-label="the price chart" />
+  const yOf = (e: React.PointerEvent) => e.clientY - ref.current!.getBoundingClientRect().top
+  return (
+    <canvas
+      ref={ref}
+      className="av-sky"
+      role="img"
+      aria-label="the price chart"
+      style={{ cursor: canBet ? 'ns-resize' : undefined, touchAction: canBet ? 'none' : undefined }}
+      onPointerDown={(e) => {
+        if (!canBet || e.button !== 0) return
+        ref.current!.setPointerCapture(e.pointerId)
+        hand.current = { y: yOf(e), down: true }
+      }}
+      onPointerMove={(e) => (hand.current = { y: yOf(e), down: !!hand.current?.down })}
+      onPointerUp={(e) => {
+        const at = hand.current
+        hand.current = e.pointerType === 'mouse' ? { y: yOf(e), down: false } : null
+        if (!at?.down || !canBet || !chart.current) return
+        const l = lineAt(yOf(e))
+        sent.current = { l, until: Date.now() + 900 }
+        onLine(l)
+      }}
+      onPointerCancel={() => (hand.current = null)}
+      onPointerLeave={() => {
+        if (!hand.current?.down) hand.current = null
+      }}
+    />
+  )
 }
 
 export default function UpDownRoom({ table, view, hostGone, onAction, onLeave, myPoints }: Props) {
@@ -98,17 +160,21 @@ export default function UpDownRoom({ table, view, hostGone, onAction, onLeave, m
   const players = view?.players ?? []
   const me = view ? players[view.me] : undefined
   const over = !!view && phase !== 'bet' && doneOf(view, clock.current.at) >= NEXT
-  const way = over && view?.piece ? wayOf(view.piece) : null
+  const piece = over ? view?.piece : null
+  const right = (b: Bet) => !!piece && isRight(b, piece)
   const most = Math.max(0, Math.min(MAX_BET, me ? myPoints : 0))
   const amount = Math.min(stake, most)
   const canBet = !!me && !!view?.piece && phase === 'bet' && !hostGone
 
   const change = (n: number) => {
     setStake(n)
-    if (me?.bet && canBet) onAction({ a: 'bet', amount: n, dir: me.bet.dir })
+    if (me?.bet && canBet) onAction({ a: 'bet', amount: n, dir: me.bet.dir, line: me.bet.line })
   }
-  const press = (dir: Dir) => onAction({ a: 'bet', amount: me?.bet?.dir === dir ? 0 : amount, dir })
-  const result = (b: { amount: number; dir: Dir }) => (b.dir === way ? `+${b.amount}` : `-${b.amount}`)
+  const press = (dir: Dir) => onAction({ a: 'bet', amount: me?.bet?.dir === dir ? 0 : amount, dir, line: 0 })
+  const putLine = (l: Line) => {
+    if (amount > 0) onAction({ a: 'bet', amount, ...l })
+  }
+  const result = (b: Bet) => (right(b) ? `+${payOf(b.amount, b.x) - b.amount}` : `-${b.amount}`)
 
   return (
     <div className="env-view game-view">
@@ -141,10 +207,10 @@ export default function UpDownRoom({ table, view, hostGone, onAction, onLeave, m
                 {players.map((p) => (
                   <div key={p.pid} data-pid={p.pid} className="opp rl-seat">
                     <div className="opp-name">{p.name}</div>
-                    <small className={way && p.bet ? (p.bet.dir === way ? '' : 'lose-text') : 'muted'}>
+                    <small className={piece && p.bet ? (right(p.bet) ? '' : 'lose-text') : 'muted'}>
                       {p.bet ? (
                         <>
-                          <span style={{ color: dirColor(p.bet.dir) }}>{SIGN[p.bet.dir]}</span> {way ? result(p.bet) : p.bet.amount}
+                          <span style={{ color: dirColor(p.bet.dir) }}>{SIGN[p.bet.dir]}</span> {piece ? result(p.bet) : p.bet.amount} <span className="muted">{p.bet.x}x</span>
                         </>
                       ) : (
                         '…'
@@ -154,10 +220,10 @@ export default function UpDownRoom({ table, view, hostGone, onAction, onLeave, m
                 ))}
               </div>
             )}
-            <Chart view={view} clock={clock} />
+            <Chart view={view} clock={clock} canBet={canBet && amount > 0} onLine={putLine} />
             <div className="rl-line">
-              <span className={way && me?.bet ? (me.bet.dir === way ? 'win' : 'lose-text') : ''} aria-live="polite">
-                {hostGone ? "the table's opener is gone, waiting for them to come back…" : !me ? 'this table is full: you are watching' : way && me.bet ? `${result(me.bet)} ~v~` : ''}
+              <span className={piece && me?.bet ? (right(me.bet) ? 'win' : 'lose-text') : ''} aria-live="polite">
+                {hostGone ? "the table's opener is gone, waiting for them to come back…" : !me ? 'this table is full: you are watching' : piece && me.bet ? `${result(me.bet)} ~v~ · ${me.bet.x}x` : ''}
               </span>
               {me && <span className="muted">{myPoints} ~v~</span>}
             </div>
@@ -182,9 +248,9 @@ export default function UpDownRoom({ table, view, hostGone, onAction, onLeave, m
                         disabled={!canBet || (!on && amount < 1)}
                         aria-pressed={on}
                         onClick={() => press(d)}
-                        title={on ? 'Take the bet back' : `Bet ${amount}: right pays ${amount * 2}`}
+                        title={on ? 'Take the bet back' : 'Only the direction: 2x · further on the chart pays more'}
                       >
-                        {SIGN[d]} {on ? me.bet!.amount : phase === 'bet' ? amount : ''}
+                        {SIGN[d]} {on ? `${me.bet!.amount} · ${me.bet!.x}x` : phase === 'bet' ? `${amount} · 2x` : ''}
                       </button>
                     )
                   })}
