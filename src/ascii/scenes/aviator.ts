@@ -161,7 +161,7 @@ export class AviatorSky {
     this.time += dt
     const flying = st.phase === 'fly', gone = st.phase === 'gone'
     const T = flying ? st.t : gone ? timeOf(st.end) : 0
-    const span = Math.max(56, w * A.size), s = span / 2
+    const span = Math.max(92, w * A.size), s = span / 2
     const x0 = 14, y0 = h - 18
     // it leaves the ground, climbs to its place on the right and then stays there, floating
     const go = 1 - Math.exp(-T / 3.2)
@@ -170,8 +170,8 @@ export class AviatorSky {
     const ey = y0 - s * 0.5 * (1 - go) - rise * Math.pow(go, 1.35) + Math.sin(T * 1.3) * A.bob * h * go
 
     const slope = Math.atan2((A.climb * (y0 - ey)) / Math.max(1, ex - x0), 1) * A.tilt * clamp(T / 1.5)
-    // the line comes out of the tail
-    const tx = ex - s * 1.08, ty = ey + Math.sin(slope) * s * 1.08
+    // the line ends under the middle of the plane (user)
+    const tx = ex, ty = ey + s * 0.24
     const at = (u: number): [number, number] => [x0 + (tx - x0) * u, y0 + (ty - y0) * Math.pow(u, A.climb)]
 
     // edges: thin grey lines, dots pass by (time below, height at the left)
@@ -270,7 +270,7 @@ export class AviatorSky {
 /** the colour of an old number in the list */
 export const cameColor = (x: number) => (x >= 10 ? AVIATOR.gold : x >= 2 ? '#ededed' : '#7c7c7c')
 
-const WAIT = 5, GONE = 3
+const WAIT = 4, GONE = 3
 /** studio: play alone with play chips, three pretend friends take their money now and then */
 export function startAviator(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!, font = getComputedStyle(canvas).fontFamily || 'monospace', sky = new AviatorSky(font)

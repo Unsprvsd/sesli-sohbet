@@ -4277,6 +4277,69 @@ button.shop-item:disabled {
   }
 }
 
+/* ---------------------------------------------------------------- aviator */
+.av-board {
+  overflow-y: auto;
+  gap: 10px;
+}
+.av-came {
+  display: flex;
+  gap: 14px;
+  min-height: 18px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.av-sky {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 200px;
+}
+.av-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.av-main {
+  flex: 0 1 220px;
+  padding: 12px;
+  font-size: 15px;
+}
+.av-take,
+.av-take:hover {
+  background: #f2c94c;
+  border-color: #f2c94c;
+  color: #000;
+}
+.av-auto {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.av-auto input {
+  width: 64px;
+  padding: 6px 8px;
+  background: transparent;
+  text-align: right;
+}
+.av-auto input.bad {
+  border-color: #ff6b6b;
+}
+@media (max-width: 760px) {
+  .av-sky {
+    flex: none;
+    height: 62vw;
+  }
+  .av-main {
+    order: -1;
+    flex: 1 0 100%;
+  }
+}
+
 /* watch party panel: the shared position bar */
 .watch-bar {
   width: 100%;

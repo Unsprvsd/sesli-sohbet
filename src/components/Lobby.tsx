@@ -51,6 +51,7 @@ import KizmaRoom, { KIZMA } from './KizmaRoom'
 import OkeyRoom, { OKEY_RULES } from './OkeyRoom'
 import Okey101Room, { RULES_101 } from './Okey101Room'
 import RouletteRoom, { ROULETTE_RULES } from './RouletteRoom'
+import AviatorRoom, { AVIATOR_RULES } from './AviatorRoom'
 import PokerRoom from './PokerRoom'
 import GiftBox from './GiftBox'
 import { useGifts } from '../useGifts'
@@ -424,6 +425,20 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     selfId,
     pid,
     seated: game?.kind === 'roulette' ? rawUsers.filter((u) => u.game === game.id) : [],
+    send: sendTb,
+    listen: onTb,
+    points: gullScore,
+    addScore,
+    setHosting,
+  })
+
+  // --- aviator at my table (src/games/aviatorTable.ts): the opener's browser picks the end
+  const av = useTable(AVIATOR_RULES, {
+    srv,
+    table: game?.kind === 'aviator' ? game.id : null,
+    selfId,
+    pid,
+    seated: game?.kind === 'aviator' ? rawUsers.filter((u) => u.game === game.id) : [],
     send: sendTb,
     listen: onTb,
     points: gullScore,
@@ -1735,6 +1750,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
           {game?.kind === 'roulette' && !bigView && (
             <RouletteRoom key={game.id} table={game} view={rl.view} isHost={rl.isHost} hostGone={rl.hostGone} onAction={rl.doAction} onLeave={() => setGame(null)} myPoints={gullScore} quiet={deafened} />
+          )}
+
+          {game?.kind === 'aviator' && !bigView && (
+            <AviatorRoom key={game.id} table={game} view={av.view} isHost={av.isHost} hostGone={av.hostGone} onAction={av.doAction} onLeave={() => setGame(null)} myPoints={gullScore} />
           )}
 
           {game?.kind === 'batak' && !bigView && (

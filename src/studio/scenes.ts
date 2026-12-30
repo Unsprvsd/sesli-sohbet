@@ -308,7 +308,7 @@ export const SCENES: Scene[] = [
   {
     id: 'aviator',
     name: 'aviator (plane + number)',
-    where: 'studio only (a first try)',
+    where: 'game table Aviator',
     note: 'Bet, then take your money before the plane flies away. Play chips; ada, can and ece are pretend friends. "fly to 100x" shows a long flight.',
     settings: AVIATOR,
     knobs: [

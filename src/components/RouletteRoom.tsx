@@ -41,10 +41,10 @@ type Props = {
 const CHIPS = [1, 5, 10, 25, 100]
 /** the players' chips: quiet colours that are not on the table yet */
 const SEAT_COLORS = ['#b79be0', '#7fc4c9', '#d9a066', '#d58ab5', '#a9b97a', '#8fa8d8']
-const fontOf = (el: Element) => getComputedStyle(el).fontFamily || 'monospace'
+export const fontOf = (el: Element) => getComputedStyle(el).fontFamily || 'monospace'
 
 /** a canvas as big as its place; `draw` is called for every picture */
-function useCanvas(draw: (g: CanvasRenderingContext2D, w: number, h: number, dt: number) => void) {
+export function useCanvas(draw: (g: CanvasRenderingContext2D, w: number, h: number, dt: number) => void) {
   const ref = useRef<HTMLCanvasElement>(null), live = useRef(draw)
   live.current = draw
   useEffect(() => {
@@ -145,7 +145,7 @@ function Felt({ view, me, result, canBet, over, setOver, onPress }: TableProps) 
   )
 }
 
-function ChipButton({ value, on, off, onClick }: { value: number; on: boolean; off: boolean; onClick: () => void }) {
+export function ChipButton({ value, on, off, onClick }: { value: number; on: boolean; off: boolean; onClick: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     const c = ref.current!, dpr = window.devicePixelRatio || 1, g = c.getContext('2d')!
