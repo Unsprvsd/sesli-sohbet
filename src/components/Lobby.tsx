@@ -52,6 +52,7 @@ import OkeyRoom, { OKEY_RULES } from './OkeyRoom'
 import Okey101Room, { RULES_101 } from './Okey101Room'
 import RouletteRoom, { ROULETTE_RULES } from './RouletteRoom'
 import AviatorRoom, { AVIATOR_RULES } from './AviatorRoom'
+import UpDownRoom, { UPDOWN_RULES } from './UpDownRoom'
 import PokerRoom from './PokerRoom'
 import GiftBox from './GiftBox'
 import { useGifts } from '../useGifts'
@@ -441,6 +442,20 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     selfId,
     pid,
     seated: game?.kind === 'aviator' ? rawUsers.filter((u) => u.game === game.id) : [],
+    send: sendTb,
+    listen: onTb,
+    points: gullScore,
+    addScore,
+    setHosting,
+  })
+
+  // --- up / down at my table (src/games/updown.ts): the opener's browser picks the piece of the chart
+  const ud = useTable(UPDOWN_RULES, {
+    srv,
+    table: game?.kind === 'updown' ? game.id : null,
+    selfId,
+    pid,
+    seated: game?.kind === 'updown' ? rawUsers.filter((u) => u.game === game.id) : [],
     send: sendTb,
     listen: onTb,
     points: gullScore,
@@ -1788,6 +1803,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
           {game?.kind === 'aviator' && !bigView && (
             <AviatorRoom key={game.id} table={game} view={av.view} hostGone={av.hostGone} onAction={av.doAction} onLeave={() => setGame(null)} myPoints={gullScore} />
+          )}
+
+          {game?.kind === 'updown' && !bigView && (
+            <UpDownRoom key={game.id} table={game} view={ud.view} hostGone={ud.hostGone} onAction={ud.doAction} onLeave={() => setGame(null)} myPoints={gullScore} />
           )}
 
           {game?.kind === 'batak' && !bigView && (

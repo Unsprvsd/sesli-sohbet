@@ -4364,6 +4364,37 @@ button.shop-item:disabled {
   }
 }
 
+/* up / down: the two bet buttons */
+.ud-buttons {
+  display: flex;
+  gap: 10px;
+  flex: 1 1 220px;
+  max-width: 340px;
+}
+.ud-dir {
+  flex: 1;
+  padding: 12px 8px;
+  font-size: 15px;
+  color: var(--dir);
+}
+.ud-dir:hover:not(:disabled) {
+  border-color: var(--dir);
+}
+.ud-dir.on,
+.ud-dir.on:disabled {
+  background: var(--dir);
+  border-color: var(--dir);
+  color: #000;
+  opacity: 1;
+}
+@media (max-width: 760px) {
+  .ud-buttons {
+    order: -1;
+    max-width: none;
+    flex: 1 0 100%;
+  }
+}
+
 /* watch party panel: the shared position bar */
 .watch-bar {
   width: 100%;

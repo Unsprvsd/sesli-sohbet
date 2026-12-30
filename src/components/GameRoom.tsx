@@ -19,6 +19,7 @@ export const GAMES = [
   { kind: 'blackjack', name: 'Blackjack', group: 'casino' },
   { kind: 'roulette', name: 'Roulette', group: 'casino' },
   { kind: 'aviator', name: 'Aviator', group: 'casino' },
+  { kind: 'updown', name: 'Up / Down', group: 'casino' },
   { kind: 'barbut', name: 'Barbut', group: 'casino' },
 ] as const
 

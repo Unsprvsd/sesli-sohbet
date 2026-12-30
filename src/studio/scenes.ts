@@ -69,6 +69,7 @@ import { DICE, startDice } from '../ascii/scenes/dice'
 import { LUDO, startLudo } from '../ascii/scenes/ludo'
 import { OKEY, startOkey } from '../ascii/scenes/okey'
 import { AVIATOR, startAviator } from '../ascii/scenes/aviator'
+import { CANDLES, startCandles } from '../ascii/scenes/candles'
 import { ROULETTE, startRoulette } from '../ascii/scenes/roulette'
 import { ANTNEST, startAntNest } from '../ascii/scenes/antnest'
 import { ANT, startAnt } from '../ascii/scenes/ant'
@@ -319,6 +320,23 @@ export const SCENES: Scene[] = [
     mount(canvas) {
       const d = startAviator(canvas)
       return { stop: d.stop, actions: { 'fly to 100x': d.long } }
+    },
+  },
+  {
+    id: 'candles',
+    name: 'coin candles (up / down)',
+    where: 'game table Up / Down',
+    note: 'Real old prices, a random piece. 12 new candles grow one by one.',
+    settings: CANDLES,
+    knobs: [
+      ...grp('colours', color('up', 'up'), color('down', 'down')),
+      ...grp('candles', n('body', 'width', 0.2, 1, 0.02), n('lines', 'outline brightness', 0.2, 1.5, 0.05)),
+      ...grp('letters', { key: 'letters', label: 'letters', kind: 'text' }, n('fontSize', 'letter size (px)', 3, 8, 0.5), n('field', 'inside the candles', 0, 1, 0.05)),
+      ...grp('lines + number', n('grid', 'price lines', 0, 0.4, 0.01), n('start', 'line of the bet', 0, 1, 0.05), n('number', 'big number', 0.05, 0.3, 0.01)),
+    ],
+    mount(canvas) {
+      const d = startCandles(canvas)
+      return { stop: d.stop, actions: { 'new chart': d.again } }
     },
   },
   {
