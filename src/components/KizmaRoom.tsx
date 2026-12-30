@@ -230,10 +230,8 @@ export default function KizmaRoom({ table, view, isHost, hostGone, onAction, onL
                 {people.length < 2 && !view.fill ? ' · needs 2 players' : ''}
               </small>
             </div>
-            <div className="bt-rules muted">
-              A 6 brings a pawn out and throws again. Land on another colour: that pawn goes home. Nobody out yet: 3 tries. The goal needs the exact number. First
-              with all {PAWNS} pawns in the goal wins{view.fun ? '' : '; if that is a bot, the person who is furthest takes the pot'}.
-            </div>
+            {/* keeps the box in the middle */}
+            <div aria-hidden="true" />
           </>
         ) : (
           <div className="kb-table">

@@ -3353,12 +3353,6 @@ button.shop-item:disabled {
   overflow-y: auto;
   container-type: inline-size;
 }
-.bt-rules {
-  align-self: center;
-  max-width: 640px;
-  text-align: center;
-  font-size: 12px;
-}
 .bt-table {
   position: relative;
   flex: 1 0 auto;
@@ -3924,6 +3918,9 @@ button.shop-item:disabled {
   align-items: flex-start;
   gap: 22px;
 }
+.ok-spot > small {
+  position: relative; /* above the light of the pile */
+}
 .ok-spot {
   display: flex;
   flex-direction: column;
@@ -3955,11 +3952,25 @@ button.shop-item:disabled {
   outline: 1px solid transparent;
   outline-offset: 4px;
 }
-.ok-pile.take {
-  outline-color: var(--strong);
-  animation: ok-blink 1.4s ease-in-out infinite;
+/* my turn to take a tile: a bright white line with light around it */
+.ok-pile.take,
+.ok-thrown.take {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+  animation: ok-shine 1.1s ease-in-out infinite;
 }
-.ok-thrown.take,
+.ok-thrown.take {
+  outline-offset: 0;
+}
+@keyframes ok-shine {
+  from,
+  to {
+    box-shadow: 0 0 6px 3px rgba(255, 255, 255, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 10px 4px rgba(255, 255, 255, 0.65);
+  }
+}
 .ok-thrown.drop {
   border-color: var(--strong);
   animation: ok-blink 1.4s ease-in-out infinite;

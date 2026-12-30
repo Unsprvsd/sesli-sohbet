@@ -208,11 +208,8 @@ export default function BatakRoom({ table, view, isHost, hostGone, onAction, onL
                 {HANDS} hands · starts when everyone at the table is in{people.length < SEATS ? ` · bots take the free seats (${SEATS - people.length})` : ''}
               </small>
             </div>
-            <div className="bt-rules muted">
-              Bid how many tricks you will take ({MIN_BID}-{MAX_BID}); the highest bid picks the trump and leads. Follow the suit and beat it if you can; no
-              card of that suit: play a trump. Bid reached = your tricks as points, not reached = minus the bid. The others get their tricks, but no trick at
-              all = minus the bid.
-            </div>
+            {/* keeps the box in the middle */}
+            <div aria-hidden="true" />
           </>
         ) : (
           <>
