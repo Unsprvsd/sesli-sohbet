@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { SNITCH, SNITCH_POINTS, Snitch, SnitchLayer } from '../ascii/scenes/snitch'
 import { drawCatchWaves } from '../seagull/render'
 import { SETTINGS, type Wave } from '../seagull'
-import { playSound, stopSound } from '../sounds/play'
+import { playSound, renderSound, stopSound } from '../sounds/play'
 import { eraseEnvHole, inEnvHole } from './envHole'
 import type { GullListener, GullMsg } from '../lobby'
 
@@ -87,6 +87,9 @@ export default function AsciiSnitch(p: Props) {
     }
     if (import.meta.env.DEV) (window as unknown as { __snitch: object }).__snitch = { layer, spawnNew }
 
+    // it is only here for seconds: its sound must be ready
+    const ready = window.setTimeout(() => void renderSound('snitch').catch(() => {}), 4000)
+
     let blockClickUntil = 0
     const onPointer = (e: PointerEvent) => {
       if (!layer.list.length || inEnvHole(e.clientX, e.clientY)) return
@@ -154,6 +157,7 @@ export default function AsciiSnitch(p: Props) {
     raf = requestAnimationFrame(loop)
     return () => {
       cancelAnimationFrame(raf)
+      window.clearTimeout(ready)
       ro.disconnect()
       document.fonts?.removeEventListener('loadingdone', resize)
       window.removeEventListener('pointerdown', onPointer, { capture: true })
