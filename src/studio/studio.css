@@ -69,3 +69,10 @@ input[type=color] { background: transparent; border: 1px solid var(--line2); wid
 .tabs a + a { border-left: 0; }
 .tabs a:hover { color: var(--text); }
 .tabs a.on { background: var(--text); color: #000; }
+/* a narrow window (e.g. the wmux panel): the picture + its buttons on top, list and settings below */
+@media (max-width: 900px) {
+  body { grid-template-columns: 170px minmax(0, 1fr); grid-template-rows: minmax(300px, 48vh) minmax(0, 1fr); overflow: hidden; }
+  main { grid-column: 1 / -1; grid-row: 1; border-bottom: 1px solid var(--line); min-height: 0; }
+  nav { grid-column: 1; grid-row: 2; }
+  aside { grid-column: 2; grid-row: 2; border-left: 0; }
+}

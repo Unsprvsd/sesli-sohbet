@@ -11,10 +11,16 @@ import bark1 from './bark-1.wav'
 import bark2 from './bark-2.wav'
 import bark3 from './bark-3.wav'
 import bark4 from './bark-4.wav'
+import bark5 from './bark-5.wav'
+import bark6 from './bark-6.wav'
+import bark7 from './bark-7.wav'
 import lash1 from './lash-1.wav'
 import lash2 from './lash-2.wav'
 import lash3 from './lash-3.wav'
 import lash4 from './lash-4.wav'
+import lash5 from './lash-5.wav'
+import lash6 from './lash-6.wav'
+import lash7 from './lash-7.wav'
 import snitchUrl from './snitch.mp3'
 import snitch2Url from './snitch-2.mp3'
 
@@ -24,6 +30,7 @@ export const SOUND_SECONDS = 0.8
 const FLOCK_SECONDS = 8.2
 const SNITCH_SECONDS = 6
 const LASH_SECONDS = 1.1
+const BARK_SECONDS = 1.45
 
 export const SOUNDS = {
   /** someone came into my voice room: key click, low beep, higher beep */
@@ -157,25 +164,25 @@ export const SOUNDS = {
     from: 0,
     to: SNITCH_SECONDS,
   },
-  /** a kuki barks like a chihuahua, everyone hears it (ElevenLabs; `take` = which of the four recordings) */
+  /** a kuki barks like a chihuahua, everyone hears it (ElevenLabs; `take` = which recording; 5-7 = the same dogs higher and several times) */
   bark: {
     volume: 1,
     pitch: 1,
     tone: 20000,
-    take: 1,
+    take: 5,
     dog: 1,
     at: 0,
     rate: 1,
     length: 1,
     from: 0,
-    to: LASH_SECONDS,
+    to: BARK_SECONDS,
   },
-  /** a master's whip, everyone hears it (ElevenLabs; `take` = which of the four recordings) */
+  /** a master's whip, everyone hears it (ElevenLabs; `take` = which recording; 5-7 = put together from 2, 3 and 4: a quiet swoosh, then a hard crack) */
   lash: {
     volume: 1,
     pitch: 1,
     tone: 20000,
-    take: 2,
+    take: 5,
     whip: 1,
     at: 0,
     rate: 1,
@@ -230,7 +237,7 @@ for (const [name, s] of Object.entries(SOUNDS)) applyFinal(s, `audio-${name}`)
 
 export type SoundName = keyof typeof SOUNDS
 /** how much time the sound has (s) = what the studio shows */
-export const secondsOf = (name: SoundName) => (name === 'flock' ? FLOCK_SECONDS : name === 'lash' || name === 'bark' ? LASH_SECONDS : name.startsWith('snitch') ? SNITCH_SECONDS : SOUND_SECONDS)
+export const secondsOf = (name: SoundName) => (name === 'flock' ? FLOCK_SECONDS : name === 'lash' ? LASH_SECONDS : name === 'bark' ? BARK_SECONDS : name.startsWith('snitch') ? SNITCH_SECONDS : SOUND_SECONDS)
 /** every sound has these; the other settings belong to its parts */
 export type SoundSettings = { volume: number; pitch: number; tone: number; from: number; to: number } & Record<string, number>
 
@@ -262,8 +269,10 @@ const keyPart = (n: number, spot: number): Part => ({
 })
 const CLICK_BEEPS: Part[] = [{ id: 'click', label: 'click', at: 'atClick', rec: () => CLICK }, beepPart(1), beepPart(2)]
 const takes = (list: [string, number][]): Rec[] => list.map(([url, len]) => ({ url, at: 0, len, hz: 1 }))
-const LASHES = takes([[lash1, 0.6], [lash2, 0.9], [lash3, 0.4], [lash4, 1]])
-const BARKS = takes([[bark1, 0.55], [bark2, 0.76], [bark3, 0.72], [bark4, 0.64]])
+const LASHES = takes([[lash1, 0.6], [lash2, 0.9], [lash3, 0.4], [lash4, 1], [lash5, 0.52], [lash6, 0.62], [lash7, 0.95]])
+const BARKS = takes([[bark1, 0.55], [bark2, 0.76], [bark3, 0.72], [bark4, 0.64], [bark5, 1.08], [bark6, 1.08], [bark7, 1.335]])
+/** how many recordings there are to choose from (studio) */
+export const TAKES: Partial<Record<SoundName, number>> = { lash: LASHES.length, bark: BARKS.length }
 const PARTS: Record<SoundName, Part[]> = {
   join: CLICK_BEEPS,
   leave: CLICK_BEEPS,
