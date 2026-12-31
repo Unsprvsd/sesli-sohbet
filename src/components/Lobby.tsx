@@ -1683,16 +1683,16 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
         <div className="sidebar-foot">
           <div className="me-row">
-            <span className="me">{name}</span>
-            {myRoom && (
-              <small className={voice.ready ? '' : 'wait'}>
-                {voice.ready ? roomName : 'voice connecting…'}
-              </small>
-            )}
-          </div>
-          <div className="controls">
+            <div className="me-who">
+              <span className="me">{name}</span>
+              {myRoom && (
+                <small className={voice.ready ? '' : 'wait'}>
+                  {voice.ready ? roomName : 'voice connecting…'}
+                </small>
+              )}
+            </div>
             <button
-              className={`ctl ${micMuted || quiet ? 'off' : ''}`}
+              className={`ctl icon ${micMuted || quiet ? 'off' : ''}`}
               onClick={() => {
                 // no sound when the click changes nothing I could hear or see (sound off, shut by someone)
                 // only on localhost for now: the user does not want the mic sounds on the live site yet
@@ -1701,19 +1701,25 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                 setQuiet(false)
               }}
               disabled={deafened || shutActive}
+              aria-label={micMuted ? 'Unmute' : 'Mute'}
               title={
                 shutActive ? 'Someone spent points to shut your mic' : micMuted ? 'Unmute' : quiet ? 'Snap to talk again, click = mic off' : 'Mute'
               }
             >
-              {shutActive ? `Shut ${clock(shutUntil - now)}` : micMuted ? 'Muted' : quiet ? 'Quiet' : 'Mic'}
+              {/* the word only for the two states a crossed out mic cannot tell */}
+              {shutActive ? clock(shutUntil - now) : !micMuted && quiet && 'Quiet'}
+              <SettingIcon name={micMuted ? 'micOff' : 'mic'} />
             </button>
             <button
-              className={`ctl ${deafened ? 'off' : ''}`}
+              className={`ctl icon ${deafened ? 'off' : ''}`}
               onClick={() => setDeafened((d) => !d)}
+              aria-label={deafened ? 'Undeafen' : 'Deafen'}
               title={deafened ? 'Undeafen' : 'Deafen (hear nobody)'}
             >
-              {deafened ? 'Deaf' : 'Sound'}
+              <SettingIcon name={deafened ? 'soundOff' : 'sound'} />
             </button>
+          </div>
+          <div className="controls">
             {myRoom && canShareScreen() && (
               <button
                 className={`ctl ${screen ? 'off' : ''}`}

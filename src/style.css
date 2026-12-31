@@ -693,9 +693,21 @@ pre.logo {
 
 .me-row {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+}
+
+.me-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.me-who > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .me-row .me {
@@ -737,6 +749,15 @@ pre.logo {
   background: var(--strong);
   color: #000;
   border-color: var(--strong);
+}
+
+.ctl.icon {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 28px;
+  padding: 0 6px;
 }
 
 .ctl:disabled {

@@ -109,6 +109,8 @@ const SETTING_ICONS = {
   snap: 'M4 14.5V10l4-3.5M8.5 14.5V11L11 8M8 1.5v2.5M3.5 3l1.6 1.9M12.5 3l-1.6 1.9',
   // microphone
   mic: 'M8 1.5a2.2 2.2 0 0 1 2.2 2.2v3.6a2.2 2.2 0 0 1-4.4 0V3.7A2.2 2.2 0 0 1 8 1.5zM3.5 7.2a4.5 4.5 0 0 0 9 0M8 11.7v2.8M5.5 14.5h5',
+  // the same, crossed out
+  micOff: 'M8 1.5a2.2 2.2 0 0 1 2.2 2.2v3.6a2.2 2.2 0 0 1-4.4 0V3.7A2.2 2.2 0 0 1 8 1.5zM3.5 7.2a4.5 4.5 0 0 0 9 0M8 11.7v2.8M5.5 14.5h5M2 2l12 12',
   // a wild wave that becomes calm
   noise: 'M1 8h1l1-5 1.6 10L6.2 4l1.3 7 1-3h6.5',
   // a talking head
@@ -117,6 +119,8 @@ const SETTING_ICONS = {
   level: 'M1.5 8h6M11.5 8h3M9.5 10a2 2 0 1 0 0-4a2 2 0 0 0 0 4z',
   // a speaker
   sound: 'M2 6v4h2.6L8.5 13V3L4.6 6zM11 6a3 3 0 0 1 0 4M13 4a5.6 5.6 0 0 1 0 8',
+  // no sound
+  soundOff: 'M2 6v4h2.6L8.5 13V3L4.6 6zM11 6l3.5 4M14.5 6L11 10',
   // a bell
   bell: 'M3 11.8c1.2-1 1.4-2.4 1.4-4.6a3.6 3.6 0 0 1 7.2 0c0 2.2.2 3.6 1.4 4.6zM8 3.6V2M6.6 13.8a1.5 1.5 0 0 0 2.8 0',
   // play (listen)
