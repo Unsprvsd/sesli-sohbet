@@ -7,6 +7,10 @@ import clicksUrl from '../dice/sounds/click.wav'
 import clickSpots from '../dice/sounds/click.json'
 import gullsUrl from './gulls.mp3'
 import joinUrl from './join.wav'
+import bark1 from './bark-1.wav'
+import bark2 from './bark-2.wav'
+import bark3 from './bark-3.wav'
+import bark4 from './bark-4.wav'
 import lash1 from './lash-1.wav'
 import lash2 from './lash-2.wav'
 import lash3 from './lash-3.wav'
@@ -153,6 +157,19 @@ export const SOUNDS = {
     from: 0,
     to: SNITCH_SECONDS,
   },
+  /** a kuki barks like a chihuahua, everyone hears it (ElevenLabs; `take` = which of the four recordings) */
+  bark: {
+    volume: 1,
+    pitch: 1,
+    tone: 20000,
+    take: 1,
+    dog: 1,
+    at: 0,
+    rate: 1,
+    length: 1,
+    from: 0,
+    to: LASH_SECONDS,
+  },
   /** a master's whip, everyone hears it (ElevenLabs; `take` = which of the four recordings) */
   lash: {
     volume: 1,
@@ -213,7 +230,7 @@ for (const [name, s] of Object.entries(SOUNDS)) applyFinal(s, `audio-${name}`)
 
 export type SoundName = keyof typeof SOUNDS
 /** how much time the sound has (s) = what the studio shows */
-export const secondsOf = (name: SoundName) => (name === 'flock' ? FLOCK_SECONDS : name === 'lash' ? LASH_SECONDS : name.startsWith('snitch') ? SNITCH_SECONDS : SOUND_SECONDS)
+export const secondsOf = (name: SoundName) => (name === 'flock' ? FLOCK_SECONDS : name === 'lash' || name === 'bark' ? LASH_SECONDS : name.startsWith('snitch') ? SNITCH_SECONDS : SOUND_SECONDS)
 /** every sound has these; the other settings belong to its parts */
 export type SoundSettings = { volume: number; pitch: number; tone: number; from: number; to: number } & Record<string, number>
 
@@ -244,7 +261,9 @@ const keyPart = (n: number, spot: number): Part => ({
   rec: () => key(spot),
 })
 const CLICK_BEEPS: Part[] = [{ id: 'click', label: 'click', at: 'atClick', rec: () => CLICK }, beepPart(1), beepPart(2)]
-const LASHES: Rec[] = [[lash1, 0.6], [lash2, 0.9], [lash3, 0.4], [lash4, 1]].map(([url, len]) => ({ url: url as string, at: 0, len: len as number, hz: 1 }))
+const takes = (list: [string, number][]): Rec[] => list.map(([url, len]) => ({ url, at: 0, len, hz: 1 }))
+const LASHES = takes([[lash1, 0.6], [lash2, 0.9], [lash3, 0.4], [lash4, 1]])
+const BARKS = takes([[bark1, 0.55], [bark2, 0.76], [bark3, 0.72], [bark4, 0.64]])
 const PARTS: Record<SoundName, Part[]> = {
   join: CLICK_BEEPS,
   leave: CLICK_BEEPS,
@@ -262,6 +281,10 @@ const PARTS: Record<SoundName, Part[]> = {
   'snitch-2': [{
     id: 'wings', label: 'wings', at: 'at', lengthKey: 'length', note: { key: 'rate', unit: 'x', min: 0.4, max: 2 },
     rec: () => ({ url: snitch2Url, at: 0, len: 5.95, hz: 1 }),
+  }],
+  bark: [{
+    id: 'dog', label: 'dog', at: 'at', lengthKey: 'length', note: { key: 'rate', unit: 'x', min: 0.4, max: 2 },
+    rec: () => BARKS[SOUNDS.bark.take - 1] ?? BARKS[0],
   }],
   lash: [{
     id: 'whip', label: 'whip', at: 'at', lengthKey: 'length', note: { key: 'rate', unit: 'x', min: 0.4, max: 2 },
@@ -366,7 +389,7 @@ export async function renderCut(name: SoundName): Promise<Float32Array> {
 }
 
 /** several people / messages quickly after each other = one sound */
-const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, gift: 300, flock: 9000, lash: 0, snitch: 0, 'snitch-2': 0, message: 3000 }
+const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, gift: 300, flock: 9000, lash: 0, bark: 0, snitch: 0, 'snitch-2': 0, message: 3000 }
 const last = new Map<SoundName, number>()
 let ctx: AudioContext | null = null
 /** what plays now, to stop it early */

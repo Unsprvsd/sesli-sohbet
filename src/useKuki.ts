@@ -5,6 +5,7 @@
 // The kuki's OWN app keeps the deal and sends the voice only to the master (voice.ts `onlyTo`);
 // everybody sees it in the kuki's presence. The kuki's own mute always wins: a master can never
 // open a microphone that its owner closed, and the kuki always sees who hears them.
+// The 5 minutes only run while the kuki is in a voice room: leaving it stops the clock.
 // Master not in the room: after a short wait the kuki talks normally until they are back.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -17,18 +18,24 @@ const REFUND_MS = 8000
 /** the master is gone from the room: nobody hears the kuki this long, then everybody again */
 const GRACE_MS = 10_000
 const LASH_GAP_MS = 700
+/** a kuki who barks is free this much earlier; not in the last 30 s, once a minute */
+export const BARK_MS = 30_000
+const BARK_AGAIN_MS = 60_000
+const BARK_NOTE_MS = 6000
 
-/** in the kuki's presence; `left` = ms at the moment it was sent (PC clocks differ) */
-export type KukiState = { id: string; by: string; open: boolean; left: number }
+/** in the kuki's presence; `left` = ms at the moment it was sent (PC clocks differ); paused = not in a voice room */
+export type KukiState = { id: string; by: string; open: boolean; left: number; paused?: boolean }
 /** a presence comes from another PC: believe nothing */
 export function kukiOf(u: Presence | undefined): KukiState | null {
   const k = u?.kuki
   return k && typeof k.id === 'string' && typeof k.by === 'string' && typeof k.open === 'boolean' && Number.isFinite(k.left) && k.left > 0 && k.left <= KUKI_MS ? k : null
 }
 
-type Deal = { id: string; by: string; until: number; open: boolean }
+/** `until` = when it ends while the clock runs, null = it stands still at `left` */
+type Deal = { id: string; by: string; open: boolean; left: number; until: number | null; /** the last bark */ barkAt?: number }
+const leftOf = (d: Deal) => (d.until === null ? d.left : d.until - Date.now())
 /** one kuki on this server, for the notices + buttons */
-export type KukiInfo = { uid: string; name: string; id: string; by: string; open: boolean; until: number; self: boolean; mine: boolean; room: string | null }
+export type KukiInfo = { uid: string; name: string; id: string; by: string; open: boolean; left: number; paused: boolean; self: boolean; mine: boolean; room: string | null }
 
 type Options = {
   srv: string
@@ -46,6 +53,8 @@ type Options = {
   keysOff: boolean
   /** a whip is heard */
   onLash: () => void
+  /** a kuki barks */
+  onBark: () => void
 }
 
 const typing = (e: KeyboardEvent) => {
@@ -63,7 +72,8 @@ export function useKuki(o: Options) {
   const [deal, setDealState] = useState<Deal | null>(() => {
     try {
       const d = JSON.parse(localStorage.getItem(key) || 'null') as Deal | null
-      return d && typeof d.by === 'string' && d.until > Date.now() && d.until <= Date.now() + KUKI_MS ? d : null
+      // (not in a voice room yet: the clock stands still)
+      return d && typeof d.id === 'string' && typeof d.by === 'string' && d.left > 0 && d.left <= KUKI_MS ? { id: d.id, by: d.by, open: !!d.open, left: d.left, until: null, barkAt: Number(d.barkAt) || 0 } : null
     } catch {
       return null
     }
@@ -82,6 +92,13 @@ export function useKuki(o: Options) {
     },
     [key],
   )
+  // the clock runs only while I am in a voice room
+  const inRoom = !!myRoom
+  useEffect(() => {
+    if (!deal || inRoom === (deal.until !== null)) return
+    const left = leftOf(deal)
+    setDeal(left > 0 ? { ...deal, left, until: inRoom ? Date.now() + left : null } : null)
+  }, [deal, inRoom, setDeal])
   // tell everyone, again every 10 s (for the countdown), and end it in time
   useEffect(() => {
     if (!deal) {
@@ -89,17 +106,27 @@ export function useKuki(o: Options) {
       return
     }
     const tell = () => {
-      const left = deal.until - Date.now()
-      if (left > 0) updatePresence({ kuki: { id: deal.id, by: deal.by, open: deal.open, left } })
+      const left = Math.min(KUKI_MS, leftOf(deal))
+      if (left > 0) updatePresence({ kuki: { id: deal.id, by: deal.by, open: deal.open, left, paused: deal.until === null } })
     }
     tell()
+    if (deal.until === null) return
+    // what is left is kept every second: a closed page stops the clock too
+    const keep = window.setInterval(() => {
+      try {
+        localStorage.setItem(key, JSON.stringify({ ...deal, left: Math.max(1, leftOf(deal)) }))
+      } catch {
+        /* storage blocked */
+      }
+    }, 1000)
     const again = window.setInterval(tell, 10_000)
-    const end = window.setTimeout(() => setDeal(null), Math.max(0, deal.until - Date.now()))
+    const end = window.setTimeout(() => setDeal(null), Math.max(0, leftOf(deal)))
     return () => {
+      window.clearInterval(keep)
       window.clearInterval(again)
       window.clearTimeout(end)
     }
-  }, [deal, updatePresence, setDeal])
+  }, [deal, key, updatePresence, setDeal])
 
   const master = deal && myRoom ? users.find((u) => !u.self && u.name === deal.by && u.voiceRoom === myRoom) : undefined
   const [masterGone, setMasterGone] = useState(false)
@@ -115,6 +142,13 @@ export function useKuki(o: Options) {
 
   // ---- messages
   const lastLash = useRef(new Map<string, number>())
+  const [barks, setBarks] = useState<{ id: string; name: string }[]>([])
+  const showBark = useCallback((id: string, name: string) => {
+    setBarks((list) => (list.some((b) => b.id === id) ? list : [...list.slice(-3), { id, name }]))
+    window.setTimeout(() => setBarks((list) => list.filter((b) => b.id !== id)), BARK_NOTE_MS)
+    live.current.onBark()
+  }, [])
+  const lastBark = useRef(new Map<string, number>())
   useEffect(
     () =>
       onGull((msg, from) => {
@@ -123,9 +157,9 @@ export function useKuki(o: Options) {
         const d = dealRef.current
         if (!sender) return
         if (msg.t === 'kuki') {
-          if (msg.uid === selfId && !(d && d.until > Date.now())) setDeal({ id: msg.id, by: sender, until: Date.now() + KUKI_MS, open: false })
+          if (msg.uid === selfId && !d) setDeal({ id: msg.id, by: sender, open: false, left: KUKI_MS, until: Date.now() + KUKI_MS })
         } else if (msg.t === 'kuki-open') {
-          if (msg.uid === selfId && d?.id === msg.id && d.by === sender && d.open !== msg.on) setDeal({ ...d, open: msg.on })
+          if (msg.uid === selfId && d?.id === msg.id && d.by === sender && d.open !== msg.on) setDeal({ ...d, open: msg.on, left: leftOf(d) })
         } else if (msg.t === 'kuki-free') {
           if (msg.uid === selfId && d?.id === msg.id && d.by === sender) setDeal(null)
         } else if (msg.t === 'lash') {
@@ -134,14 +168,20 @@ export function useKuki(o: Options) {
           if (now - (lastLash.current.get(from) ?? 0) < LASH_GAP_MS || !users.some((u) => kukiOf(u)?.by === sender)) return
           lastLash.current.set(from, now)
           onLash()
+        } else if (msg.t === 'bark') {
+          const now = Date.now()
+          if (now - (lastBark.current.get(from) ?? 0) < BARK_AGAIN_MS / 2 || !kukiOf(users.find((u) => u.id === from))) return
+          lastBark.current.set(from, now)
+          showBark(msg.id, sender)
         }
       }),
-    [onGull, setDeal],
+    [onGull, setDeal, showBark],
   )
 
   // ---- every kuki on this server; the end is counted on MY clock
   const ends = useRef(new Map<string, { left: number; until: number }>())
-  const list = useMemo<KukiInfo[]>(
+  const [now, setNow] = useState(() => Date.now())
+  const all = useMemo(
     () =>
       users.flatMap((u) => {
         const k = kukiOf(u)
@@ -149,11 +189,11 @@ export function useKuki(o: Options) {
         const old = ends.current.get(k.id)
         const e = old && old.left === k.left ? old : { left: k.left, until: Date.now() + k.left }
         ends.current.set(k.id, e)
-        return [{ uid: u.id, name: u.name, id: k.id, by: k.by, open: k.open, until: e.until, self: u.self, mine: !u.self && k.by === me, room: u.voiceRoom }]
+        return [{ uid: u.id, name: u.name, id: k.id, by: k.by, open: k.open, until: e.until, left: k.left, paused: !!k.paused, self: u.self, mine: !u.self && k.by === me, room: u.voiceRoom }]
       }),
     [users, me],
   )
-  const [now, setNow] = useState(() => Date.now())
+  const list: KukiInfo[] = all.map(({ until, ...k }) => (k.paused ? k : { ...k, left: until - now }))
   const any = list.length > 0
   useEffect(() => {
     if (!any) return
@@ -184,8 +224,8 @@ export function useKuki(o: Options) {
   /** deals of mine that really started */
   const took = useRef(new Set<string>())
   useEffect(() => {
-    for (const k of list) if (k.mine) took.current.add(k.id)
-  }, [list])
+    for (const k of all) if (k.mine) took.current.add(k.id)
+  }, [all])
 
   /** what I asked for last (their answer needs a moment: a quick second press must see it) */
   const asked = useRef(new Map<string, { on: boolean; at: number }>())
@@ -235,5 +275,19 @@ export function useKuki(o: Options) {
     live.current.onLash()
   }, [sendGull])
 
-  return { list: list.filter((k) => k.until > now), now, onlyTo, masterHere: !!master, isMaster, buy, toggle, free, lash, selfId }
+  // ---- I am a kuki: bark = 30 s less
+  /** why not now ('' = possible), and how long until the next one */
+  const mineNow = deal && list.find((k) => k.self)
+  const barkWait = Math.max(0, (deal?.barkAt ?? 0) + BARK_AGAIN_MS - now)
+  const barkNo = !mineNow ? 'no kuki' : mineNow.paused ? 'only in a voice room' : mineNow.left <= BARK_MS ? 'not in the last 30 seconds' : barkWait > 0 ? 'once a minute' : ''
+  const bark = useCallback(() => {
+    const d = dealRef.current, t = Date.now()
+    if (!d || d.until === null || leftOf(d) <= BARK_MS || t - (d.barkAt ?? 0) < BARK_AGAIN_MS) return
+    const left = leftOf(d) - BARK_MS, id = 'b' + Math.random().toString(36).slice(2, 10)
+    setDeal({ ...d, left, until: t + left, barkAt: t })
+    sendGull({ t: 'bark', id })
+    showBark(id, live.current.me)
+  }, [sendGull, setDeal, showBark])
+
+  return { barks, bark: mineNow ? { go: bark, no: barkNo, wait: barkWait } : undefined, list: list.filter((k) => k.left > 0), onlyTo, masterHere: !!master, isMaster, buy, toggle, free, lash, selfId }
 }

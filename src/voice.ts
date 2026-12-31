@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { joinRoom, type MessageAction, type Room } from 'trystero'
-import { SteadyPC } from './rtc'
+import { SteadyPC, micGate, routeMic } from './rtc'
 import { APP_ID, RELAYS } from './config'
 import { micErrorText, openMic, type Mic } from './audio/mic'
 
@@ -137,7 +137,9 @@ export function useVoice(opts: Options) {
       const route = () => {
         const only = onlyToRef.current
         micGate.closed = only !== null
-        for (const [peerId, peer] of Object.entries(room.getPeers())) if (peer.connection) routeMic(peer.connection, only === null || (only !== '' && remotes.get(peerId)?.uid === only))
+        for (const [peerId, peer] of Object.entries(room.getPeers())) {
+          if (peer.connection) routeMic(peer.connection, only === null || (only !== '' && remotes.get(peerId)?.uid === only))
+        }
       }
       routeRef.current = route
       const updateCount = () => setPeerCount(Object.keys(room.getPeers()).length)
@@ -344,23 +346,6 @@ function codecRank(mime: string) {
   return 4
 }
 
-/** my microphone in the running voice room; closed = a new connection starts without my voice */
-const micGate: { track: MediaStreamTrack | null; closed: boolean } = { track: null, closed: false }
-const micOf = new WeakMap<RTCPeerConnection, { sender: RTCRtpSender; track: MediaStreamTrack; on: boolean }>()
-/** send my voice over this connection, or nothing at all (the data never leaves this PC) */
-function routeMic(pc: RTCPeerConnection, on: boolean) {
-  let m = micOf.get(pc)
-  if (!m || m.track !== micGate.track) {
-    const track = micGate.track, sender = track && pc.getSenders().find((s) => s.track === track)
-    if (!sender) return
-    micOf.set(pc, (m = { sender, track, on: true }))
-  }
-  if (m.on === on) return
-  const it = m
-  it.on = on
-  it.sender.replaceTrack(on ? it.track : null).catch(() => (it.on = !on)) // (tried again a second later)
-}
-
 /**
  * The voice room's connection, with one change: every video we send (the screen share)
  * asks for VP9 first. The order is set right after the track is added, before the
@@ -369,10 +354,6 @@ function routeMic(pc: RTCPeerConnection, on: boolean) {
 class ScreenFriendlyPC extends SteadyPC {
   addTrack(track: MediaStreamTrack, ...streams: MediaStream[]): RTCRtpSender {
     const sender = super.addTrack(track, ...streams)
-    if (track === micGate.track) {
-      micOf.set(this, { sender, track, on: true })
-      if (micGate.closed) routeMic(this, false) // before anything is sent; route() opens it for the right person
-    }
     if (track.kind === 'video') {
       try {
         const tr = this.getTransceivers().find((t) => t.sender === sender)

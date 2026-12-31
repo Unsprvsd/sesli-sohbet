@@ -853,8 +853,9 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const [pttKey, setPttKey] = useSetting('pttKey', 'KeyV')
   // --- kuki: 50 points, 5 minutes, the master decides who hears them (src/useKuki.ts)
   const [kukiKey, setKukiKey] = useSetting('kukiKey', 'KeyK')
+  const barkSound = useCallback(() => void playSound('bark', soundRef.current, true), [])
   const lashSound = useCallback(() => void playSound('lash', soundRef.current, true), [])
-  const kuki = useKuki({ srv, me: name, selfId, users: rawUsers, myRoom, points: gullScore, addScore, onGull, sendGull, updatePresence, keyCode: kukiKey, keysOff: showSettings, onLash: lashSound })
+  const kuki = useKuki({ srv, me: name, selfId, users: rawUsers, myRoom, points: gullScore, addScore, onGull, sendGull, updatePresence, keyCode: kukiKey, keysOff: showSettings, onLash: lashSound, onBark: barkSound })
   // Text chat is a drawer at the bottom; open or closed is remembered.
   const [chatOpen, setChatOpen] = useSetting('chatOpen', false)
   const [volumeByName, setVolumeByName] = useSetting<Record<string, number>>('volumes', {})
@@ -2023,6 +2024,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           flockCost={FLOCK_COST}
           onFlock={buyFlock}
           onLash={kuki.isMaster ? kuki.lash : undefined}
+          bark={kuki.bark}
           seed={{
             price: seedPrice,
             whyNot: forest.trees.length >= MAX_TREES
@@ -2121,7 +2123,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       </aside>
 
       {/* bottom-right: "shut" notices, then small screen windows (stacked) */}
-      {((previewView && previewMini) || (watchView && watchMini) || notices.length > 0 || kuki.list.length > 0 || gifts.notes.length > 0 || alerts.note) && (
+      {((previewView && previewMini) || (watchView && watchMini) || notices.length > 0 || kuki.list.length > 0 || kuki.barks.length > 0 || gifts.notes.length > 0 || alerts.note) && (
         <div className="mini-dock">
           {/* an alert sound plays: which one, whose */}
           {alerts.note && (
@@ -2139,8 +2141,15 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               </span>
             </div>
           ))}
+          {kuki.barks.map((b) => (
+            <div key={b.id} className="toast" role="status">
+              <span>
+                <b>{b.name}</b> barked
+              </span>
+            </div>
+          ))}
           {/* every kuki: whose, how long, who hears them */}
-          {kuki.list.map((k) => {
+          {kuki.list.filter((k) => !k.paused || k.self || k.mine).map((k) => {
             const by = k.mine ? 'your' : `${k.by}'s`
             const here = k.self ? kuki.onlyTo !== null : !k.open
             return (
@@ -2149,11 +2158,11 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                   <span>
                     <b>{k.self ? 'you' : k.name}</b> {k.self ? 'are' : 'is'} {by} kuki
                   </span>
-                  <span className="toast-timer">{clock(k.until - kuki.now)}</span>
+                  <span className="toast-timer">{clock(k.left)}</span>
                 </div>
                 <small>
-                  {here ? `only ${k.mine ? 'you hear' : `${k.by} hears`} ${k.self ? 'you' : 'them'}` : `everybody hears ${k.self ? 'you' : 'them'}`}
-                  {k.mine && ` · ${keyLabel(kukiKey)}: ${k.open ? 'only me' : 'let talk'}`}
+                  {k.paused ? 'not in a voice room · the clock waits' : here ? `only ${k.mine ? 'you hear' : `${k.by} hears`} ${k.self ? 'you' : 'them'}` : `everybody hears ${k.self ? 'you' : 'them'}`}
+                  {k.mine && !k.paused && ` · ${keyLabel(kukiKey)}: ${k.open ? 'only me' : 'let talk'}`}
                 </small>
               </div>
             )

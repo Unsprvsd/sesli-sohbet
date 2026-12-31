@@ -73,7 +73,7 @@ export type Presence = {
  * flock  - someone bought a seagull flock (id + seed; its gulls are caught with 'hit' / 'caught' like any other)
  * shut   - someone spent points to shut `uid`'s mic for a minute (sender = who paid)
  * kuki   - someone paid to make `uid` their kuki; kuki-open: may `uid` talk to everybody?;
- *          kuki-free: set free early; lash: a whip is heard by everyone (src/useKuki.ts)
+ *          kuki-free: set free early; lash: a whip is heard by everyone, bark: the kuki barks (src/useKuki.ts)
  * gift   - the sender gives `amount` points to `uid` (everyone shows a notice; `uid` adds them)
  * loud   - the sender's mic was very loud: a wave from the left in the aquarium, at the height of
  *          the sender's voice room `r` in the sidebar (y = fallback height 0..1, p = strength 0.5..1.5)
@@ -92,7 +92,7 @@ export type GullMsg =
   | { t: 'shut'; id: string; uid: string }
   | { t: 'kuki' | 'kuki-free'; id: string; uid: string }
   | { t: 'kuki-open'; id: string; uid: string; on: boolean }
-  | { t: 'lash'; id: string }
+  | { t: 'lash' | 'bark'; id: string }
   | { t: 'gift'; id: string; uid: string; amount: number }
   | { t: 'loud'; id: string; y: number; p: number; r?: string }
 
@@ -118,7 +118,7 @@ function isGullMsg(m: unknown): m is GullMsg {
     return whole(x.k, -1, SLOTS - 1) && whole(x.f, 0, 1e9) &&
       (x.t === 'tr-hit' || x.t === 'go-hit' || (typeof x.uid === 'string' && x.uid.length <= 128 && whole(x.r, 0, 1e9)))
   if (x.t === 'go-next') return whole(x.n, 0, 1e6) && whole(x.left, 0, 8 * 3600)
-  if (x.t === 'lash') return true
+  if (x.t === 'lash' || x.t === 'bark') return true
   if (x.t === 'kuki-open') return typeof x.uid === 'string' && x.uid.length <= 128 && typeof x.on === 'boolean'
   if (x.t === 'shut' || x.t === 'kuki' || x.t === 'kuki-free') return typeof x.uid === 'string' && x.uid.length <= 128
   if (x.t === 'gift')

@@ -962,6 +962,10 @@ pre.logo {
 }
 
 /* points shop: "$ spend" at the bottom of the online list, panel opens above it */
+/* the open panel lies over the notices of .mini-dock (a kuki's notice stays for minutes) */
+.shop:has(> .shop-popup) {
+  z-index: 31;
+}
 .shop {
   position: relative;
   margin-top: auto;
