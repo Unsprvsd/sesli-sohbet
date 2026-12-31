@@ -55,7 +55,7 @@ export const SCENES: Scene[] = [
     ...grp('wings', n('wings', 'level', 0, 1.5, 0.05), n('at', 'starts (s)', 0, 3, 0.05), n('rate', 'pitch', 0.4, 2, 0.01, 'lower = bigger, slower wings'), n('length', 'length', 0.2, 1, 0.01)),
   ]),
   sound('lash', 'a master cracks the whip ("$ spend", everyone hears it)', [
-    { key: 'take', label: 'which recording', kind: 'choice', group: 'whip', options: { '1: sharp crack': 1, '2: swoosh + crack': 2, '3: short slap': 3, '4: long whoosh + crack': 4, '5: short swoosh, hard crack': 5, '6: long swoosh, one dry snap': 6, '7: long swoosh, crack + echo': 7 } },
+    { key: 'take', label: 'which recording', kind: 'choice', group: 'whip', options: { '1: full swing + sharp crack': 1, '2: full swing + dry crack': 2, '3: full swing, one recording': 3, '4: swing + crack, one recording': 4, '5: only the crack': 5, '6: only the crack, dry': 6 } },
     ...grp('whip', n('whip', 'level', 0, 1.5, 0.05), n('at', 'starts (s)', 0, 0.5, 0.01), n('rate', 'pitch', 0.4, 2, 0.01, 'lower = heavier'), n('length', 'length', 0.2, 1, 0.01)),
   ]),
   sound('bark', 'a kuki barks ("$ spend", everyone hears it)', [

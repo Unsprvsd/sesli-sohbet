@@ -20,7 +20,6 @@ import lash3 from './lash-3.wav'
 import lash4 from './lash-4.wav'
 import lash5 from './lash-5.wav'
 import lash6 from './lash-6.wav'
-import lash7 from './lash-7.wav'
 import snitchUrl from './snitch.mp3'
 import snitch2Url from './snitch-2.mp3'
 
@@ -29,7 +28,7 @@ export const SOUND_SECONDS = 0.8
 /** the seagull recording is longer */
 const FLOCK_SECONDS = 8.2
 const SNITCH_SECONDS = 6
-const LASH_SECONDS = 1.1
+const LASH_SECONDS = 1.6
 const BARK_SECONDS = 1.45
 
 export const SOUNDS = {
@@ -177,12 +176,12 @@ export const SOUNDS = {
     from: 0,
     to: BARK_SECONDS,
   },
-  /** a master's whip, everyone hears it (ElevenLabs; `take` = which recording; 5-7 = put together from 2, 3 and 4: a quiet swoosh, then a hard crack) */
+  /** a master's whip, everyone hears it: real whips, the swing and the crack (freesound.org 531240, 118068, 438637, all CC0; `take` = which one) */
   lash: {
     volume: 1,
     pitch: 1,
     tone: 20000,
-    take: 5,
+    take: 1,
     whip: 1,
     at: 0,
     rate: 1,
@@ -269,7 +268,7 @@ const keyPart = (n: number, spot: number): Part => ({
 })
 const CLICK_BEEPS: Part[] = [{ id: 'click', label: 'click', at: 'atClick', rec: () => CLICK }, beepPart(1), beepPart(2)]
 const takes = (list: [string, number][]): Rec[] => list.map(([url, len]) => ({ url, at: 0, len, hz: 1 }))
-const LASHES = takes([[lash1, 0.6], [lash2, 0.9], [lash3, 0.4], [lash4, 1], [lash5, 0.52], [lash6, 0.62], [lash7, 0.95]])
+const LASHES = takes([[lash1, 1.550], [lash2, 1.550], [lash3, 1.542], [lash4, 1.342], [lash5, 0.862], [lash6, 0.842]])
 const BARKS = takes([[bark1, 0.55], [bark2, 0.76], [bark3, 0.72], [bark4, 0.64], [bark5, 1.08], [bark6, 1.08], [bark7, 1.335]])
 /** how many recordings there are to choose from (studio) */
 export const TAKES: Partial<Record<SoundName, number>> = { lash: LASHES.length, bark: BARKS.length }
