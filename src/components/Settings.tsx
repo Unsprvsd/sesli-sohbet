@@ -21,12 +21,14 @@ type Props = {
   onPttEnabled: (on: boolean) => void
   pttKey: string
   onPttKey: (code: string) => void
+  kukiKey: string
+  onKukiKey: (code: string) => void
   onClose: () => void
 }
 
 export default function Settings(p: Props) {
   const [mics, setMics] = useState<MediaDeviceInfo[]>([])
-  const [waitingForKey, setWaitingForKey] = useState(false)
+  const [waitingForKey, setWaitingForKey] = useState<'ptt' | 'kuki' | null>(null)
 
   // List microphones (and refresh when one is plugged in / out).
   useEffect(() => {
@@ -42,18 +44,18 @@ export default function Settings(p: Props) {
     return () => md.removeEventListener('devicechange', load)
   }, [])
 
-  // "Press a key" mode for choosing the push-to-talk key.
-  const { onPttKey } = p
+  // "Press a key" mode for choosing the push-to-talk key / the kuki key.
+  const { onPttKey, onKukiKey } = p
   useEffect(() => {
     if (!waitingForKey) return
     const onKey = (e: KeyboardEvent) => {
       e.preventDefault()
-      if (e.code !== 'Escape') onPttKey(e.code)
-      setWaitingForKey(false)
+      if (e.code !== 'Escape') (waitingForKey === 'ptt' ? onPttKey : onKukiKey)(e.code)
+      setWaitingForKey(null)
     }
     window.addEventListener('keydown', onKey, { once: true })
     return () => window.removeEventListener('keydown', onKey)
-  }, [waitingForKey, onPttKey])
+  }, [waitingForKey, onPttKey, onKukiKey])
 
   const noLabels = mics.length > 0 && mics.every((m) => !m.label)
 
@@ -119,11 +121,21 @@ export default function Settings(p: Props) {
         {p.pttEnabled && (
           <div className="ptt-key">
             Key: <b>{keyLabel(p.pttKey)}</b>
-            <button onClick={() => setWaitingForKey(true)}>
-              {waitingForKey ? 'Press a key… (Esc: cancel)' : 'Change'}
+            <button onClick={() => setWaitingForKey('ptt')}>
+              {waitingForKey === 'ptt' ? 'Press a key… (Esc: cancel)' : 'Change'}
             </button>
           </div>
         )}
+
+        <div className="set-line" title="You are a master: this key lets your kuki talk to everybody, pressed again only you hear them">
+          <span className="set-name">
+            <SettingIcon name="keyboard" /> Kuki key
+          </span>
+          <span className="ptt-key">
+            <b>{keyLabel(p.kukiKey)}</b>
+            <button onClick={() => setWaitingForKey('kuki')}>{waitingForKey === 'kuki' ? 'Press a key…' : 'Change'}</button>
+          </span>
+        </div>
 
         <button className="btn" onClick={p.onClose}>
           Close

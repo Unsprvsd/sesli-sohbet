@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { OnlineUser } from '../lobby'
 import { LeaveX } from './Bits'
 import UserName from './UserName'
+import { KUKI_COST, kukiOf } from '../useKuki'
 
 type Props = {
   members: OnlineUser[]
@@ -15,6 +16,11 @@ type Props = {
   shutCost: number
   myPoints: number
   onShut: (uid: string) => void
+  /** my own name (whose kuki is it?) */
+  myName: string
+  onKuki: (uid: string) => void
+  onKukiTalk: (uid: string) => void
+  onKukiFree: (uid: string) => void
   /** the music bot as a member of this room (null = not here): a click opens / closes its panel */
   bot?: { title: string | null; note?: string; canOpen: boolean; onOpen: () => void; onDrop: () => void } | null
   /** the watch party of this room, same kind of row */
@@ -96,6 +102,7 @@ export default function RoomMembers(p: Props) {
       {p.members.map((u) => {
         const open = openId === u.id
         const volume = p.volumes[u.name] ?? 100
+        const kuki = kukiOf(u)
         return (
           <li key={u.id} data-open={open}>
             <div className="rm-row">
@@ -163,6 +170,43 @@ export default function RoomMembers(p: Props) {
                   <span>shut</span>
                   <span className="cost">~v~ {p.shutCost}</span>
                 </button>
+                {kuki?.by === p.myName ? (
+                  <div className="volume-popup-actions">
+                    <button onClick={() => p.onKukiTalk(u.id)} title={kuki.open ? `Then only you hear ${u.name}` : `Then everybody hears ${u.name}`}>
+                      {kuki.open ? 'only me' : 'let talk'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        p.onKukiFree(u.id)
+                        setOpenId(null)
+                      }}
+                      title="End it now (the points do not come back)"
+                    >
+                      set free
+                    </button>
+                  </div>
+                ) : (
+                  p.inside && (
+                    <button
+                      className="shut-btn"
+                      disabled={!!kuki || p.myPoints < KUKI_COST}
+                      title={
+                        kuki
+                          ? `${u.name} is ${kuki.by}'s kuki now`
+                          : p.myPoints < KUKI_COST
+                            ? `You need ${KUKI_COST} points (you have ${p.myPoints})`
+                            : `Spend ${KUKI_COST} points: ${u.name} is your kuki for 5 minutes. Only you hear them until you let them talk`
+                      }
+                      onClick={() => {
+                        p.onKuki(u.id)
+                        setOpenId(null)
+                      }}
+                    >
+                      <span>kuki</span>
+                      <span className="cost">~v~ {KUKI_COST}</span>
+                    </button>
+                  )
+                )}
               </div>
             )}
           </li>

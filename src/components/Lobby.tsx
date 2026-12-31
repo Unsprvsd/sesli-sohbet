@@ -63,6 +63,7 @@ import Chat from './Chat'
 import ScreenView from './ScreenView'
 import Settings from './Settings'
 import UserName from './UserName'
+import { useKuki, kukiOf } from '../useKuki'
 import RoomMembers from './RoomMembers'
 import Shop from './Shop'
 import FishList from './FishList'
@@ -648,8 +649,14 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const stopPlanting = useCallback(() => setPlanting(false), [])
 
   const users = useMemo(
-    () => rawUsers.map((u) => (adminIds.has(u.id) ? { ...u, admin: true } : u)),
-    [rawUsers, adminIds],
+    () =>
+      rawUsers.map((u) => {
+        // a kuki who talks only to the master: for the others the volume bars stay still
+        const k = kukiOf(u)
+        const unheard = u.speaking && !!k && !k.open && !u.self && k.by !== name && rawUsers.some((m) => m.name === k.by && m.voiceRoom === u.voiceRoom)
+        return adminIds.has(u.id) || unheard ? { ...u, admin: adminIds.has(u.id) || undefined, speaking: u.speaking && !unheard } : u
+      }),
+    [rawUsers, adminIds, name],
   )
 
   // The shared aquarium tank (the admin's browser is the source of truth).
@@ -844,6 +851,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   soundRef.current = deafened ? 0 : soundVolume
   const [pttEnabled, setPttEnabled] = useSetting('pttEnabled', false)
   const [pttKey, setPttKey] = useSetting('pttKey', 'KeyV')
+  // --- kuki: 50 points, 5 minutes, the master decides who hears them (src/useKuki.ts)
+  const [kukiKey, setKukiKey] = useSetting('kukiKey', 'KeyK')
+  const lashSound = useCallback(() => void playSound('lash', soundRef.current, true), [])
+  const kuki = useKuki({ srv, me: name, selfId, users: rawUsers, myRoom, points: gullScore, addScore, onGull, sendGull, updatePresence, keyCode: kukiKey, keysOff: showSettings, onLash: lashSound })
   // Text chat is a drawer at the bottom; open or closed is remembered.
   const [chatOpen, setChatOpen] = useSetting('chatOpen', false)
   const [volumeByName, setVolumeByName] = useSetting<Record<string, number>>('volumes', {})
@@ -1026,6 +1037,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     selfId,
     transmit,
     deafened,
+    onlyTo: kuki.onlyTo,
     volumes: volumesById,
     deviceId,
     filter: micFilter,
@@ -1476,6 +1488,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                 shutCost={SHUT_COST}
                 myPoints={gullScore}
                 onShut={shutSomeone}
+                myName={name}
+                onKuki={kuki.buy}
+                onKukiTalk={kuki.toggle}
+                onKukiFree={kuki.free}
               />
             </div>
           )
@@ -2006,6 +2022,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           points={gullScore}
           flockCost={FLOCK_COST}
           onFlock={buyFlock}
+          onLash={kuki.isMaster ? kuki.lash : undefined}
           seed={{
             price: seedPrice,
             whyNot: forest.trees.length >= MAX_TREES
@@ -2104,7 +2121,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       </aside>
 
       {/* bottom-right: "shut" notices, then small screen windows (stacked) */}
-      {((previewView && previewMini) || (watchView && watchMini) || notices.length > 0 || gifts.notes.length > 0 || alerts.note) && (
+      {((previewView && previewMini) || (watchView && watchMini) || notices.length > 0 || kuki.list.length > 0 || gifts.notes.length > 0 || alerts.note) && (
         <div className="mini-dock">
           {/* an alert sound plays: which one, whose */}
           {alerts.note && (
@@ -2122,6 +2139,25 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
               </span>
             </div>
           ))}
+          {/* every kuki: whose, how long, who hears them */}
+          {kuki.list.map((k) => {
+            const by = k.mine ? 'your' : `${k.by}'s`
+            const here = k.self ? kuki.onlyTo !== null : !k.open
+            return (
+              <div key={k.id} className="toast" role="status">
+                <div className="toast-head">
+                  <span>
+                    <b>{k.self ? 'you' : k.name}</b> {k.self ? 'are' : 'is'} {by} kuki
+                  </span>
+                  <span className="toast-timer">{clock(k.until - kuki.now)}</span>
+                </div>
+                <small>
+                  {here ? `only ${k.mine ? 'you hear' : `${k.by} hears`} ${k.self ? 'you' : 'them'}` : `everybody hears ${k.self ? 'you' : 'them'}`}
+                  {k.mine && ` · ${keyLabel(kukiKey)}: ${k.open ? 'only me' : 'let talk'}`}
+                </small>
+              </div>
+            )
+          })}
           {notices.map((n) => (
             <div key={n.uid} className="toast" role="status">
               <div className="toast-head">
@@ -2158,6 +2194,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           onPttEnabled={setPttEnabled}
           pttKey={pttKey}
           onPttKey={setPttKey}
+          kukiKey={kukiKey}
+          onKukiKey={setKukiKey}
           onClose={() => setShowSettings(false)}
         />
       )}

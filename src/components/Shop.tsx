@@ -12,6 +12,8 @@ type Props = {
   flockCost: number
   /** buy a seagull flock (flies over everyone's screen, everybody can catch the gulls) */
   onFlock: () => void
+  /** I have a kuki: crack the whip */
+  onLash?: () => void
   /** a seed for the shared tree on the main screen: taken in hand, paid when it is planted */
   seed: { price: number; whyNot: string; pick: () => void }
   /** set while I am in the ant farm: the panel then sells a queen, food and a boost */
@@ -106,6 +108,13 @@ export default function Shop(p: Props) {
   }
 
   const poor = p.points < p.flockCost
+  /** only for a master (src/useKuki.ts); the panel stays open: once more */
+  const lash = p.onLash && (
+    <button className="shop-item" onClick={p.onLash} title="lash: everyone hears your whip">
+      <span>lash</span>
+      <span className="cost">~v~ 0</span>
+    </button>
+  )
   return (
     <div className="shop" ref={ref}>
       {open && aq && (
@@ -114,6 +123,7 @@ export default function Shop(p: Props) {
             <span>aquarium</span>
             <b>~v~ {p.points}</b>
           </div>
+          {lash}
           <button
             className="shop-item"
             disabled={!!aq.feed.whyNot || waiting}
@@ -198,6 +208,7 @@ export default function Shop(p: Props) {
             <span>ant farm</span>
             <b>~v~ {p.points}</b>
           </div>
+          {lash}
           {(
             [
               af.queen.rival
@@ -230,6 +241,7 @@ export default function Shop(p: Props) {
             <span>spend</span>
             <b>~v~ {p.points}</b>
           </div>
+          {lash}
           <button
             className="shop-item"
             disabled={poor}

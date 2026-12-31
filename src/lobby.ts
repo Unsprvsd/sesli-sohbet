@@ -22,6 +22,7 @@ import { isNestMsg, type NestListener, type NestMsg } from './antfarm/nestMsg'
 import { isMusicMsg, type MusicListener, type MusicMsg } from './music/useMusic'
 import { isPartyMsg, type PartyMsg } from './watch/party'
 import type { WatchListener } from './watch/useWatch'
+import type { KukiState } from './useKuki'
 import { isAlertMsg, type AlertDataListener, type AlertListener, type AlertMsg } from './alerts/useAlerts'
 
 // What every user shares with everyone else.
@@ -50,6 +51,8 @@ export type Presence = {
   away?: boolean
   /** user ids I am connected to: someone who misses one of them knows it (useFindPeople.ts) */
   sees?: string[]
+  /** I am somebody's kuki (src/useKuki.ts), null = no */
+  kuki?: KukiState | null
 }
 
 /**
@@ -69,6 +72,8 @@ export type Presence = {
  *          fruit place, `gone` = cut trees) / clicked fruit `f` at place k (k = -1: cut it) / who got it (r = next fruit)
  * flock  - someone bought a seagull flock (id + seed; its gulls are caught with 'hit' / 'caught' like any other)
  * shut   - someone spent points to shut `uid`'s mic for a minute (sender = who paid)
+ * kuki   - someone paid to make `uid` their kuki; kuki-open: may `uid` talk to everybody?;
+ *          kuki-free: set free early; lash: a whip is heard by everyone (src/useKuki.ts)
  * gift   - the sender gives `amount` points to `uid` (everyone shows a notice; `uid` adds them)
  * loud   - the sender's mic was very loud: a wave from the left in the aquarium, at the height of
  *          the sender's voice room `r` in the sidebar (y = fallback height 0..1, p = strength 0.5..1.5)
@@ -85,6 +90,9 @@ export type GullMsg =
   | { t: 'tr-caught' | 'go-caught'; id: string; uid: string; k: number; f: number; r: number }
   | { t: 'go-next'; id: string; n: number; left: number }
   | { t: 'shut'; id: string; uid: string }
+  | { t: 'kuki' | 'kuki-free'; id: string; uid: string }
+  | { t: 'kuki-open'; id: string; uid: string; on: boolean }
+  | { t: 'lash'; id: string }
   | { t: 'gift'; id: string; uid: string; amount: number }
   | { t: 'loud'; id: string; y: number; p: number; r?: string }
 
@@ -110,7 +118,9 @@ function isGullMsg(m: unknown): m is GullMsg {
     return whole(x.k, -1, SLOTS - 1) && whole(x.f, 0, 1e9) &&
       (x.t === 'tr-hit' || x.t === 'go-hit' || (typeof x.uid === 'string' && x.uid.length <= 128 && whole(x.r, 0, 1e9)))
   if (x.t === 'go-next') return whole(x.n, 0, 1e6) && whole(x.left, 0, 8 * 3600)
-  if (x.t === 'shut') return typeof x.uid === 'string' && x.uid.length <= 128
+  if (x.t === 'lash') return true
+  if (x.t === 'kuki-open') return typeof x.uid === 'string' && x.uid.length <= 128 && typeof x.on === 'boolean'
+  if (x.t === 'shut' || x.t === 'kuki' || x.t === 'kuki-free') return typeof x.uid === 'string' && x.uid.length <= 128
   if (x.t === 'gift')
     return typeof x.uid === 'string' && x.uid.length <= 128 && Number.isInteger(x.amount) && (x.amount as number) >= 1 && (x.amount as number) <= 100000
   if (x.t === 'caught' || x.t === 'sp-caught' || x.t === 'bf-caught' || x.t === 'ct-caught')

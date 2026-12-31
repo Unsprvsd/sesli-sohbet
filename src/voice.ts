@@ -12,6 +12,8 @@ type Options = {
   /** true = my mic is sending sound (not muted, push-to-talk held, ...). */
   transmit: boolean
   deafened: boolean
+  /** who gets my voice: null = everybody, '' = nobody, else only this lobby user (src/useKuki.ts) */
+  onlyTo: string | null
   /** Volume per lobby user id, 0..1. Missing = 1. */
   volumes: Record<string, number>
   /** Microphone deviceId, '' = system default. */
@@ -71,9 +73,12 @@ export function useVoice(opts: Options) {
   gateRef.current = gate
   const remotesRef = useRef(new Map<string, RemoteAudio>())
   const roomRef = useRef<Room | null>(null)
+  const routeRef = useRef(() => {})
   const watchActRef = useRef<MessageAction<WatchMsg> | null>(null)
   /** Peers (voice-room peer ids) watching my screen. */
   const watchersRef = useRef(new Set<string>())
+  const onlyToRef = useRef(opts.onlyTo)
+  onlyToRef.current = opts.onlyTo
   const screenRef = useRef(screen)
   const watchUidRef = useRef(watchUid)
   const transmitRef = useRef(transmit)
@@ -115,6 +120,8 @@ export function useVoice(opts: Options) {
       mic.setGate(gateRef.current)
       mic.setEnabled(transmitRef.current)
 
+      micGate.track = stream.getAudioTracks()[0] ?? null
+      micGate.closed = onlyToRef.current !== null
       const room = joinRoom({ appId: APP_ID, password, identity: 'none', rtcPolyfill: ScreenFriendlyPC, relayConfig: RELAYS }, `voice-${roomId}`)
       const watchAct = room.makeAction<WatchMsg>('screen-watch')
       roomRef.current = room
@@ -126,6 +133,13 @@ export function useVoice(opts: Options) {
       const screenPeers = new Map<string, string>() // peerId → uid of their screen
       const voiceMeta = { uid: selfId }
       const screenMeta = { uid: selfId, kind: 'screen' as const }
+      /** who may hear me; a person I do not know yet does not */
+      const route = () => {
+        const only = onlyToRef.current
+        micGate.closed = only !== null
+        for (const [peerId, peer] of Object.entries(room.getPeers())) if (peer.connection) routeMic(peer.connection, only === null || (only !== '' && remotes.get(peerId)?.uid === only))
+      }
+      routeRef.current = route
       const updateCount = () => setPeerCount(Object.keys(room.getPeers()).length)
       const updateHeard = () => setHeard([...new Set([...remotes.values()].map((r) => r.uid))].sort().join())
 
@@ -149,6 +163,7 @@ export function useVoice(opts: Options) {
         room.onPeerJoin(({ peerId }) => {
           // Send my mic to anyone who joins after me.
           room.addStream(stream, { target: peerId, metadata: voiceMeta }).catch(() => {})
+          route()
           // If I'm watching someone, ask again (maybe they just rejoined).
           const w = watchUidRef.current
           if (w) watchAct.send({ uid: w, watch: true }, { target: peerId }).catch(() => {})
@@ -181,6 +196,7 @@ export function useVoice(opts: Options) {
           audio.volume = volumesRef.current[meta.uid] ?? 1
           audio.play().catch(() => {})
           remotes.set(peerId, { audio, uid: meta.uid })
+          route()
           updateCount()
           updateHeard()
         }),
@@ -205,6 +221,8 @@ export function useVoice(opts: Options) {
 
       // Send my mic to everyone already in the room.
       room.addStream(stream, { metadata: voiceMeta }).catch(() => {})
+      route()
+      const routeTimer = setInterval(route, 1000) // (a connection that was made again)
       room.ready.then(() => !cancelled && setReady(true))
 
       const stopDetection = startSpeakingDetection(stream, (s) => onSpeakingRef.current(s), (l) => onLoudRef.current?.(l), mic.sampleRate)
@@ -212,6 +230,9 @@ export function useVoice(opts: Options) {
       cleanup = () => {
         offs.forEach((off) => off())
         stopDetection()
+        clearInterval(routeTimer)
+        routeRef.current = () => {}
+        micGate.track = null
         onSpeakingRef.current(false)
         for (const peerId of [...remotes.keys()]) removeAudio(peerId)
         mic.close()
@@ -271,6 +292,9 @@ export function useVoice(opts: Options) {
     }
   }, [watchUid, ready])
 
+  // Kuki: my voice goes only to one person, or to everybody again.
+  useEffect(() => routeRef.current(), [opts.onlyTo])
+
   // Mic on/off (mute, deafen, push-to-talk).
   useEffect(() => {
     micRef.current?.setEnabled(transmit)
@@ -320,6 +344,23 @@ function codecRank(mime: string) {
   return 4
 }
 
+/** my microphone in the running voice room; closed = a new connection starts without my voice */
+const micGate: { track: MediaStreamTrack | null; closed: boolean } = { track: null, closed: false }
+const micOf = new WeakMap<RTCPeerConnection, { sender: RTCRtpSender; track: MediaStreamTrack; on: boolean }>()
+/** send my voice over this connection, or nothing at all (the data never leaves this PC) */
+function routeMic(pc: RTCPeerConnection, on: boolean) {
+  let m = micOf.get(pc)
+  if (!m || m.track !== micGate.track) {
+    const track = micGate.track, sender = track && pc.getSenders().find((s) => s.track === track)
+    if (!sender) return
+    micOf.set(pc, (m = { sender, track, on: true }))
+  }
+  if (m.on === on) return
+  const it = m
+  it.on = on
+  it.sender.replaceTrack(on ? it.track : null).catch(() => (it.on = !on)) // (tried again a second later)
+}
+
 /**
  * The voice room's connection, with one change: every video we send (the screen share)
  * asks for VP9 first. The order is set right after the track is added, before the
@@ -328,6 +369,10 @@ function codecRank(mime: string) {
 class ScreenFriendlyPC extends SteadyPC {
   addTrack(track: MediaStreamTrack, ...streams: MediaStream[]): RTCRtpSender {
     const sender = super.addTrack(track, ...streams)
+    if (track === micGate.track) {
+      micOf.set(this, { sender, track, on: true })
+      if (micGate.closed) routeMic(this, false) // before anything is sent; route() opens it for the right person
+    }
     if (track.kind === 'video') {
       try {
         const tr = this.getTransceivers().find((t) => t.sender === sender)

@@ -1,6 +1,7 @@
 import type { OnlineUser } from '../lobby'
 import { Meter } from './Bits'
 import { tintClass } from '../userColor'
+import { kukiOf } from '../useKuki'
 
 type Props = {
   user: OnlineUser
@@ -12,6 +13,7 @@ type Props = {
 
 export default function UserName({ user, meter, hideYou }: Props) {
   const speaking = user.speaking && !!user.voiceRoom
+  const kuki = kukiOf(user)
   return (
     <span className={`user ${speaking ? 'speaking' : ''}`}>
       {meter && <Meter on={speaking} />}
@@ -24,6 +26,11 @@ export default function UserName({ user, meter, hideYou }: Props) {
       ) : user.muted ? (
         <span className="tag">muted</span>
       ) : null}
+      {kuki && (
+        <span className="tag" title={`${kuki.by}'s kuki: ${kuki.open ? 'may talk to everybody' : `only ${kuki.by} hears them`}`}>
+          kuki
+        </span>
+      )}
       {user.sharing && user.voiceRoom && <span className="tag live">LIVE</span>}
     </span>
   )

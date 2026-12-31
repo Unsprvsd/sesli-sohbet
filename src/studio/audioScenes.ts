@@ -26,7 +26,7 @@ const sound = (name: SoundName, where: string, parts: Knob[]): Scene => ({
   settings: SOUNDS[name],
   knobs: [
     ...grp('cut', n('from', 'start (s)', 0, secondsOf(name), 0.005), n('to', 'end (s)', 0, secondsOf(name), 0.005)),
-    ...grp('loudness + tone', n('volume', 'volume', 0, 3, 0.05), n('pitch', 'pitch (all)', 0.5, 1.6, 0.02, 'lower = deeper and calmer'), n('tone', 'treble up to (Hz)', 500, name.startsWith('snitch') ? 20000 : 8000, 100, 'lower = softer, duller')),
+    ...grp('loudness + tone', n('volume', 'volume', 0, 3, 0.05), n('pitch', 'pitch (all)', 0.5, 1.6, 0.02, 'lower = deeper and calmer'), n('tone', 'treble up to (Hz)', 500, name.startsWith('snitch') || name === 'lash' ? 20000 : 8000, 100, 'lower = softer, duller')),
     ...parts,
   ],
   mount(canvas, _stage, changed) {
@@ -47,6 +47,10 @@ export const SCENES: Scene[] = [
   ]),
   sound('snitch-2', 'the second sound of the golden snitch: it flies over the screen (stops when it is caught or gone)', [
     ...grp('wings', n('wings', 'level', 0, 1.5, 0.05), n('at', 'starts (s)', 0, 3, 0.05), n('rate', 'pitch', 0.4, 2, 0.01, 'lower = bigger, slower wings'), n('length', 'length', 0.2, 1, 0.01)),
+  ]),
+  sound('lash', 'a master cracks the whip ("$ spend", everyone hears it)', [
+    { key: 'take', label: 'which recording', kind: 'choice', group: 'whip', options: { '1: sharp crack': 1, '2: swoosh + crack': 2, '3: short slap': 3, '4: long whoosh + crack': 4 } },
+    ...grp('whip', n('whip', 'level', 0, 1.5, 0.05), n('at', 'starts (s)', 0, 0.5, 0.01), n('rate', 'pitch', 0.4, 2, 0.01, 'lower = heavier'), n('length', 'length', 0.2, 1, 0.01)),
   ]),
   sound('mic-on', 'I turn my microphone on (only I hear it)', CLICK_BEEPS),
   sound('mic-off', 'I turn my microphone off (only I hear it)', CLICK_BEEPS),
