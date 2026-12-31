@@ -18,9 +18,9 @@ const REFUND_MS = 8000
 /** the master is gone from the room: nobody hears the kuki this long, then everybody again */
 const GRACE_MS = 10_000
 const LASH_GAP_MS = 700
-/** a kuki who barks is free this much earlier; not in the last 30 s, once a minute */
-export const BARK_MS = 30_000
-const BARK_AGAIN_MS = 60_000
+/** points a kuki earns with a bark, every 30 s */
+export const BARK_PAY = 2
+const BARK_AGAIN_MS = 30_000
 const BARK_NOTE_MS = 6000
 
 /** in the kuki's presence; `left` = ms at the moment it was sent (PC clocks differ); paused = not in a voice room */
@@ -275,16 +275,17 @@ export function useKuki(o: Options) {
     live.current.onLash()
   }, [sendGull])
 
-  // ---- I am a kuki: bark = 30 s less
+  // ---- I am a kuki: a bark earns points
   /** why not now ('' = possible), and how long until the next one */
   const mineNow = deal && list.find((k) => k.self)
   const barkWait = Math.max(0, (deal?.barkAt ?? 0) + BARK_AGAIN_MS - now)
-  const barkNo = !mineNow ? 'no kuki' : mineNow.paused ? 'only in a voice room' : mineNow.left <= BARK_MS ? 'not in the last 30 seconds' : barkWait > 0 ? 'once a minute' : ''
+  const barkNo = !mineNow ? 'no kuki' : mineNow.paused ? 'only in a voice room' : barkWait > 0 ? 'every 30 seconds' : ''
   const bark = useCallback(() => {
     const d = dealRef.current, t = Date.now()
-    if (!d || d.until === null || leftOf(d) <= BARK_MS || t - (d.barkAt ?? 0) < BARK_AGAIN_MS) return
-    const left = leftOf(d) - BARK_MS, id = 'b' + Math.random().toString(36).slice(2, 10)
-    setDeal({ ...d, left, until: t + left, barkAt: t })
+    if (!d || d.until === null || leftOf(d) <= 0 || t - (d.barkAt ?? 0) < BARK_AGAIN_MS) return
+    const id = 'b' + Math.random().toString(36).slice(2, 10)
+    setDeal({ ...d, left: leftOf(d), barkAt: t })
+    live.current.addScore(BARK_PAY)
     sendGull({ t: 'bark', id })
     showBark(id, live.current.me)
   }, [sendGull, setDeal, showBark])

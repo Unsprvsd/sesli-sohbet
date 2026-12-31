@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Birds, Sprout } from './Bits'
 import { MAX_FISH_NAME, type FishKind } from '../aquarium/tank'
 import { cleanName } from '../server'
+import { BARK_PAY } from '../useKuki'
 
 /** rival = a second queen: her ants are the enemies of the first colony */
 type AntItem = { price: number; whyNot: string; buy: () => void; rival?: boolean }
@@ -14,7 +15,7 @@ type Props = {
   onFlock: () => void
   /** I have a kuki: crack the whip */
   onLash?: () => void
-  /** I am a kuki: bark, 30 s less; `no` = why not now, `wait` = ms until the next one */
+  /** I am a kuki: bark, it earns points; `no` = why not now, `wait` = ms until the next one */
   bark?: { go: () => void; no: string; wait: number }
   /** a seed for the shared tree on the main screen: taken in hand, paid when it is planted */
   seed: { price: number; whyNot: string; pick: () => void }
@@ -112,9 +113,9 @@ export default function Shop(p: Props) {
   const poor = p.points < p.flockCost
   /** only for a master (src/useKuki.ts); the panel stays open: once more */
   const bark = p.bark && (
-    <button className="shop-item" onClick={p.bark.go} disabled={!!p.bark.no} title={p.bark.no || 'bark: everyone hears it, and you are free 30 seconds earlier'}>
+    <button className="shop-item" onClick={p.bark.go} disabled={!!p.bark.no} title={p.bark.no || `bark: everyone hears it, and you get ${BARK_PAY} points`}>
       <span>bark</span>
-      <span className="cost">{p.bark.wait > 0 ? `${Math.ceil(p.bark.wait / 1000)}s` : '-0:30'}</span>
+      <span className="cost">{p.bark.wait > 0 ? `${Math.ceil(p.bark.wait / 1000)}s` : `+${BARK_PAY} ~v~`}</span>
     </button>
   )
   const lash = p.onLash && (
