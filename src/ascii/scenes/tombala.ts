@@ -22,7 +22,6 @@ export const TOMBALA = {
   counter: 28, // size (px)
   shape: 'round', // round / square / ring
   fullRow: true, // a full row is filled completely
-  shine: 14, // white light round a full row (px), 0 = only the line
   // the drawn number
   ball: 104,
   ballNumber: 44,
@@ -50,7 +49,6 @@ export function tombalaVars(): Record<string, string> {
     '--tm-lines': white(T.lines),
     '--tm-empty': white(T.empty),
     '--tm-counter': `${T.counter}px`,
-    '--tm-shine': `${T.shine}px`,
     '--tm-ball': `${T.ball}px`,
     '--tm-ball-number': `${T.ballNumber}px`,
     '--tm-board': `${T.board}px`,
