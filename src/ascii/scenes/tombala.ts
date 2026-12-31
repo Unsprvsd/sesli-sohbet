@@ -12,7 +12,7 @@ export const TOMBALA = {
   pale: 0.45, // 0 = pure, 1 = grey
   bright: 0.92,
   // the card
-  tint: 'plain', // plain (grey) / lines / fields (empty fields in colour, like a paper card) / full
+  tint: 'fields', // plain (grey) / lines / fields (empty fields in colour, like a paper card) / full
   tintBright: 0.6, // how strong the colour of the card is (lines + empty fields)
   field: 40, // height of a field (px)
   number: 17, // size of the numbers (px)

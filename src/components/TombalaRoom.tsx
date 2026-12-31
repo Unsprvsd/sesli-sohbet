@@ -59,7 +59,7 @@ function CardGrid({ card, marks, ink, onMark }: { card: Card; marks: number[]; i
         ),
       )}
       {/* a full row shines white all round; a full card as one piece */}
-      {full.every(Boolean) ? <i className="tm-shine" style={{ gridArea: '1 / 1 / -1 / -1' }} /> : full.map((f, r) => f && <i key={`r${r}`} className="tm-shine" style={{ gridArea: `${r + 1} / 1 / auto / -1` }} />)}
+      {full.every(Boolean) ? <i className="tm-shine" style={{ gridArea: '1 / 1 / 4 / -1' }} /> : full.map((f, r) => f && <i key={`r${r}`} className="tm-shine" style={{ gridArea: `${r + 1} / 1 / ${r + 2} / -1` }} />)}
     </div>
   )
 }

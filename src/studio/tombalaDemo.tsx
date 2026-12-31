@@ -3,13 +3,14 @@
 
 import { createRoot } from 'react-dom/client'
 import css from '../style.css?inline'
+import { TOMBALA } from '../ascii/scenes/tombala'
 import TombalaRoom from '../components/TombalaRoom'
 import { act, emptyState, setSeats, tick, viewFor, type Action } from '../games/tombala'
 import type { Mounted } from './knobs'
 
 const PEOPLE = ['you', 'ayse', 'mert', 'deniz'].map((name, i) => ({ pid: `p${i}`, name }))
 
-export function mountTombala(canvas: HTMLCanvasElement, stage: HTMLElement): Mounted {
+export function mountTombala(canvas: HTMLCanvasElement, stage: HTMLElement, changed?: () => void): Mounted {
   canvas.style.display = 'none'
   const frame = document.createElement('iframe')
   frame.title = 'tombala'
@@ -73,6 +74,12 @@ export function mountTombala(canvas: HTMLCanvasElement, stage: HTMLElement): Mou
       canvas.style.display = ''
     },
     actions: {
+      'card colour': () => {
+        const all = ['fields', 'full', 'lines', 'plain']
+        TOMBALA.tint = all[(all.indexOf(TOMBALA.tint) + 1) % all.length]
+        changed?.()
+        show()
+      },
       'new game': game,
       '1 / 2 / 3 cards': () => {
         cards = (cards % 3) + 1
