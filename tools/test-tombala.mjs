@@ -26,7 +26,7 @@ for (let k = 0; k < (part < 0 ? 20000 : 5000); k++) {
   assert.equal(game(1, { fun: true }).phase, 'play')
 }
 { // the clock and "check": early only when everybody by hand pressed; a late press does not count for the next number
-  const s = game(3, { auto: (i) => i === 2 }); assert.equal(s.phase, 'play'); assert.equal(s.pot, 15)
+  const s = game(3, { auto: (i) => i === 2 }); assert.equal(s.phase, 'play'); assert.equal(act(s, 0, { a: 'auto', value: true }), false); assert.equal(act(s, 2, { a: 'auto', value: false }), false); assert.equal(s.pot, 15)
   assert.equal(T.tick(s, T.START_MS - 1), false); assert(T.tick(s, T.START_MS)); let t = T.START_MS; assert.equal(s.drawn.length, 1)
   check(s, 0, t); assert.equal(T.tick(s, t + 3000), false); check(s, 1, t); assert.equal(T.tick(s, t + T.MIN_MS - 1), false); assert(T.tick(s, t + T.MIN_MS)); t += T.MIN_MS
   assert.equal(act(s, 0, { a: 'check', at: 1 }, t), false); assert.equal(T.tick(s, t + T.DRAW_MS - 1), false); assert(T.tick(s, t + T.DRAW_MS))

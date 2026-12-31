@@ -7,7 +7,7 @@
 // The pot: first full row 20 % (1st çinko), two full rows on one card 30 % (2nd çinko), a full
 // card the rest (tombala, the end). A prize stays open until the next number is drawn, so
 // everybody who has it by then shares it: a quick finger or "auto" is no advantage.
-// Every player chooses: mark + call by hand, or "auto" (the computer does both).
+// Every player chooses before the game (fixed while it runs): mark + call by hand, or "auto" (the computer does both).
 
 export const TM_MAX_PLAYERS = 6
 export const MAX_CARDS = 3
@@ -256,9 +256,9 @@ export function act(s: TombalaState, pid: string, action: Action, hostPid: strin
       return true
     }
     case 'auto':
-      if (p.auto === !!action.value) return false
+      // chosen before the game, fixed once it runs
+      if (!lobby || p.auto === !!action.value) return false
       p.auto = !!action.value
-      if (playing && p.auto) play(s, p, now)
       return true
     case 'mark': {
       const marks = p.marks[action.card]

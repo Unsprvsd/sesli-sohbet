@@ -387,7 +387,7 @@ export const SCENES: Scene[] = [
     id: 'tombala',
     name: 'tombala (cards + bag)',
     where: 'game table Tombala',
-    note: 'The real game screen: you play against three bots. Click the numbers that came, press "check" for the next one, or switch on "auto".',
+    note: 'The real game screen: you play against three bots. Click the numbers that came, press "check" for the next one. "auto" is chosen before the game.',
     settings: TOMBALA,
     knobs: [
       ...grp('colours', color('card1', 'first card'), color('card2', 'second card'), color('card3', 'third card'), n('pale', 'how pale', 0, 1, 0.02, '0 = pure, 1 = grey'), n('bright', 'brightness', 0.4, 1.3, 0.02)),

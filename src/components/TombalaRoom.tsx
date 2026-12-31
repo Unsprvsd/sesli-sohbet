@@ -123,7 +123,7 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
   const notAsked = !!me?.auto && people.some((p) => !p.auto && !p.away)
 
   const autoSwitch = me && (
-    <button className={`tm-switch ${me.auto ? 'on' : ''}`} role="switch" aria-checked={me.auto} onClick={() => onAction({ a: 'auto', value: !me.auto })} title="On: numbers are marked and prizes called for you. Off: you do it yourself.">
+    <button className={`tm-switch ${me.auto ? 'on' : ''}`} role="switch" aria-checked={me.auto} onClick={() => onAction({ a: 'auto', value: !me.auto })} title="On: numbers are marked and prizes called for you. Off: you do it yourself. Fixed once the game runs.">
       <i aria-hidden="true" />
       auto
     </button>
@@ -262,10 +262,11 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
                       </div>
                       {me && (
                         <div className="tm-tools">
-                          {autoSwitch}
-                          <button className="btn ghost" disabled={me.auto || hostGone} onClick={callIt} title="A full row, two full rows on one card, or a full card">
-                            {fullOf(view) >= 3 ? 'tombala!' : 'çinko!'}
-                          </button>
+                          {!me.auto && (
+                            <button className="btn ghost" disabled={hostGone} onClick={callIt} title="A full row, two full rows on one card, or a full card">
+                              {fullOf(view) >= 3 ? 'tombala!' : 'çinko!'}
+                            </button>
+                          )}
                           <button className={`btn tm-check ${me.ready ? 'ghost' : ''}`} disabled={me.ready || hostGone || notAsked} onClick={() => onAction({ a: 'check', at: drawn.length })} title="When everybody pressed it, the next number comes at once">
                             ✓ check
                           </button>
