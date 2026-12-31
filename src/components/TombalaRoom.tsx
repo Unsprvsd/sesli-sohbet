@@ -196,7 +196,7 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
                   )}
                   {me ? (
                     <>
-                      <div className="bet-title">my cards</div>
+                      <div className="bet-title">how many cards</div>
                       <div className="tm-want">
                         {Array.from({ length: MAX_CARDS }, (_, i) => (
                           <button key={i} className={`btn ghost ${me.want === i + 1 ? 'on' : ''}`} aria-pressed={me.want === i + 1} onClick={() => onAction({ a: 'want', cards: i + 1 })}>
