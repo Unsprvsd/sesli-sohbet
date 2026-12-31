@@ -1733,6 +1733,7 @@ button.kuki-ear:hover {
   flex-direction: column;
   gap: 14px;
   max-width: 420px;
+  min-height: min(478px, calc(100vh - 32px)); /* the window keeps its size when the tab changes */
   max-height: calc(100vh - 32px); /* small windows: scroll inside */
   overflow-y: auto;
 }
@@ -1801,6 +1802,9 @@ button.kuki-ear:hover {
   font-weight: 400;
   color: var(--muted);
 }
+.settings .set-line {
+  font-size: 13px;
+}
 .set-name {
   display: flex;
   align-items: center;
@@ -1830,6 +1834,7 @@ button.kuki-ear:hover {
 
 .settings .btn {
   align-self: flex-start;
+  margin-top: auto;
 }
 
 .ptt-key {
