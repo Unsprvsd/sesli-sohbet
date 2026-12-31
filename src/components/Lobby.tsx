@@ -2157,20 +2157,27 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           ))}
           {/* every kuki: whose, how long, who hears them */}
           {kuki.list.filter((k) => !k.paused || k.self || k.mine).map((k) => {
-            const by = k.mine ? 'your' : `${k.by}'s`
-            const here = k.self ? kuki.onlyTo !== null : !k.open
+            const one = k.self ? kuki.onlyTo !== null : !k.open
+            const icon = <SettingIcon name={k.paused ? 'pause' : one ? 'one' : 'all'} />
+            const tip = k.paused ? `${k.name} is not in a voice room: the clock waits` : one ? `Only ${k.mine ? 'you hear' : `${k.by} hears`} ${k.self ? 'you' : k.name}` : `Everybody hears ${k.self ? 'you' : k.name}`
             return (
-              <div key={k.id} className="toast" role="status">
-                <div className="toast-head">
-                  <span>
-                    <b>{k.self ? 'you' : k.name}</b> {k.self ? 'are' : 'is'} {by} kuki
+              <div key={k.id} className="toast kuki-toast" role="status">
+                <span className="kuki-pair" title={`${k.name} is ${k.by}'s kuki`}>
+                  <b>{k.by}</b>
+                  <i className="kuki-branch" aria-hidden="true" />
+                  <b>{k.name}</b>
+                </span>
+                {k.mine && !k.paused ? (
+                  <button className="kuki-ear" onClick={() => kuki.toggle(k.uid)} title={`${tip} · ${keyLabel(kukiKey)} or click: ${one ? 'everybody' : 'only you'}`} aria-label={tip}>
+                    {icon}
+                    <kbd>{keyLabel(kukiKey)}</kbd>
+                  </button>
+                ) : (
+                  <span className="kuki-ear" title={tip} role="img" aria-label={tip}>
+                    {icon}
                   </span>
-                  <span className="toast-timer">{clock(k.left)}</span>
-                </div>
-                <small>
-                  {k.paused ? 'not in a voice room · the clock waits' : here ? `only ${k.mine ? 'you hear' : `${k.by} hears`} ${k.self ? 'you' : 'them'}` : `everybody hears ${k.self ? 'you' : 'them'}`}
-                  {k.mine && !k.paused && ` · ${keyLabel(kukiKey)}: ${k.open ? 'only me' : 'let talk'}`}
-                </small>
+                )}
+                <span className="toast-timer">{clock(k.left)}</span>
               </div>
             )
           })}
