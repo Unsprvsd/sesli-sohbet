@@ -22,7 +22,8 @@ Exam (2026-12-31), people the net never heard, one snap = command:
 | need 1 (73 %) | 86 % | 27 | 9 | 3 |
 
 A stricter version (opening from 88 %, 0.5 s silence, own strictness from ten snaps) was REJECTED by the user:
-it lost 48 % of the snaps the first version knew. Chrome's own mic processing lowers the scores too.
+it lost 48 % of the snaps the first version knew. The finder gets the mic WITHOUT the browser's processing (`snapListen.ts`): through Chrome's volume control and
+echo filter the same snap scored 30-83 %, without them 91-96 %. The price: sounds from speakers reach it too.
 Two snaps as the command: 0 false ones in 60 min of keyboard, but the user chose ONE snap (2026-12-31).
 Weak spots: typing on a phone screen, tapping on glass, clapping.
 

@@ -176,7 +176,7 @@ Object.assign(window, {
     state: () => snapMic.state,
     press: () => snapMic.press(),
     friend: () => call?.level() ?? 0,
-    track: () => mic?.raw.getAudioTracks()[0]?.readyState ?? 'none',
+    track: () => (mic ? [mic.raw, mic.ear, mic.stream].map((s) => s.getAudioTracks()[0].readyState).join('+') : 'none'),
     heard: () => heard,
   },
 })
