@@ -4534,3 +4534,257 @@ button.shop-item:disabled {
   color: var(--text);
   user-select: all;
 }
+
+/* ---------------------------------------------------------------- tombala */
+.tm-board {
+  overflow-y: auto;
+  gap: 14px;
+}
+.tm-seat {
+  min-width: 104px;
+  padding: 5px 12px;
+  gap: 2px;
+}
+.tm-seat.ready {
+  border-color: var(--muted);
+}
+.tm-main {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 36px;
+}
+.tm-bag {
+  flex: 0 1 330px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tm-top {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+/* the number that was just drawn */
+.tm-now {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  outline: 1px solid var(--line-2);
+  outline-offset: -8px;
+  font-size: 44px;
+  color: var(--strong);
+  animation: tm-drop 0.35s ease-out;
+}
+@keyframes tm-drop {
+  from {
+    transform: translateY(-26px);
+    opacity: 0;
+  }
+}
+.tm-prizes {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.tm-prizes > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+}
+.tm-prizes > div > span {
+  white-space: nowrap;
+}
+.tm-prizes > div > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tm-prizes .got {
+  color: var(--strong);
+}
+.tm-time {
+  height: 1px;
+  background: var(--line);
+}
+.tm-clock {
+  display: block;
+  height: 1px;
+  background: var(--strong);
+  transform-origin: left;
+  animation: tm-run linear both;
+}
+@keyframes tm-run {
+  to {
+    transform: scaleX(0);
+  }
+}
+.tm-all {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  font-size: 12px;
+  line-height: 24px;
+  text-align: center;
+  color: #4a4a4a;
+}
+.tm-all .out {
+  color: var(--text);
+}
+.tm-all .now {
+  background: var(--strong);
+  color: #000;
+}
+.tm-mine {
+  flex: 0 1 500px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tm-card {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  border: 1px solid var(--line-2);
+  border-width: 1px 0 0 1px;
+  background: #000;
+}
+.tm-num,
+.tm-empty {
+  height: 40px;
+  border: 1px solid var(--line-2);
+  border-width: 0 1px 1px 0;
+}
+.tm-num {
+  padding: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+}
+.tm-num:not(:disabled):not(.on):hover {
+  background: var(--active);
+}
+.tm-num:disabled {
+  opacity: 1;
+  cursor: default;
+}
+/* thin slanted lines, like an unused field on paper */
+.tm-empty {
+  background: repeating-linear-gradient(135deg, transparent 0 5px, #191919 5px 6px);
+}
+/* marked: the counter lies on the number */
+.tm-num.on {
+  color: #000;
+  background: radial-gradient(circle, var(--ink) 0 14px, transparent 15px);
+}
+.tm-num.on.full {
+  background: var(--ink);
+}
+.tm-line {
+  min-height: 21px;
+  text-align: center;
+}
+.tm-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tm-check {
+  flex: 1;
+  padding: 10px;
+}
+/* on / off switch */
+.tm-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+}
+.tm-switch i {
+  width: 30px;
+  height: 16px;
+  border: 1px solid var(--muted);
+  padding: 2px;
+}
+.tm-switch i::before {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  background: var(--muted);
+  transition: transform 0.12s ease;
+}
+.tm-switch.on,
+.tm-switch:hover {
+  color: var(--strong);
+}
+.tm-switch.on i {
+  border-color: var(--strong);
+}
+.tm-switch.on i::before {
+  background: var(--strong);
+  transform: translateX(14px);
+}
+.tm-want {
+  display: flex;
+  gap: 8px;
+}
+.tm-want .btn {
+  padding: 4px 14px;
+}
+.tm-want .btn.on {
+  border-color: var(--strong);
+  color: var(--strong);
+}
+/* the result in one line, as high as the buttons before: three cards must still fit */
+.tm-end {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  column-gap: 18px;
+  min-height: 75px;
+}
+.tm-end .result-title,
+.tm-end > small {
+  grid-column: 1;
+  min-width: 0;
+}
+.tm-end .win-amount,
+.tm-end .lose-amount {
+  grid-area: 1 / 2 / span 2;
+  white-space: nowrap;
+}
+.tm-end .again-btn {
+  grid-area: 1 / 3 / span 2;
+}
+@media (max-width: 1150px) {
+  .tm-main {
+    gap: 20px;
+  }
+}
+@media (max-width: 760px) {
+  .tm-board {
+    overflow: visible;
+  }
+  .tm-main {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .tm-bag,
+  .tm-mine {
+    flex: none;
+  }
+}

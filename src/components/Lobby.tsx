@@ -49,6 +49,7 @@ import BlackjackRoom from './BlackjackRoom'
 import BatakRoom from './BatakRoom'
 import BarbutRoom, { BARBUT } from './BarbutRoom'
 import KizmaRoom, { KIZMA } from './KizmaRoom'
+import TombalaRoom, { TOMBALA_RULES } from './TombalaRoom'
 import OkeyRoom, { OKEY_RULES } from './OkeyRoom'
 import Okey101Room, { RULES_101 } from './Okey101Room'
 import RouletteRoom, { ROULETTE_RULES } from './RouletteRoom'
@@ -387,6 +388,20 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     selfId,
     pid,
     seated: game?.kind === 'kizma' ? rawUsers.filter((u) => u.game === game.id) : [],
+    send: sendTb,
+    listen: onTb,
+    points: gullScore,
+    addScore,
+    setHosting,
+  })
+
+  // --- tombala at my table (src/games/tombala.ts): the opener's browser draws the numbers
+  const tm = useTable(TOMBALA_RULES, {
+    srv,
+    table: game?.kind === 'tombala' ? game.id : null,
+    selfId,
+    pid,
+    seated: game?.kind === 'tombala' ? rawUsers.filter((u) => u.game === game.id) : [],
     send: sendTb,
     listen: onTb,
     points: gullScore,
@@ -1792,6 +1807,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
           {game?.kind === 'kizma' && !bigView && (
             <KizmaRoom table={game} view={kb.view} isHost={kb.isHost} hostGone={kb.hostGone} onAction={kb.doAction} onLeave={() => setGame(null)} myPoints={gullScore} quiet={deafened} />
+          )}
+
+          {game?.kind === 'tombala' && !bigView && (
+            <TombalaRoom key={game.id} table={game} view={tm.view} isHost={tm.isHost} hostGone={tm.hostGone} onAction={tm.doAction} onLeave={() => setGame(null)} myPoints={gullScore} quiet={deafened} />
           )}
 
           {game?.kind === 'okey' && !bigView && (

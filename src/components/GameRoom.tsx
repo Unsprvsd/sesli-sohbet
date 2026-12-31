@@ -15,6 +15,7 @@ export const GAMES = [
   { kind: 'okey', name: 'Okey', group: 'board' },
   { kind: 'okey101', name: '101 Okey', group: 'board' },
   { kind: 'kizma', name: 'Kızma Birader', group: 'board' },
+  { kind: 'tombala', name: 'Tombala', group: 'board' },
   { kind: 'poker', name: 'Poker', group: 'casino' },
   { kind: 'blackjack', name: 'Blackjack', group: 'casino' },
   { kind: 'roulette', name: 'Roulette', group: 'casino' },
