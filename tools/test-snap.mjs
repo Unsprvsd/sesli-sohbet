@@ -1,7 +1,8 @@
 // node tools/test-snap.mjs : the double snap, and the rule "a snap never opens a mic that is off"
 import './ts-paths.mjs'
 import assert from 'node:assert/strict'
-import { SnapFinder } from '../src/audio/snap.ts'
+import { readFileSync } from 'node:fs'
+import { SnapFinder, PICTURE_SIZE } from '../src/audio/snap.ts'
 import { SnapMic } from '../src/audio/snapMic.ts'
 
 const RATE = 48000
@@ -35,11 +36,14 @@ const learn = (draw, n) => {
   assert.equal(got.length, n, 'every single sound is noticed once')
   return got
 }
-const taught = { mine: learn(snap, 10), other: learn(key, 20) }
+// a stand-in for the net: is this picture closer to a computed snap than to a computed key?
+const mine = learn(snap, 10)
+const other = learn(key, 20)
+const far = (p, list) => Math.min(...list.map((q) => q.reduce((s, v, i) => s + (v - p[i]) ** 2, 0)))
+const score = (p) => (far(p, mine) < far(p, other) ? 0.95 : 0.02)
 
 const doubles = (strict, s, draw) => {
-  const f = new SnapFinder()
-  f.taught = taught
+  const f = new SnapFinder(score)
   f.strict = strict
   let n = 0
   f.onDouble = () => n++
@@ -52,10 +56,16 @@ for (const strict of [false, true]) {
   assert.equal(doubles(strict, 21, (x) => { for (let i = 0; i < 100; i++) key(x, 1 + i * 0.19) }), 0, 'typing does nothing')
   assert.equal(doubles(strict, 3, (x) => { snap(x, 1); key(x, 1.2); snap(x, 1.4) }), 0, 'a key in between')
 }
-assert.equal(doubles(true, 3, (x) => { snap(x, 1); snap(x, 1.3); key(x, 1.5) }), 0, 'opening needs silence after the pair')
+assert.equal(doubles(false, 3, (x) => { snap(x, 1); snap(x, 1.3); key(x, 1.5) }), 0, 'silence after the pair')
+assert.equal(doubles(false, 3, (x) => { key(x, 0.8); snap(x, 1); snap(x, 1.3) }), 0, 'silence before the pair')
+for (const gap of [0.2, 0.3, 0.45, 0.58]) assert.equal(doubles(false, 6, (x) => { for (let i = 0; i < 8; i++) snap(x, 1 + i * gap) }), 0, 'a steady row is not a pair ' + gap)
 {
-  const f = new SnapFinder() // nothing taught
-  f.onDouble = () => assert.fail('nothing taught, nothing found')
+  const net = JSON.parse(readFileSync(new URL('../src/audio/snapNet.json', import.meta.url), 'utf8'))
+  assert.ok(net.a.every((w) => w.length === PICTURE_SIZE), 'the net fits the picture: train again after changing the picture')
+}
+{
+  const f = new SnapFinder() // no net
+  f.onDouble = () => assert.fail('no net, nothing found')
   play(f, 3, (x) => { snap(x, 1); snap(x, 1.3) })
 }
 

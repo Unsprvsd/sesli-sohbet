@@ -35,17 +35,12 @@
     <div class="line"><span title="the microphone itself; empty when off">this PC hears</span><div class="bar"><i id="pc"></i></div></div>
   </div>
   <div class="line"><span>microphone</span><select id="device"><option value="">default</option></select></div>
+  <div class="line"><span title="right = fewer false ones, but it misses more snaps">strict</span><b id="needText"></b><input id="need" type="range" min="1" max="8" step="0.5" style="width:180px" /></div>
   <section>
-    <span class="title">1 · teach</span>
-    <div class="line"><span title="one snap (or tongue click) per second, 10 times">my sound, 10 × single</span><b id="n-mine"></b><button data-teach="mine">start</button></div>
-    <div class="line"><span title="type and click the mouse like in a game">keyboard + mouse, 15 s</span><b id="n-keys"></b><button data-teach="keys">start</button></div>
-    <div class="line"><span title="talk normally">talking, 15 s</span><b id="n-talk"></b><button data-teach="talk">start</button></div>
-    <div class="line"><span></span><button id="forget">forget all</button></div>
-  </section>
-  <section>
-    <span class="title">2 · test</span>
+    <span class="title">test</span>
     <div class="line"><span title="snap twice quickly, wait 2 seconds, again; 10 times">double snap, 10 ×</span><b id="r-snap">–</b><button data-test="snap">start</button></div>
     <div class="line"><span title="should be 0">keyboard + mouse, 30 s</span><b id="r-keys">–</b><button data-test="keys">start</button></div>
+    <div class="line"><span title="should be 0: phone taps, a glass, the desk, clapping ...">any other sound, 30 s</span><b id="r-other">–</b><button data-test="other">start</button></div>
     <div class="line"><span title="should be 0">talking, 30 s</span><b id="r-talk">–</b><button data-test="talk">start</button></div>
   </section>
   <section><span class="title">log</span><div id="log"></div></section>

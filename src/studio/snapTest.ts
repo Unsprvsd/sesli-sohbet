@@ -1,24 +1,17 @@
-// Dev page snap-test.html: teach my snap, measure how often it is right / wrong.
+// Dev page snap-test.html: try the ready-made double snap, measure how often it is right / wrong.
 import { micErrorText } from '../audio/mic'
-import { SnapFinder, type Picture } from '../audio/snap'
+import { SnapFinder } from '../audio/snap'
 import { openHeardMic, type HeardMic } from '../audio/snapListen'
 import { SnapMic } from '../audio/snapMic'
 import { playSound } from '../sounds/play'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const SAVE = 'snap-test:taught'
-type Kind = 'mine' | 'keys' | 'talk'
-type Test = 'snap' | 'keys' | 'talk'
-const MOST = { mine: 10, keys: 80, talk: 80 }
-
-let taught: Record<Kind, Picture[]> = { mine: [], keys: [], talk: [] }
-try {
-  taught = { ...taught, ...JSON.parse(localStorage.getItem(SAVE) ?? '{}') }
-} catch { /* start empty */ }
+const SAVE = 'snap-test:need'
+type Test = 'snap' | 'keys' | 'talk' | 'other'
 
 const finder = new SnapFinder()
+finder.need = Number(localStorage.getItem(SAVE)) || finder.need
 let mic: HeardMic | null = null
-let teaching: Kind | null = null
 let testing: Test | null = null
 let hits = 0
 let timer = 0
@@ -27,10 +20,7 @@ let pc: { close: () => void; level: () => number } | null = null
 
 const snapMic = new SnapMic(
   async (onSnap) => {
-    const m = await openHeardMic($<HTMLSelectElement>('device').value, finder, () => {
-      if (teaching) return // the examples must not switch the mic
-      onSnap()
-    })
+    const m = await openHeardMic($<HTMLSelectElement>('device').value, finder, onSnap)
     mic = m
     pc = meter(m.raw)
     call = await fakeCall(m.stream).catch(() => null)
@@ -58,27 +48,13 @@ const snapMic = new SnapMic(
 )
 
 finder.onKnock = (k) => {
-  if (teaching) {
-    const list = taught[teaching]
-    if (list.length < MOST[teaching]) list.push(k.picture)
-    if (teaching === 'mine' && list.length >= MOST.mine) stopRun()
-    show()
-  } else if (k.mine) log(`snap    ${k.far.toFixed(1)} < ${k.limit.toFixed(1)}   other ${k.farOther.toFixed(1)}`)
-}
-
-function use() {
-  finder.taught = { mine: taught.mine, other: [...taught.keys, ...taught.talk] }
+  if (k.score >= 0.2) log(`${k.mine ? 'snap ' : '  no '} ${Math.round(k.score * 100)} %`)
 }
 
 function stopRun() {
   window.clearInterval(timer)
-  if (teaching) {
-    localStorage.setItem(SAVE, JSON.stringify(taught))
-    use()
-  }
   if (testing) $(`r-${testing}`).textContent = result()
-  teaching = testing = null
-  finder.clear()
+  testing = null
   show()
 }
 
@@ -94,17 +70,6 @@ function run(seconds: number, tick: () => void) {
   tick()
 }
 
-document.querySelectorAll<HTMLButtonElement>('[data-teach]').forEach((b) => {
-  b.onclick = () => {
-    const kind = b.dataset.teach as Kind
-    if (teaching === kind) return stopRun()
-    stopRun()
-    teaching = kind
-    taught[kind] = []
-    run(kind === 'mine' ? 40 : 15, show)
-    show()
-  }
-})
 document.querySelectorAll<HTMLButtonElement>('[data-test]').forEach((b) => {
   b.onclick = () => {
     const kind = b.dataset.test as Test
@@ -116,11 +81,11 @@ document.querySelectorAll<HTMLButtonElement>('[data-test]').forEach((b) => {
     show()
   }
 })
-$('forget').onclick = () => {
-  stopRun()
-  taught = { mine: [], keys: [], talk: [] }
-  localStorage.removeItem(SAVE)
-  use()
+const need = $<HTMLInputElement>('need')
+need.value = String(finder.need)
+need.oninput = () => {
+  finder.need = Number(need.value)
+  localStorage.setItem(SAVE, need.value)
   show()
 }
 $('press').onclick = () => {
@@ -134,14 +99,10 @@ function show() {
   $('state').textContent = s
   $('state').dataset.s = s
   $('press').textContent = s === 'off' ? 'mic on' : 'mic off'
-  for (const k of ['mine', 'keys', 'talk'] as const) $(`n-${k}`).textContent = taught[k].length ? `${taught[k].length} ✓` : '–'
+  $('needText').textContent = String(finder.need)
   if (testing) $(`r-${testing}`).textContent = result()
-  document.querySelectorAll<HTMLButtonElement>('[data-teach]').forEach((b) => {
-    b.disabled = s === 'off'
-    b.textContent = teaching === b.dataset.teach ? 'stop' : 'start'
-  })
   document.querySelectorAll<HTMLButtonElement>('[data-test]').forEach((b) => {
-    b.disabled = s === 'off' || taught.mine.length < 3
+    b.disabled = s === 'off'
     b.textContent = testing === b.dataset.test ? 'stop' : 'start'
   })
 }
@@ -201,7 +162,6 @@ setInterval(() => {
   bar('pc', pc?.level() ?? 0)
 }, 80)
 
-use()
 show()
 
 // for the automatic browser test

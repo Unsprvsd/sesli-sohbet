@@ -1,5 +1,6 @@
 import { openMic } from './mic'
-import type { SnapFinder } from './snap'
+import { scoreOf, type Net, type SnapFinder } from './snap'
+import net from './snapNet.json'
 import type { OpenMic } from './snapMic'
 import tapWorklet from './tapWorklet.js?url&no-inline'
 
@@ -18,6 +19,7 @@ export async function openHeardMic(deviceId: string, finder: SnapFinder, onSnap:
     await ctx.audioWorklet.addModule(tapWorklet)
     const tap = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
     ctx.createMediaStreamSource(mic.raw).connect(tap)
+    finder.score = (p) => scoreOf(net as Net, p)
     finder.clear()
     finder.onDouble = onSnap
     tap.port.onmessage = (e: MessageEvent<Float32Array>) => finder.feed(e.data)
