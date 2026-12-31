@@ -35,6 +35,9 @@ export function kukiOf(u: Presence | undefined): KukiState | null {
 }
 
 /** `until` = when it ends while the clock runs, null = it stands still at `left` */
+/** is `who` the kuki of `master`? Then they can neither shut them nor make them their kuki */
+export const ownedBy = (who: OnlineUser | undefined, master: OnlineUser | undefined) => !!who && !!master && who !== master && kukiOf(who)?.by === master.name
+
 type Deal = { id: string; by: string; open: boolean; left: number; until: number | null; /** the last bark */ barkAt?: number }
 const leftOf = (d: Deal) => (d.until === null ? d.left : d.until - Date.now())
 /** one kuki on this server, for the notices + buttons */
@@ -162,7 +165,8 @@ export function useKuki(o: Options) {
         const d = dealRef.current
         if (!sender) return
         if (msg.t === 'kuki') {
-          if (msg.uid === selfId && !d) setDeal({ id: msg.id, by: sender, open: false, left: KUKI_MS, until: Date.now() + KUKI_MS })
+          // (my own kuki cannot turn the tables; their points come back to them)
+          if (msg.uid === selfId && !d && !ownedBy(users.find((u) => u.id === from), users.find((u) => u.self))) setDeal({ id: msg.id, by: sender, open: false, left: KUKI_MS, until: Date.now() + KUKI_MS })
         } else if (msg.t === 'kuki-open') {
           if (msg.uid === selfId && d?.id === msg.id && d.by === sender && d.open !== msg.on) setDeal({ ...d, open: msg.on, left: leftOf(d) })
         } else if (msg.t === 'kuki-free') {
@@ -216,7 +220,7 @@ export function useKuki(o: Options) {
     (uid: string) => {
       const { users, points, myRoom, addScore, selfId } = live.current
       const u = users.find((x) => x.id === uid)
-      if (!u || uid === selfId || points < KUKI_COST || !myRoom || u.voiceRoom !== myRoom || kukiOf(u)) return
+      if (!u || uid === selfId || points < KUKI_COST || !myRoom || u.voiceRoom !== myRoom || kukiOf(u) || dealRef.current?.by === u.name) return
       const id = 'k' + Math.random().toString(36).slice(2, 12)
       addScore(-KUKI_COST)
       sendGull({ t: 'kuki', id, uid })
@@ -297,5 +301,5 @@ export function useKuki(o: Options) {
     showBark(id, live.current.me)
   }, [sendGull, setDeal, showBark])
 
-  return { barks, bark: mineNow ? { go: bark, no: barkNo, wait: barkWait, pay: barkPay(now) } : undefined, list: list.filter((k) => k.left > 0), onlyTo, masterHere: !!master, isMaster, buy, toggle, free, lash, selfId }
+  return { master: deal?.by, barks, bark: mineNow ? { go: bark, no: barkNo, wait: barkWait, pay: barkPay(now) } : undefined, list: list.filter((k) => k.left > 0), onlyTo, masterHere: !!master, isMaster, buy, toggle, free, lash, selfId }
 }

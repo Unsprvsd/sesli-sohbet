@@ -63,7 +63,7 @@ import Chat from './Chat'
 import ScreenView from './ScreenView'
 import Settings from './Settings'
 import UserName from './UserName'
-import { useKuki, kukiOf } from '../useKuki'
+import { useKuki, kukiOf, ownedBy } from '../useKuki'
 import RoomMembers from './RoomMembers'
 import Shop from './Shop'
 import FishList from './FishList'
@@ -509,11 +509,15 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   }, [now, notices])
 
   const seenShuts = useRef(new Set<string>())
+  const rawUsersRef = useRef(rawUsers)
+  rawUsersRef.current = rawUsers
   const applyShut = useCallback(
     (id: string, uid: string, byUid: string) => {
       if (seenShuts.current.has(id)) return
       const target = nameOf(uid)
       if (!target) return // not on this server (or already gone)
+      const all = rawUsersRef.current
+      if (ownedBy(all.find((u) => u.id === byUid), all.find((u) => u.id === uid))) return // a kuki cannot shut their master
       seenShuts.current.add(id)
       const by = byUid === selfId ? 'you' : nameOf(byUid) || '?'
       const t = Date.now()
@@ -581,6 +585,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
   const shutSomeone = (uid: string) => {
     if (gullScore < SHUT_COST || !uid || uid === selfId) return
+    if (ownedBy(rawUsers.find((u) => u.self), rawUsers.find((u) => u.id === uid))) return
     const id = 'x' + Math.random().toString(36).slice(2, 10)
     addScore(-SHUT_COST)
     sendGull({ t: 'shut', id, uid })
@@ -1491,6 +1496,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                 myPoints={gullScore}
                 onShut={shutSomeone}
                 myName={name}
+                myMaster={kuki.master}
                 onKuki={kuki.buy}
                 onKukiTalk={kuki.toggle}
                 onKukiFree={kuki.free}

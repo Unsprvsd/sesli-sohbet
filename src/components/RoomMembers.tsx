@@ -19,6 +19,8 @@ type Props = {
   onShut: (uid: string) => void
   /** my own name (whose kuki is it?) */
   myName: string
+  /** I am this person's kuki: I can neither shut them nor make them mine */
+  myMaster?: string
   onKuki: (uid: string) => void
   onKukiTalk: (uid: string) => void
   onKukiFree: (uid: string) => void
@@ -104,6 +106,7 @@ export default function RoomMembers(p: Props) {
         const open = openId === u.id
         const volume = p.volumes[u.name] ?? 100
         const kuki = kukiOf(u)
+        const isMyMaster = !u.self && u.name === p.myMaster
         return (
           <li key={u.id} data-open={open} style={depth ? { paddingLeft: depth * 18 } : undefined}>
             {/* the lines from the master down to their kuki */}
@@ -160,9 +163,11 @@ export default function RoomMembers(p: Props) {
                 </div>
                 <button
                   className="shut-btn"
-                  disabled={p.myPoints < p.shutCost}
+                  disabled={isMyMaster || p.myPoints < p.shutCost}
                   title={
-                    p.myPoints < p.shutCost
+                    isMyMaster
+                      ? `${u.name} is your master`
+                      : p.myPoints < p.shutCost
                       ? `You need ${p.shutCost} points (you have ${p.myPoints})`
                       : `Spend ${p.shutCost} points: ${u.name}'s mic is off for 1 minute`
                   }
@@ -193,9 +198,11 @@ export default function RoomMembers(p: Props) {
                   p.inside && (
                     <button
                       className="shut-btn"
-                      disabled={!!kuki || p.myPoints < KUKI_COST}
+                      disabled={isMyMaster || !!kuki || p.myPoints < KUKI_COST}
                       title={
-                        kuki
+                        isMyMaster
+                          ? `${u.name} is your master`
+                          : kuki
                           ? `${u.name} is ${kuki.by}'s kuki now`
                           : p.myPoints < KUKI_COST
                             ? `You need ${KUKI_COST} points (you have ${p.myPoints})`
