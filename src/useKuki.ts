@@ -38,6 +38,12 @@ export function kukiOf(u: Presence | undefined): KukiState | null {
 /** is `who` the kuki of `master`? Then they can neither shut them nor make them their kuki */
 export const ownedBy = (who: OnlineUser | undefined, master: OnlineUser | undefined) => !!who && !!master && who !== master && kukiOf(who)?.by === master.name
 
+/** may `who` shut `target`? A kuki belongs to their master: nobody else touches them */
+export const mayShut = (who: OnlineUser | undefined, target: OnlineUser | undefined) => {
+  const k = kukiOf(target)
+  return !ownedBy(who, target) && (!k || k.by === who?.name)
+}
+
 type Deal = { id: string; by: string; open: boolean; left: number; until: number | null; /** the last bark */ barkAt?: number }
 const leftOf = (d: Deal) => (d.until === null ? d.left : d.until - Date.now())
 /** one kuki on this server, for the notices + buttons */

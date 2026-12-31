@@ -106,6 +106,8 @@ export default function RoomMembers(p: Props) {
         const open = openId === u.id
         const volume = p.volumes[u.name] ?? 100
         const kuki = kukiOf(u)
+        /** somebody else's kuki: hands off */
+        const taken = !!kuki && kuki.by !== p.myName
         const isMyMaster = !u.self && u.name === p.myMaster
         return (
           <li key={u.id} data-open={open} style={depth ? { paddingLeft: depth * 18 } : undefined}>
@@ -163,10 +165,12 @@ export default function RoomMembers(p: Props) {
                 </div>
                 <button
                   className="shut-btn"
-                  disabled={isMyMaster || p.myPoints < p.shutCost}
+                  disabled={isMyMaster || taken || p.myPoints < p.shutCost}
                   title={
                     isMyMaster
                       ? `${u.name} is your master`
+                      : taken
+                      ? `${u.name} is ${kuki.by}'s kuki`
                       : p.myPoints < p.shutCost
                       ? `You need ${p.shutCost} points (you have ${p.myPoints})`
                       : `Spend ${p.shutCost} points: ${u.name}'s mic is off for 1 minute`
