@@ -68,6 +68,8 @@ import { DECK, startDeck } from '../ascii/scenes/deck'
 import { DICE, startDice } from '../ascii/scenes/dice'
 import { LUDO, startLudo } from '../ascii/scenes/ludo'
 import { OKEY, startOkey } from '../ascii/scenes/okey'
+import { TOMBALA } from '../ascii/scenes/tombala'
+import { mountTombala } from './tombalaDemo'
 import { AVIATOR, startAviator } from '../ascii/scenes/aviator'
 import { CANDLES, startCandles } from '../ascii/scenes/candles'
 import { playSound, stopSound } from '../sounds/play'
@@ -380,6 +382,23 @@ export const SCENES: Scene[] = [
       const d = startOkey(canvas)
       return { stop: d.stop, actions: { 'compare designs': d.compare } }
     },
+  },
+  {
+    id: 'tombala',
+    name: 'tombala (cards + bag)',
+    where: 'game table Tombala',
+    note: 'The real game screen: you play against three bots. Click the numbers that came, press "check" for the next one, or switch on "auto".',
+    settings: TOMBALA,
+    knobs: [
+      ...grp('colours', color('card1', 'first card'), color('card2', 'second card'), color('card3', 'third card'), n('pale', 'how pale', 0, 1, 0.02, '0 = pure, 1 = grey'), n('bright', 'brightness', 0.4, 1.3, 0.02)),
+      ...grp('card', n('field', 'height of a field (px)', 28, 56, 1), n('number', 'number size (px)', 11, 28, 1), n('lines', 'lines', 0.05, 1, 0.01, '0.23 = the lines of the menu'), n('empty', 'empty fields', 0, 0.5, 0.01)),
+      { key: 'shape', label: 'marked number', kind: 'choice', group: 'marked', options: { 'round counter': 'round', 'square counter': 'square', 'only a ring': 'ring' } },
+      ...grp('marked', n('counter', 'size (px)', 16, 40, 1), { key: 'fullRow', label: 'fill a full row', kind: 'bool' }),
+      ...grp('drawn number', n('ball', 'circle (px)', 60, 160, 2), n('ballNumber', 'number size (px)', 20, 80, 1)),
+      ...grp('board of 90', n('board', 'number size (px)', 9, 16, 0.5), n('notOut', 'numbers still in the bag', 0, 0.8, 0.01)),
+      ...grp('sound', n('volume', 'volume', 0, 1, 0.05), n('pitch', 'pitch', 0.5, 1.6, 0.05)),
+    ],
+    mount: mountTombala,
   },
   {
     id: 'ludo',

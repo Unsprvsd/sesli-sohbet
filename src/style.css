@@ -4570,15 +4570,15 @@ button.shop-item:disabled {
 /* the number that was just drawn */
 .tm-now {
   flex: none;
-  width: 104px;
-  height: 104px;
+  width: var(--tm-ball);
+  height: var(--tm-ball);
   display: grid;
   place-items: center;
   border: 1px solid var(--muted);
   border-radius: 50%;
   outline: 1px solid var(--line-2);
   outline-offset: -8px;
-  font-size: 44px;
+  font-size: var(--tm-ball-number);
   color: var(--strong);
   animation: tm-drop 0.35s ease-out;
 }
@@ -4632,10 +4632,10 @@ button.shop-item:disabled {
 .tm-all {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
-  font-size: 12px;
-  line-height: 24px;
+  font-size: var(--tm-board);
+  line-height: 2;
   text-align: center;
-  color: #4a4a4a;
+  color: var(--tm-not-out);
 }
 .tm-all .out {
   color: var(--text);
@@ -4654,14 +4654,14 @@ button.shop-item:disabled {
 .tm-card {
   display: grid;
   grid-template-columns: repeat(9, 1fr);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--tm-lines);
   border-width: 1px 0 0 1px;
   background: #000;
 }
 .tm-num,
 .tm-empty {
-  height: 40px;
-  border: 1px solid var(--line-2);
+  height: var(--tm-field);
+  border: 1px solid var(--tm-lines);
   border-width: 0 1px 1px 0;
 }
 .tm-num {
@@ -4669,7 +4669,7 @@ button.shop-item:disabled {
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 17px;
+  font-size: var(--tm-number);
 }
 .tm-num:not(:disabled):not(.on):hover {
   background: var(--active);
@@ -4680,14 +4680,23 @@ button.shop-item:disabled {
 }
 /* thin slanted lines, like an unused field on paper */
 .tm-empty {
-  background: repeating-linear-gradient(135deg, transparent 0 5px, #191919 5px 6px);
+  background: repeating-linear-gradient(135deg, transparent 0 5px, var(--tm-empty) 5px 6px);
 }
 /* marked: the counter lies on the number */
 .tm-num.on {
   color: #000;
-  background: radial-gradient(circle, var(--ink) 0 14px, transparent 15px);
+  background: radial-gradient(circle, var(--ink) 0 calc(var(--tm-counter) / 2), transparent calc(var(--tm-counter) / 2 + 1px));
 }
-.tm-num.on.full {
+.tm-card.square .tm-num.on {
+  background: linear-gradient(var(--ink), var(--ink)) center / var(--tm-counter) var(--tm-counter) no-repeat;
+}
+/* only a ring round the number */
+.tm-card.ring .tm-num.on {
+  color: var(--ink);
+  background: radial-gradient(circle, transparent 0 calc(var(--tm-counter) / 2 - 1px), var(--ink) calc(var(--tm-counter) / 2 - 0.5px) calc(var(--tm-counter) / 2 + 0.5px), transparent calc(var(--tm-counter) / 2 + 1px));
+}
+.tm-card .tm-num.on.fill {
+  color: #000;
   background: var(--ink);
 }
 .tm-line {

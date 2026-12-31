@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { okeyInk } from '../ascii/scenes/okey'
+import { TOMBALA, tombalaInks, tombalaVars } from '../ascii/scenes/tombala'
 import { DiceSound } from '../dice/sound'
 import {
   COLS, DRAW_MS, MAX_CARDS, NUMBERS, PRICE_MAX, PRIZES, act, emptyState, fullRows, isView, rowOf, running, setSeats, tick, viewFor,
@@ -44,17 +44,14 @@ type Props = {
 }
 
 const PRIZE_NAMES = ['1st çinko', '2nd çinko', 'tombala']
-/** the colour of my first, second, third card (the okey tiles' quiet colours) */
-const INKS = () => [okeyInk('blue'), okeyInk('red'), okeyInk('yellow')]
-const SOUND = { volume: 0.5, pitch: 0.9, body: 1 }
 
 function CardGrid({ card, marks, ink, onMark }: { card: Card; marks: number[]; ink: string; onMark: ((n: number) => void) | null }) {
   const full = [0, 1, 2].map((r) => rowOf(card, r).every((n) => marks.includes(n)))
   return (
-    <div className="tm-card" style={{ '--ink': ink } as React.CSSProperties}>
+    <div className={`tm-card ${TOMBALA.shape}`} style={{ '--ink': ink } as React.CSSProperties}>
       {card.map((n, i) =>
         n ? (
-          <button key={i} className={`tm-num ${marks.includes(n) ? 'on' : ''} ${full[Math.floor(i / COLS)] ? 'full' : ''}`} disabled={!onMark} aria-pressed={marks.includes(n)} onClick={() => !marks.includes(n) && onMark?.(n)}>
+          <button key={i} className={`tm-num ${marks.includes(n) ? 'on' : ''} ${full[Math.floor(i / COLS)] ? (TOMBALA.fullRow ? 'full fill' : 'full') : ''}`} disabled={!onMark} aria-pressed={marks.includes(n)} onClick={() => !marks.includes(n) && onMark?.(n)}>
             {n}
           </button>
         ) : (
@@ -80,7 +77,7 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
   const now = drawn[drawn.length - 1]
   const cost = view && me ? view.price * me.want : 0
   const short = !!view && !view.fun && myPoints < cost
-  const inks = INKS()
+  const inks = tombalaInks()
 
   const [no, setNo] = useState('')
   useEffect(() => {
@@ -92,7 +89,7 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
   // a knock for every new number
   const sound = useRef<DiceSound | null>(null)
   useEffect(() => {
-    const s = (sound.current = new DiceSound(() => SOUND))
+    const s = (sound.current = new DiceSound(() => ({ volume: TOMBALA.volume, pitch: TOMBALA.pitch, body: 1 })))
     return () => s.close()
   }, [])
   const heard = useRef(-1)
@@ -150,7 +147,7 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
         </button>
       </div>
 
-      <div className="game-board tm-board">
+      <div className="game-board tm-board" style={tombalaVars() as React.CSSProperties}>
         {!view ? (
           <div className="hand-empty muted">connecting to the table…</div>
         ) : (
