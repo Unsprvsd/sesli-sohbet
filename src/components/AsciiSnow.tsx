@@ -4,8 +4,8 @@ import { startSnow, type Ledge } from '../ascii/scenes/snow'
 /** December, January, February */
 export const isWinter = (month = new Date().getMonth()) => month === 11 || month < 2
 
-/** the lines snow may lie on: over my name, over the chat, over "$ spend" */
-const LEDGES = ['.sidebar-foot', '.drawer', '.shop-btn']
+/** the lines snow lies on: over my name, the chat, "$ spend", the bar of a game / environment, an open list */
+const LEDGES = ['.sidebar-foot', '.drawer', '.shop-btn', '.env-bar', '.game-picker']
 const ledges = (): Ledge[] =>
   LEDGES.flatMap((s) => {
     const r = document.querySelector(s)?.getBoundingClientRect()

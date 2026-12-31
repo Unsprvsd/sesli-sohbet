@@ -1542,7 +1542,7 @@ export const SCENES: Scene[] = [
     knobs: [
       ...grp('flakes', n('amount', 'how many', 0, 500, 5), pair('size', 'size far / near (px)', 5, 28, 1), pair('bright', 'brightness far / near', 0, 1, 0.02), { key: 'farLetters', label: 'far letters', kind: 'text' }, { key: 'midLetters', label: 'middle letters', kind: 'text' }, { key: 'nearLetters', label: 'near letters', kind: 'text' }),
       ...grp('movement', pair('speed', 'fall far / near (px / s)', 2, 160, 1), n('sway', 'to and fro (px)', 0, 40, 1), n('wind', 'side wind (px / s)', 0, 80, 1)),
-      ...grp('lying snow', n('stay', 'flakes that stay', 0, 1, 0.05), n('heap', 'highest heap (px)', 0, 24, 1), n('melt', 'melting (px / s)', 0, 0.5, 0.01), n('heapBright', 'brightness', 0, 1, 0.02), { key: 'heapLetters', label: 'letters', kind: 'text' }),
+      ...grp('lying snow', n('cover', 'always covered up to (px)', 0, 20, 0.5), n('stay', 'flakes that stay', 0, 1, 0.05), n('heap', 'highest heap (px)', 0, 24, 1), n('melt', 'melting (px / s)', 0, 0.5, 0.01), n('heapBright', 'brightness', 0, 1, 0.02), { key: 'heapLetters', label: 'letters', kind: 'text' }),
     ],
     mount(canvas, stage) {
       const mock = document.createElement('div') // the lines of the app

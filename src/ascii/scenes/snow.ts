@@ -19,10 +19,11 @@ export const SNOW = {
   sway: 9, // to and fro (px)
   wind: 14, // strongest side wind (px / s)
   // lying snow
+  cover: 7, // the lines are always covered up to this high, unevenly (px)
   stay: 0.5, // part of the flakes that stay on a line they reach
-  heap: 9, // highest heap (px)
+  heap: 11, // highest heap (px)
   melt: 0.008, // px / s
-  heapBright: 0.5,
+  heapBright: 0.75,
   heapLetters: '.:*',
 }
 applyFinal(SNOW, 'snow')
@@ -56,10 +57,16 @@ export function startSnow(canvas: HTMLCanvasElement, ledges: () => Ledge[] = () 
     z: Math.random() ** 1.6, // more far ones than near ones
     phase: Math.random() * 7, turn: 0.4 + Math.random() * 0.7, seed: Math.random(),
   })
+  /** how high the snow always lies at cell i: soft drifts, thin places between them */
+  const cover = (l: Ledge, i: number) => {
+    const u = i * 0.21 + l.x * 0.013 + l.y * 0.37, v = 0.5 + 0.28 * Math.sin(u) + 0.17 * Math.sin(u * 2.3 + 1) + 0.12 * Math.sin(u * 5.1 + 2)
+    const edge = Math.min(1, (i + 1) / 4, (Math.floor(l.w / CELL) - i) / 4) // thinner at both ends
+    return S.cover * Math.max(0, v) * edge
+  }
   const look = () => {
     lines = ledges().filter((l) => l.w > CELL * 3).map((l) => {
       const key = `${Math.round(l.x)}|${Math.round(l.y)}|${Math.round(l.w)}`
-      return lines.find((o) => o.key === key) ?? { ...l, key, h: new Float32Array(Math.floor(l.w / CELL)) }
+      return lines.find((o) => o.key === key) ?? { ...l, key, h: Float32Array.from({ length: Math.floor(l.w / CELL) }, (_, i) => cover(l, i)) }
     })
   }
   /** a flake lies down; it rolls to the lower neighbour, so heaps stay round */
@@ -94,7 +101,7 @@ export function startSnow(canvas: HTMLCanvasElement, ledges: () => Ledge[] = () 
           }
       if (f.y > H + 20) flakes[k] = flake(false)
     }
-    for (const l of lines) for (let i = 0; i < l.h.length; i++) l.h[i] = Math.max(0, l.h[i] - S.melt * dt)
+    for (const l of lines) for (let i = 0; i < l.h.length; i++) l.h[i] = Math.max(Math.min(l.h[i], cover(l, i)), l.h[i] - S.melt * dt)
   }
 
   const draw = () => {
@@ -125,7 +132,7 @@ export function startSnow(canvas: HTMLCanvasElement, ledges: () => Ledge[] = () 
     last = now
     if (now > nextLook) {
       look()
-      nextLook = now + 700
+      nextLook = now + 150
     }
     step(dt)
     draw()
