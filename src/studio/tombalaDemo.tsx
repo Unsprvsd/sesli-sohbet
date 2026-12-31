@@ -75,7 +75,7 @@ export function mountTombala(canvas: HTMLCanvasElement, stage: HTMLElement, chan
     },
     actions: {
       'card colour': () => {
-        const all = ['fields', 'full', 'lines', 'plain']
+        const all = ['lines', 'fields', 'full', 'plain']
         TOMBALA.tint = all[(all.indexOf(TOMBALA.tint) + 1) % all.length]
         changed?.()
         show()
