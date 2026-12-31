@@ -7,13 +7,8 @@ import clicksUrl from '../dice/sounds/click.wav'
 import clickSpots from '../dice/sounds/click.json'
 import gullsUrl from './gulls.mp3'
 import joinUrl from './join.wav'
-import bark1 from './bark-1.wav'
-import bark2 from './bark-2.wav'
-import bark3 from './bark-3.wav'
-import bark4 from './bark-4.wav'
-import bark5 from './bark-5.wav'
-import bark6 from './bark-6.wav'
-import bark7 from './bark-7.wav'
+import barkUrl from './bark.wav'
+import bark2Url from './bark-2.wav'
 import lashUrl from './lash.wav'
 import snitchUrl from './snitch.mp3'
 import snitch2Url from './snitch-2.mp3'
@@ -158,12 +153,23 @@ export const SOUNDS = {
     from: 0,
     to: SNITCH_SECONDS,
   },
-  /** a kuki barks like a chihuahua, everyone hears it (ElevenLabs; `take` = which recording; 5-7 = the same dogs higher and several times) */
+  /** a kuki barks like a chihuahua, everyone hears it (ElevenLabs): yap yap, yap yap */
   bark: {
     volume: 1,
     pitch: 1,
     tone: 20000,
-    take: 5,
+    dog: 1,
+    at: 0,
+    rate: 1,
+    length: 1,
+    from: 0,
+    to: BARK_SECONDS,
+  },
+  /** the second one, higher: four barks; each bark is one of the two */
+  'bark-2': {
+    volume: 1,
+    pitch: 1,
+    tone: 20000,
     dog: 1,
     at: 0,
     rate: 1,
@@ -230,7 +236,7 @@ for (const [name, s] of Object.entries(SOUNDS)) applyFinal(s, `audio-${name}`)
 
 export type SoundName = keyof typeof SOUNDS
 /** how much time the sound has (s) = what the studio shows */
-export const secondsOf = (name: SoundName) => (name === 'flock' ? FLOCK_SECONDS : name === 'lash' ? LASH_SECONDS : name === 'bark' ? BARK_SECONDS : name.startsWith('snitch') ? SNITCH_SECONDS : SOUND_SECONDS)
+export const secondsOf = (name: SoundName) => (name === 'flock' ? FLOCK_SECONDS : name === 'lash' ? LASH_SECONDS : name.startsWith('bark') ? BARK_SECONDS : name.startsWith('snitch') ? SNITCH_SECONDS : SOUND_SECONDS)
 /** every sound has these; the other settings belong to its parts */
 export type SoundSettings = { volume: number; pitch: number; tone: number; from: number; to: number } & Record<string, number>
 
@@ -261,10 +267,6 @@ const keyPart = (n: number, spot: number): Part => ({
   rec: () => key(spot),
 })
 const CLICK_BEEPS: Part[] = [{ id: 'click', label: 'click', at: 'atClick', rec: () => CLICK }, beepPart(1), beepPart(2)]
-const takes = (list: [string, number][]): Rec[] => list.map(([url, len]) => ({ url, at: 0, len, hz: 1 }))
-const BARKS = takes([[bark1, 0.55], [bark2, 0.76], [bark3, 0.72], [bark4, 0.64], [bark5, 1.08], [bark6, 1.08], [bark7, 1.335]])
-/** how many recordings there are to choose from (studio) */
-export const TAKES: Partial<Record<SoundName, number>> = { bark: BARKS.length }
 const PARTS: Record<SoundName, Part[]> = {
   join: CLICK_BEEPS,
   leave: CLICK_BEEPS,
@@ -285,7 +287,11 @@ const PARTS: Record<SoundName, Part[]> = {
   }],
   bark: [{
     id: 'dog', label: 'dog', at: 'at', lengthKey: 'length', note: { key: 'rate', unit: 'x', min: 0.4, max: 2 },
-    rec: () => BARKS[SOUNDS.bark.take - 1] ?? BARKS[0],
+    rec: () => ({ url: barkUrl, at: 0, len: 1.08, hz: 1 }),
+  }],
+  'bark-2': [{
+    id: 'dog', label: 'dog', at: 'at', lengthKey: 'length', note: { key: 'rate', unit: 'x', min: 0.4, max: 2 },
+    rec: () => ({ url: bark2Url, at: 0, len: 1.335, hz: 1 }),
   }],
   lash: [{
     id: 'whip', label: 'whip', at: 'at', lengthKey: 'length', note: { key: 'rate', unit: 'x', min: 0.4, max: 2 },
@@ -390,7 +396,7 @@ export async function renderCut(name: SoundName): Promise<Float32Array> {
 }
 
 /** several people / messages quickly after each other = one sound */
-const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, gift: 300, flock: 9000, lash: 0, bark: 0, snitch: 0, 'snitch-2': 0, message: 3000 }
+const GAP_MS: Record<SoundName, number> = { join: 1500, leave: 1500, 'mic-on': 0, 'mic-off': 0, gift: 300, flock: 9000, lash: 0, bark: 0, 'bark-2': 0, snitch: 0, 'snitch-2': 0, message: 3000 }
 const last = new Map<SoundName, number>()
 let ctx: AudioContext | null = null
 /** what plays now, to stop it early */

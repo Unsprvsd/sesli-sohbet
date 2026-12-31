@@ -54,7 +54,7 @@ type Options = {
   /** a whip is heard */
   onLash: () => void
   /** a kuki barks */
-  onBark: () => void
+  onBark: (id: string) => void
 }
 
 const typing = (e: KeyboardEvent) => {
@@ -146,7 +146,7 @@ export function useKuki(o: Options) {
   const showBark = useCallback((id: string, name: string) => {
     setBarks((list) => (list.some((b) => b.id === id) ? list : [...list.slice(-3), { id, name }]))
     window.setTimeout(() => setBarks((list) => list.filter((b) => b.id !== id)), BARK_NOTE_MS)
-    live.current.onBark()
+    live.current.onBark(id)
   }, [])
   const lastBark = useRef(new Map<string, number>())
   useEffect(

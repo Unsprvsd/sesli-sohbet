@@ -853,7 +853,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const [pttKey, setPttKey] = useSetting('pttKey', 'KeyV')
   // --- kuki: 50 points, 5 minutes, the master decides who hears them (src/useKuki.ts)
   const [kukiKey, setKukiKey] = useSetting('kukiKey', 'KeyK')
-  const barkSound = useCallback(() => void playSound('bark', soundRef.current, true), [])
+  // one of the two barks, picked by the bark's id: everybody hears the same one
+  const barkSound = useCallback((id: string) => void playSound([...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 2 ? 'bark' : 'bark-2', soundRef.current, true), [])
   const lashSound = useCallback(() => void playSound('lash', soundRef.current, true), [])
   const kuki = useKuki({ srv, me: name, selfId, users: rawUsers, myRoom, points: gullScore, addScore, onGull, sendGull, updatePresence, keyCode: kukiKey, keysOff: showSettings, onLash: lashSound, onBark: barkSound })
   // Text chat is a drawer at the bottom; open or closed is remembered.
