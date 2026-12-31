@@ -14,12 +14,7 @@ import bark4 from './bark-4.wav'
 import bark5 from './bark-5.wav'
 import bark6 from './bark-6.wav'
 import bark7 from './bark-7.wav'
-import lash1 from './lash-1.wav'
-import lash2 from './lash-2.wav'
-import lash3 from './lash-3.wav'
-import lash4 from './lash-4.wav'
-import lash5 from './lash-5.wav'
-import lash6 from './lash-6.wav'
+import lashUrl from './lash.wav'
 import snitchUrl from './snitch.mp3'
 import snitch2Url from './snitch-2.mp3'
 
@@ -176,12 +171,11 @@ export const SOUNDS = {
     from: 0,
     to: BARK_SECONDS,
   },
-  /** a master's whip, everyone hears it: real whips, the swing and the crack (freesound.org 531240, 118068, 438637, all CC0; `take` = which one) */
+  /** a master's whip, everyone hears it: a real full swing + crack (freesound.org 438637 + 531240, both CC0; chosen by the user) */
   lash: {
     volume: 1,
     pitch: 1,
     tone: 20000,
-    take: 1,
     whip: 1,
     at: 0,
     rate: 1,
@@ -268,10 +262,9 @@ const keyPart = (n: number, spot: number): Part => ({
 })
 const CLICK_BEEPS: Part[] = [{ id: 'click', label: 'click', at: 'atClick', rec: () => CLICK }, beepPart(1), beepPart(2)]
 const takes = (list: [string, number][]): Rec[] => list.map(([url, len]) => ({ url, at: 0, len, hz: 1 }))
-const LASHES = takes([[lash1, 1.550], [lash2, 1.550], [lash3, 1.542], [lash4, 1.342], [lash5, 0.862], [lash6, 0.842]])
 const BARKS = takes([[bark1, 0.55], [bark2, 0.76], [bark3, 0.72], [bark4, 0.64], [bark5, 1.08], [bark6, 1.08], [bark7, 1.335]])
 /** how many recordings there are to choose from (studio) */
-export const TAKES: Partial<Record<SoundName, number>> = { lash: LASHES.length, bark: BARKS.length }
+export const TAKES: Partial<Record<SoundName, number>> = { bark: BARKS.length }
 const PARTS: Record<SoundName, Part[]> = {
   join: CLICK_BEEPS,
   leave: CLICK_BEEPS,
@@ -296,7 +289,7 @@ const PARTS: Record<SoundName, Part[]> = {
   }],
   lash: [{
     id: 'whip', label: 'whip', at: 'at', lengthKey: 'length', note: { key: 'rate', unit: 'x', min: 0.4, max: 2 },
-    rec: () => LASHES[SOUNDS.lash.take - 1] ?? LASHES[0],
+    rec: () => ({ url: lashUrl, at: 0, len: 1.55, hz: 1 }),
   }],
   message: [keyPart(1, 0), keyPart(2, 1), keyPart(3, 2), keyPart(4, 5), keyPart(5, 1), keyPart(6, 0), keyPart(7, 4), keyPart(8, 5)],
 }
