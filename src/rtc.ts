@@ -8,7 +8,7 @@
 // as strict as before: the browser only connects to somebody with exactly this fingerprint.
 //
 // It is also the place where my voice is let through or held back per person (kuki, voice.ts):
-// one connection serves the lobby AND the voice room, whichever of them made it.
+// here a new connection can be closed before anything is sent.
 
 /** my microphone in the running voice room; closed = a new connection starts without my voice */
 export const micGate: { track: MediaStreamTrack | null; closed: boolean } = { track: null, closed: false }
