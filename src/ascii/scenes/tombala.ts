@@ -12,6 +12,8 @@ export const TOMBALA = {
   pale: 0.45, // 0 = pure, 1 = grey
   bright: 0.92,
   // the card
+  tint: 'plain', // plain (grey) / lines / fields (empty fields in colour, like a paper card) / full
+  tintBright: 0.6, // how strong the colour of the card is (lines + empty fields)
   field: 40, // height of a field (px)
   number: 17, // size of the numbers (px)
   lines: 0.23, // the lines of the menu
@@ -38,8 +40,10 @@ const ink = (hex: string) => `rgb(${rgb(hex).map((v, i) => Math.min(255, Math.ro
 export const tombalaInks = () => [TOMBALA.card1, TOMBALA.card2, TOMBALA.card3].map(ink)
 
 export function tombalaVars(): Record<string, string> {
+  // (the counters keep the full colour)
   const T = TOMBALA, white = (a: number) => `rgba(255,255,255,${a})`
   return {
+    '--tm-tint': `${T.tintBright * 100}%`,
     '--tm-field': `${T.field}px`,
     '--tm-number': `${T.number}px`,
     '--tm-lines': white(T.lines),

@@ -48,7 +48,7 @@ const PRIZE_NAMES = ['1st çinko', '2nd çinko', 'tombala']
 function CardGrid({ card, marks, ink, onMark }: { card: Card; marks: number[]; ink: string; onMark: ((n: number) => void) | null }) {
   const full = [0, 1, 2].map((r) => rowOf(card, r).every((n) => marks.includes(n)))
   return (
-    <div className={`tm-card ${TOMBALA.shape}`} style={{ '--ink': ink } as React.CSSProperties}>
+    <div className={`tm-card ${TOMBALA.shape} tint-${TOMBALA.tint}`} style={{ '--ink': ink } as React.CSSProperties}>
       {card.map((n, i) =>
         n ? (
           <button key={i} className={`tm-num ${marks.includes(n) ? 'on' : ''} ${full[Math.floor(i / COLS)] ? (TOMBALA.fullRow ? 'full fill' : 'full') : ''}`} disabled={!onMark} aria-pressed={marks.includes(n)} onClick={() => !marks.includes(n) && onMark?.(n)}>

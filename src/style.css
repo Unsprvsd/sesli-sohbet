@@ -4685,19 +4685,63 @@ button.shop-item:disabled {
 /* marked: the counter lies on the number */
 .tm-num.on {
   color: #000;
-  background: radial-gradient(circle, var(--ink) 0 calc(var(--tm-counter) / 2), transparent calc(var(--tm-counter) / 2 + 1px));
+  background: radial-gradient(circle, var(--counter, var(--ink)) 0 calc(var(--tm-counter) / 2), transparent calc(var(--tm-counter) / 2 + 1px));
 }
 .tm-card.square .tm-num.on {
-  background: linear-gradient(var(--ink), var(--ink)) center / var(--tm-counter) var(--tm-counter) no-repeat;
+  background: linear-gradient(var(--counter, var(--ink)), var(--counter, var(--ink))) center / var(--tm-counter) var(--tm-counter) no-repeat;
 }
 /* only a ring round the number */
 .tm-card.ring .tm-num.on {
   color: var(--ink);
-  background: radial-gradient(circle, transparent 0 calc(var(--tm-counter) / 2 - 1px), var(--ink) calc(var(--tm-counter) / 2 - 0.5px) calc(var(--tm-counter) / 2 + 0.5px), transparent calc(var(--tm-counter) / 2 + 1px));
+  background: radial-gradient(circle, transparent 0 calc(var(--tm-counter) / 2 - 1px), var(--counter, var(--ink)) calc(var(--tm-counter) / 2 - 0.5px) calc(var(--tm-counter) / 2 + 0.5px), transparent calc(var(--tm-counter) / 2 + 1px));
 }
 .tm-card .tm-num.on.fill {
   color: #000;
   background: var(--ink);
+}
+/* the card itself in its colour */
+.tm-card.tint-lines,
+.tm-card.tint-fields,
+.tm-card.tint-full {
+  --soft: color-mix(in srgb, var(--ink) var(--tm-tint), #000);
+  border-color: var(--soft);
+}
+.tm-card.tint-lines > *,
+.tm-card.tint-fields > * {
+  border-color: var(--soft);
+}
+.tm-card.tint-lines .tm-empty {
+  background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--soft) 45%, #000) 5px 6px);
+}
+.tm-card.tint-fields .tm-empty {
+  background: var(--soft);
+}
+/* the whole card: black numbers, a marked one turns black */
+.tm-card.tint-full {
+  background: var(--ink);
+}
+.tm-card.tint-full > * {
+  border-color: rgba(0, 0, 0, 0.45);
+}
+.tm-card.tint-full .tm-empty {
+  background: var(--soft);
+}
+.tm-card.tint-full .tm-num {
+  color: #000;
+}
+.tm-card.tint-full .tm-num:not(:disabled):not(.on):hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+.tm-card.tint-full .tm-num.on {
+  --counter: #000;
+  color: var(--ink);
+}
+.tm-card.tint-full.ring .tm-num.on {
+  color: #000;
+}
+.tm-card.tint-full .tm-num.on.fill {
+  color: var(--ink);
+  background: #000;
 }
 .tm-line {
   min-height: 21px;

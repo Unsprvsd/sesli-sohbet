@@ -391,7 +391,8 @@ export const SCENES: Scene[] = [
     settings: TOMBALA,
     knobs: [
       ...grp('colours', color('card1', 'first card'), color('card2', 'second card'), color('card3', 'third card'), n('pale', 'how pale', 0, 1, 0.02, '0 = pure, 1 = grey'), n('bright', 'brightness', 0.4, 1.3, 0.02)),
-      ...grp('card', n('field', 'height of a field (px)', 28, 56, 1), n('number', 'number size (px)', 11, 28, 1), n('lines', 'lines', 0.05, 1, 0.01, '0.23 = the lines of the menu'), n('empty', 'empty fields', 0, 0.5, 0.01)),
+      { key: 'tint', label: 'card colour', kind: 'choice', group: 'card', options: { 'plain (grey lines)': 'plain', 'coloured lines': 'lines', 'coloured empty fields': 'fields', 'whole card coloured': 'full' } },
+      ...grp('card', n('tintBright', 'strength of the card colour', 0.1, 1, 0.05), n('field', 'height of a field (px)', 28, 56, 1), n('number', 'number size (px)', 11, 28, 1), n('lines', 'lines', 0.05, 1, 0.01, '0.23 = the lines of the menu'), n('empty', 'empty fields', 0, 0.5, 0.01)),
       { key: 'shape', label: 'marked number', kind: 'choice', group: 'marked', options: { 'round counter': 'round', 'square counter': 'square', 'only a ring': 'ring' } },
       ...grp('marked', n('counter', 'size (px)', 16, 40, 1), { key: 'fullRow', label: 'fill a full row', kind: 'bool' }),
       ...grp('drawn number', n('ball', 'circle (px)', 60, 160, 2), n('ballNumber', 'number size (px)', 20, 80, 1)),
