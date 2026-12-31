@@ -63,7 +63,7 @@ import Chat from './Chat'
 import ScreenView from './ScreenView'
 import Settings from './Settings'
 import UserName from './UserName'
-import { useKuki, kukiOf } from '../useKuki'
+import { useKuki, kukiOf, mayShut } from '../useKuki'
 import RoomMembers from './RoomMembers'
 import Shop from './Shop'
 import FishList from './FishList'
@@ -509,11 +509,15 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   }, [now, notices])
 
   const seenShuts = useRef(new Set<string>())
+  const rawUsersRef = useRef(rawUsers)
+  rawUsersRef.current = rawUsers
   const applyShut = useCallback(
     (id: string, uid: string, byUid: string) => {
       if (seenShuts.current.has(id)) return
       const target = nameOf(uid)
       if (!target) return // not on this server (or already gone)
+      const all = rawUsersRef.current
+      if (!mayShut(all.find((u) => u.id === byUid), all.find((u) => u.id === uid), all)) return // a kuki somebody above them, or somebody else's kuki
       seenShuts.current.add(id)
       const by = byUid === selfId ? 'you' : nameOf(byUid) || '?'
       const t = Date.now()
@@ -581,6 +585,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
   const shutSomeone = (uid: string) => {
     if (gullScore < SHUT_COST || !uid || uid === selfId) return
+    if (!mayShut(rawUsers.find((u) => u.self), rawUsers.find((u) => u.id === uid), rawUsers)) return
     const id = 'x' + Math.random().toString(36).slice(2, 10)
     addScore(-SHUT_COST)
     sendGull({ t: 'shut', id, uid })
@@ -853,7 +858,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const [pttKey, setPttKey] = useSetting('pttKey', 'KeyV')
   // --- kuki: 50 points, 5 minutes, the master decides who hears them (src/useKuki.ts)
   const [kukiKey, setKukiKey] = useSetting('kukiKey', 'KeyK')
-  const barkSound = useCallback(() => void playSound('bark', soundRef.current, true), [])
+  // one of the two barks, picked by the bark's id: everybody hears the same one
+  const barkSound = useCallback((id: string) => void playSound([...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 2 ? 'bark' : 'bark-2', soundRef.current, true), [])
   const lashSound = useCallback(() => void playSound('lash', soundRef.current, true), [])
   const kuki = useKuki({ srv, me: name, selfId, users: rawUsers, myRoom, points: gullScore, addScore, onGull, sendGull, updatePresence, keyCode: kukiKey, keysOff: showSettings, onLash: lashSound, onBark: barkSound })
   // Text chat is a drawer at the bottom; open or closed is remembered.
@@ -1490,6 +1496,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                 myPoints={gullScore}
                 onShut={shutSomeone}
                 myName={name}
+                myMasters={kuki.masters}
                 onKuki={kuki.buy}
                 onKukiTalk={kuki.toggle}
                 onKukiFree={kuki.free}
@@ -2150,20 +2157,27 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           ))}
           {/* every kuki: whose, how long, who hears them */}
           {kuki.list.filter((k) => !k.paused || k.self || k.mine).map((k) => {
-            const by = k.mine ? 'your' : `${k.by}'s`
-            const here = k.self ? kuki.onlyTo !== null : !k.open
+            const one = k.self ? kuki.onlyTo !== null : !k.open
+            const icon = <SettingIcon name={k.paused ? 'pause' : one ? 'one' : 'all'} />
+            const tip = k.paused ? `${k.name} is not in a voice room: the clock waits` : one ? `Only ${k.mine ? 'you hear' : `${k.by} hears`} ${k.self ? 'you' : k.name}` : `Everybody hears ${k.self ? 'you' : k.name}`
             return (
-              <div key={k.id} className="toast" role="status">
-                <div className="toast-head">
-                  <span>
-                    <b>{k.self ? 'you' : k.name}</b> {k.self ? 'are' : 'is'} {by} kuki
+              <div key={k.id} className="toast kuki-toast" role="status">
+                <span className="kuki-pair" title={`${k.name} is ${k.by}'s kuki`}>
+                  <b>{k.by}</b>
+                  <i className="kuki-branch" aria-hidden="true" />
+                  <b>{k.name}</b>
+                </span>
+                {k.mine && !k.paused ? (
+                  <button className="kuki-ear" onClick={() => kuki.toggle(k.uid)} title={`${tip} · ${keyLabel(kukiKey)} or click: ${one ? 'everybody' : 'only you'}`} aria-label={tip}>
+                    {icon}
+                    <kbd>{keyLabel(kukiKey)}</kbd>
+                  </button>
+                ) : (
+                  <span className="kuki-ear" title={tip} role="img" aria-label={tip}>
+                    {icon}
                   </span>
-                  <span className="toast-timer">{clock(k.left)}</span>
-                </div>
-                <small>
-                  {k.paused ? 'not in a voice room · the clock waits' : here ? `only ${k.mine ? 'you hear' : `${k.by} hears`} ${k.self ? 'you' : 'them'}` : `everybody hears ${k.self ? 'you' : 'them'}`}
-                  {k.mine && !k.paused && ` · ${keyLabel(kukiKey)}: ${k.open ? 'only me' : 'let talk'}`}
-                </small>
+                )}
+                <span className="toast-timer">{clock(k.left)}</span>
               </div>
             )
           })}

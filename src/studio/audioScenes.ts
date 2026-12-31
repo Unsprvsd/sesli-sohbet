@@ -1,7 +1,7 @@
 // AUDIO STUDIO (audio-studio.html) — every sound effect of the app, one entry per sound.
 // A new sound = its settings in SOUNDS (src/sounds/play.ts) + an entry here + "audio-<name>": {} in final.json.
 
-import { SOUNDS, TAKES, secondsOf, type SoundName } from '../sounds/play'
+import { SOUNDS, secondsOf, type SoundName } from '../sounds/play'
 import { startAudio } from './audio'
 import { exportWav } from './exportWav'
 import type { Knob } from '../ascii/tune'
@@ -26,18 +26,12 @@ const sound = (name: SoundName, where: string, parts: Knob[]): Scene => ({
   settings: SOUNDS[name],
   knobs: [
     ...grp('cut', n('from', 'start (s)', 0, secondsOf(name), 0.005), n('to', 'end (s)', 0, secondsOf(name), 0.005)),
-    ...grp('loudness + tone', n('volume', 'volume', 0, 3, 0.05), n('pitch', 'pitch (all)', 0.5, 1.6, 0.02, 'lower = deeper and calmer'), n('tone', 'treble up to (Hz)', 500, name.startsWith('snitch') || name === 'lash' || name === 'bark' ? 20000 : 8000, 100, 'lower = softer, duller')),
+    ...grp('loudness + tone', n('volume', 'volume', 0, 3, 0.05), n('pitch', 'pitch (all)', 0.5, 1.6, 0.02, 'lower = deeper and calmer'), n('tone', 'treble up to (Hz)', 500, name.startsWith('snitch') || name === 'lash' || name.startsWith('bark') ? 20000 : 8000, 100, 'lower = softer, duller')),
     ...parts,
   ],
   mount(canvas, _stage, changed) {
     const a = startAudio(canvas, name, changed)
-    // several recordings: one button each, a click chooses and plays it
-    const takes = Object.fromEntries(Array.from({ length: TAKES[name] ?? 0 }, (_, i) => [`sound ${i + 1}`, () => {
-      ;(SOUNDS[name] as Record<string, number>).take = i + 1
-      changed?.()
-      a.play()
-    }]))
-    return { stop: a.stop, actions: { ...takes, play: a.play, 'whole sound': a.whole, 'export .wav': () => exportWav(name) } }
+    return { stop: a.stop, actions: { play: a.play, 'whole sound': a.whole, 'export .wav': () => exportWav(name) } }
   },
 })
 
@@ -55,11 +49,12 @@ export const SCENES: Scene[] = [
     ...grp('wings', n('wings', 'level', 0, 1.5, 0.05), n('at', 'starts (s)', 0, 3, 0.05), n('rate', 'pitch', 0.4, 2, 0.01, 'lower = bigger, slower wings'), n('length', 'length', 0.2, 1, 0.01)),
   ]),
   sound('lash', 'a master cracks the whip ("$ spend", everyone hears it)', [
-    { key: 'take', label: 'which recording', kind: 'choice', group: 'whip', options: { '1: full swing + sharp crack': 1, '2: full swing + dry crack': 2, '3: full swing, one recording': 3, '4: swing + crack, one recording': 4, '5: only the crack': 5, '6: only the crack, dry': 6 } },
     ...grp('whip', n('whip', 'level', 0, 1.5, 0.05), n('at', 'starts (s)', 0, 0.5, 0.01), n('rate', 'pitch', 0.4, 2, 0.01, 'lower = heavier'), n('length', 'length', 0.2, 1, 0.01)),
   ]),
   sound('bark', 'a kuki barks ("$ spend", everyone hears it)', [
-    { key: 'take', label: 'which recording', kind: 'choice', group: 'dog', options: { '1: one bark': 1, '2: two yaps': 2, '3: tiny puppy yip': 3, '4: three quick yaps': 4, '5: yap yap, yap yap (high)': 5, '6: angry yaps twice (high)': 6, '7: four barks (highest)': 7 } },
+    ...grp('dog', n('dog', 'level', 0, 1.5, 0.05), n('at', 'starts (s)', 0, 0.5, 0.01), n('rate', 'pitch', 0.4, 2, 0.01, 'higher = smaller dog'), n('length', 'length', 0.2, 1, 0.01)),
+  ]),
+  sound('bark-2', 'the second bark, higher ("$ spend", everyone hears it)', [
     ...grp('dog', n('dog', 'level', 0, 1.5, 0.05), n('at', 'starts (s)', 0, 0.5, 0.01), n('rate', 'pitch', 0.4, 2, 0.01, 'higher = smaller dog'), n('length', 'length', 0.2, 1, 0.01)),
   ]),
   sound('mic-on', 'I turn my microphone on (only I hear it)', CLICK_BEEPS),

@@ -3,6 +3,7 @@ import type { OnlineUser } from '../lobby'
 import { LeaveX } from './Bits'
 import UserName from './UserName'
 import { KUKI_COST, kukiOf } from '../useKuki'
+import { kukiTree } from '../kukiTree'
 
 type Props = {
   members: OnlineUser[]
@@ -18,6 +19,8 @@ type Props = {
   onShut: (uid: string) => void
   /** my own name (whose kuki is it?) */
   myName: string
+  /** I am a kuki: everybody above me (I can neither shut them nor make them mine) */
+  myMasters: string[]
   onKuki: (uid: string) => void
   onKukiTalk: (uid: string) => void
   onKukiFree: (uid: string) => void
@@ -99,12 +102,18 @@ export default function RoomMembers(p: Props) {
           </div>
         </li>
       )}
-      {p.members.map((u) => {
+      {kukiTree(p.members, (u) => kukiOf(u)?.by).map(({ user: u, depth, last, rails }) => {
         const open = openId === u.id
         const volume = p.volumes[u.name] ?? 100
         const kuki = kukiOf(u)
+        /** somebody else's kuki: hands off */
+        const taken = !!kuki && kuki.by !== p.myName
+        const isMyMaster = !u.self && p.myMasters.includes(u.name)
         return (
-          <li key={u.id} data-open={open}>
+          <li key={u.id} data-open={open} style={depth ? { paddingLeft: depth * 18 } : undefined}>
+            {/* the lines from the master down to their kuki */}
+            {rails.map((on, i) => on && <i key={i} className="rm-line" style={{ left: i * 18 + 8 }} aria-hidden="true" />)}
+            {depth > 0 && <i className={`rm-line rm-branch ${last ? 'last' : ''}`} style={{ left: (depth - 1) * 18 + 8 }} aria-hidden="true" />}
             <div className="rm-row">
               {u.self ? (
                 <span className="rm-name">
@@ -156,9 +165,13 @@ export default function RoomMembers(p: Props) {
                 </div>
                 <button
                   className="shut-btn"
-                  disabled={p.myPoints < p.shutCost}
+                  disabled={isMyMaster || taken || p.myPoints < p.shutCost}
                   title={
-                    p.myPoints < p.shutCost
+                    isMyMaster
+                      ? `${u.name} is your master`
+                      : taken
+                      ? `${u.name} is ${kuki.by}'s kuki`
+                      : p.myPoints < p.shutCost
                       ? `You need ${p.shutCost} points (you have ${p.myPoints})`
                       : `Spend ${p.shutCost} points: ${u.name}'s mic is off for 1 minute`
                   }
@@ -189,9 +202,11 @@ export default function RoomMembers(p: Props) {
                   p.inside && (
                     <button
                       className="shut-btn"
-                      disabled={!!kuki || p.myPoints < KUKI_COST}
+                      disabled={isMyMaster || !!kuki || p.myPoints < KUKI_COST}
                       title={
-                        kuki
+                        isMyMaster
+                          ? `${u.name} is your master`
+                          : kuki
                           ? `${u.name} is ${kuki.by}'s kuki now`
                           : p.myPoints < KUKI_COST
                             ? `You need ${KUKI_COST} points (you have ${p.myPoints})`

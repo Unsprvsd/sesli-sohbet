@@ -14,8 +14,8 @@ type Props = {
   onFlock: () => void
   /** I have a kuki: crack the whip */
   onLash?: () => void
-  /** I am a kuki: bark, 30 s less; `no` = why not now, `wait` = ms until the next one */
-  bark?: { go: () => void; no: string; wait: number }
+  /** I am a kuki: bark, it earns points; `no` = why not now, `wait` = ms until the next one */
+  bark?: { go: () => void; no: string; wait: number; pay: number }
   /** a seed for the shared tree on the main screen: taken in hand, paid when it is planted */
   seed: { price: number; whyNot: string; pick: () => void }
   /** set while I am in the ant farm: the panel then sells a queen, food and a boost */
@@ -112,9 +112,9 @@ export default function Shop(p: Props) {
   const poor = p.points < p.flockCost
   /** only for a master (src/useKuki.ts); the panel stays open: once more */
   const bark = p.bark && (
-    <button className="shop-item" onClick={p.bark.go} disabled={!!p.bark.no} title={p.bark.no || 'bark: everyone hears it, and you are free 30 seconds earlier'}>
+    <button className="shop-item" onClick={p.bark.go} disabled={!!p.bark.no} title={p.bark.no || `bark: everyone hears it, and you get ${p.bark.pay} points (5 right after your master's whip)`}>
       <span>bark</span>
-      <span className="cost">{p.bark.wait > 0 ? `${Math.ceil(p.bark.wait / 1000)}s` : '-0:30'}</span>
+      <span className="cost">{p.bark.wait > 0 ? `${Math.ceil(p.bark.wait / 1000)}s` : `+${p.bark.pay} ~v~`}</span>
     </button>
   )
   const lash = p.onLash && (

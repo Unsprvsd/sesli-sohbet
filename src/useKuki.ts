@@ -18,9 +18,12 @@ const REFUND_MS = 8000
 /** the master is gone from the room: nobody hears the kuki this long, then everybody again */
 const GRACE_MS = 10_000
 const LASH_GAP_MS = 700
-/** a kuki who barks is free this much earlier; not in the last 30 s, once a minute */
-export const BARK_MS = 30_000
-const BARK_AGAIN_MS = 60_000
+/** points a kuki earns with a bark, every 30 s */
+const BARK_PAY = 2
+/** ... and this many within 10 s after their own master cracked the whip */
+const BARK_PAY_LASHED = 5
+const LASHED_MS = 10_000
+const BARK_AGAIN_MS = 30_000
 const BARK_NOTE_MS = 6000
 
 /** in the kuki's presence; `left` = ms at the moment it was sent (PC clocks differ); paused = not in a voice room */
@@ -32,6 +35,21 @@ export function kukiOf(u: Presence | undefined): KukiState | null {
 }
 
 /** `until` = when it ends while the clock runs, null = it stands still at `left` */
+/** everybody above `who`: their master, the master of that one, ... (names) */
+export function mastersOf(who: OnlineUser | undefined, users: OnlineUser[]): string[] {
+  const up: string[] = []
+  for (let k = kukiOf(who); k && !up.includes(k.by) && k.by !== who?.name; k = kukiOf(users.find((u) => u.name === up[up.length - 1]))) up.push(k.by)
+  return up
+}
+/** a kuki can neither shut nor buy anybody above them */
+const isAbove = (target: OnlineUser | undefined, who: OnlineUser | undefined, users: OnlineUser[]) => !!target && mastersOf(who, users).includes(target.name)
+
+/** may `who` shut `target`? A kuki belongs to their master: nobody else touches them */
+export const mayShut = (who: OnlineUser | undefined, target: OnlineUser | undefined, users: OnlineUser[]) => {
+  const k = kukiOf(target)
+  return !isAbove(target, who, users) && (!k || k.by === who?.name)
+}
+
 type Deal = { id: string; by: string; open: boolean; left: number; until: number | null; /** the last bark */ barkAt?: number }
 const leftOf = (d: Deal) => (d.until === null ? d.left : d.until - Date.now())
 /** one kuki on this server, for the notices + buttons */
@@ -54,7 +72,7 @@ type Options = {
   /** a whip is heard */
   onLash: () => void
   /** a kuki barks */
-  onBark: () => void
+  onBark: (id: string) => void
 }
 
 const typing = (e: KeyboardEvent) => {
@@ -142,11 +160,13 @@ export function useKuki(o: Options) {
 
   // ---- messages
   const lastLash = useRef(new Map<string, number>())
+  /** my own master's last whip */
+  const lashedAt = useRef(-1e9)
   const [barks, setBarks] = useState<{ id: string; name: string }[]>([])
   const showBark = useCallback((id: string, name: string) => {
     setBarks((list) => (list.some((b) => b.id === id) ? list : [...list.slice(-3), { id, name }]))
     window.setTimeout(() => setBarks((list) => list.filter((b) => b.id !== id)), BARK_NOTE_MS)
-    live.current.onBark()
+    live.current.onBark(id)
   }, [])
   const lastBark = useRef(new Map<string, number>())
   useEffect(
@@ -157,7 +177,8 @@ export function useKuki(o: Options) {
         const d = dealRef.current
         if (!sender) return
         if (msg.t === 'kuki') {
-          if (msg.uid === selfId && !d) setDeal({ id: msg.id, by: sender, open: false, left: KUKI_MS, until: Date.now() + KUKI_MS })
+          // (my own kuki cannot turn the tables; their points come back to them)
+          if (msg.uid === selfId && !d && !isAbove(users.find((u) => u.self), users.find((u) => u.id === from), users)) setDeal({ id: msg.id, by: sender, open: false, left: KUKI_MS, until: Date.now() + KUKI_MS })
         } else if (msg.t === 'kuki-open') {
           if (msg.uid === selfId && d?.id === msg.id && d.by === sender && d.open !== msg.on) setDeal({ ...d, open: msg.on, left: leftOf(d) })
         } else if (msg.t === 'kuki-free') {
@@ -167,6 +188,7 @@ export function useKuki(o: Options) {
           const now = Date.now()
           if (now - (lastLash.current.get(from) ?? 0) < LASH_GAP_MS || !users.some((u) => kukiOf(u)?.by === sender)) return
           lastLash.current.set(from, now)
+          if (d?.by === sender) lashedAt.current = now
           onLash()
         } else if (msg.t === 'bark') {
           const now = Date.now()
@@ -210,7 +232,7 @@ export function useKuki(o: Options) {
     (uid: string) => {
       const { users, points, myRoom, addScore, selfId } = live.current
       const u = users.find((x) => x.id === uid)
-      if (!u || uid === selfId || points < KUKI_COST || !myRoom || u.voiceRoom !== myRoom || kukiOf(u)) return
+      if (!u || uid === selfId || points < KUKI_COST || !myRoom || u.voiceRoom !== myRoom || kukiOf(u) || dealRef.current?.by === u.name || isAbove(u, users.find((x) => x.self), users)) return
       const id = 'k' + Math.random().toString(36).slice(2, 12)
       addScore(-KUKI_COST)
       sendGull({ t: 'kuki', id, uid })
@@ -275,19 +297,21 @@ export function useKuki(o: Options) {
     live.current.onLash()
   }, [sendGull])
 
-  // ---- I am a kuki: bark = 30 s less
+  // ---- I am a kuki: a bark earns points
   /** why not now ('' = possible), and how long until the next one */
   const mineNow = deal && list.find((k) => k.self)
   const barkWait = Math.max(0, (deal?.barkAt ?? 0) + BARK_AGAIN_MS - now)
-  const barkNo = !mineNow ? 'no kuki' : mineNow.paused ? 'only in a voice room' : mineNow.left <= BARK_MS ? 'not in the last 30 seconds' : barkWait > 0 ? 'once a minute' : ''
+  const barkNo = !mineNow ? 'no kuki' : mineNow.paused ? 'only in a voice room' : barkWait > 0 ? 'every 30 seconds' : ''
+  const barkPay = (t: number) => (t - lashedAt.current < LASHED_MS ? BARK_PAY_LASHED : BARK_PAY)
   const bark = useCallback(() => {
     const d = dealRef.current, t = Date.now()
-    if (!d || d.until === null || leftOf(d) <= BARK_MS || t - (d.barkAt ?? 0) < BARK_AGAIN_MS) return
-    const left = leftOf(d) - BARK_MS, id = 'b' + Math.random().toString(36).slice(2, 10)
-    setDeal({ ...d, left, until: t + left, barkAt: t })
+    if (!d || d.until === null || leftOf(d) <= 0 || t - (d.barkAt ?? 0) < BARK_AGAIN_MS) return
+    const id = 'b' + Math.random().toString(36).slice(2, 10)
+    setDeal({ ...d, left: leftOf(d), barkAt: t })
+    live.current.addScore(barkPay(t))
     sendGull({ t: 'bark', id })
     showBark(id, live.current.me)
   }, [sendGull, setDeal, showBark])
 
-  return { barks, bark: mineNow ? { go: bark, no: barkNo, wait: barkWait } : undefined, list: list.filter((k) => k.left > 0), onlyTo, masterHere: !!master, isMaster, buy, toggle, free, lash, selfId }
+  return { masters: mastersOf(users.find((u) => u.self), users), barks, bark: mineNow ? { go: bark, no: barkNo, wait: barkWait, pay: barkPay(now) } : undefined, list: list.filter((k) => k.left > 0), onlyTo, masterHere: !!master, isMaster, buy, toggle, free, lash, selfId }
 }
