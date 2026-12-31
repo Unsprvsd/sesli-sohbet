@@ -3,6 +3,7 @@ import type { OnlineUser } from '../lobby'
 import { LeaveX } from './Bits'
 import UserName from './UserName'
 import { KUKI_COST, kukiOf } from '../useKuki'
+import { kukiTree } from '../kukiTree'
 
 type Props = {
   members: OnlineUser[]
@@ -99,12 +100,15 @@ export default function RoomMembers(p: Props) {
           </div>
         </li>
       )}
-      {p.members.map((u) => {
+      {kukiTree(p.members, (u) => kukiOf(u)?.by).map(({ user: u, depth, last, rails }) => {
         const open = openId === u.id
         const volume = p.volumes[u.name] ?? 100
         const kuki = kukiOf(u)
         return (
-          <li key={u.id} data-open={open}>
+          <li key={u.id} data-open={open} style={depth ? { paddingLeft: depth * 18 } : undefined}>
+            {/* the lines from the master down to their kuki */}
+            {rails.map((on, i) => on && <i key={i} className="rm-line" style={{ left: i * 18 + 8 }} aria-hidden="true" />)}
+            {depth > 0 && <i className={`rm-line rm-branch ${last ? 'last' : ''}`} style={{ left: (depth - 1) * 18 + 8 }} aria-hidden="true" />}
             <div className="rm-row">
               {u.self ? (
                 <span className="rm-name">

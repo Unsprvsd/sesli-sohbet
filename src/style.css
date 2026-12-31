@@ -1162,6 +1162,28 @@ button.shop-item:disabled {
   position: relative;
 }
 
+/* a kuki under their master: a thin line down and in (like a tree of folders) */
+.rm-line {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--muted);
+}
+.rm-line.last {
+  bottom: auto;
+  height: 14px; /* to the middle of the row, also while the popup is open */
+}
+.rm-branch::after {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: 0;
+  width: 9px;
+  height: 1px;
+  background: var(--muted);
+}
+
 .rm-row {
   display: flex;
   align-items: center;
