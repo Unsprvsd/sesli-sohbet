@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Snap test</title>
+<!-- Dev only (localhost:5173/snap-test.html). Not part of the live site.
+     Turn the mic quiet / live with a double finger snap. src/audio/snap.ts + snapMic.ts -->
+<link rel="stylesheet" href="/src/studio/studio.css" />
+<style>
+  body { display: block; overflow-y: auto; }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 28px 16px; display: flex; flex-direction: column; gap: 22px; }
+  section { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .line { display: flex; align-items: center; gap: 12px; }
+  .line > :first-child { flex: 1; }
+  .line b { min-width: 90px; text-align: right; }
+  .line button { width: 110px; }
+  #state { font-size: 30px; }
+  #state[data-s=quiet] { color: #e8c46a; }
+  #state[data-s=off] { color: #7c7c7c; }
+  #press { padding: 8px 18px; }
+  .bar { height: 6px; border: 1px solid var(--line2); width: 180px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--text); }
+  #log { height: 130px; overflow-y: auto; color: var(--muted); white-space: pre; }
+  #error { color: #f08a8a; }
+  button:disabled { opacity: .35; cursor: default; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="line"><span id="state" data-s="off">off</span><button id="press">mic on</button></div>
+  <div id="error" role="alert"></div>
+  <div>
+    <div class="line"><span title="the sound that really arrives on the other side of a call">friends hear</span><div class="bar"><i id="friend"></i></div></div>
+    <div class="line"><span title="the microphone itself; empty when off">this PC hears</span><div class="bar"><i id="pc"></i></div></div>
+  </div>
+  <div class="line"><span>microphone</span><select id="device"><option value="">default</option></select></div>
+  <section>
+    <span class="title">1 · teach</span>
+    <div class="line"><span title="one snap (or tongue click) per second, 10 times">my sound, 10 × single</span><b id="n-mine"></b><button data-teach="mine">start</button></div>
+    <div class="line"><span title="type and click the mouse like in a game">keyboard + mouse, 15 s</span><b id="n-keys"></b><button data-teach="keys">start</button></div>
+    <div class="line"><span title="talk normally">talking, 15 s</span><b id="n-talk"></b><button data-teach="talk">start</button></div>
+    <div class="line"><span></span><button id="forget">forget all</button></div>
+  </section>
+  <section>
+    <span class="title">2 · test</span>
+    <div class="line"><span title="snap twice quickly, wait 2 seconds, again; 10 times">double snap, 10 ×</span><b id="r-snap">–</b><button data-test="snap">start</button></div>
+    <div class="line"><span title="should be 0">keyboard + mouse, 30 s</span><b id="r-keys">–</b><button data-test="keys">start</button></div>
+    <div class="line"><span title="should be 0">talking, 30 s</span><b id="r-talk">–</b><button data-test="talk">start</button></div>
+  </section>
+  <section><span class="title">log</span><div id="log"></div></section>
+</div>
+<script type="module" src="/src/studio/snapTest.ts"></script>
+</body>
+</html>
