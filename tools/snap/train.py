@@ -35,10 +35,16 @@ def train(X, y, seed, epochs=30):
         s.step()
     m.eval(); return m
 
+def save(m, file):
+    r3 = lambda a: np.round(a.detach().numpy().astype(float), 3).tolist()
+    json.dump(dict(a=r3(m[1].weight), b=r3(m[1].bias), c=r3(m[4].weight[0]), d=round(m[4].bias[0].item(), 3)), open(file, 'w'), separators=(',', ':'))
+
 def run(f):
     X, R, y, esc, keep, fold = load()
+    if f == 0: json.dump({r['id']: int(fold[i]) for i, r in enumerate(R)}, open(f'{D}/folds.json', 'w'))
     tr = keep & ~esc & (fold != f)
     m = train(X[tr], y[tr], f)
+    save(m, f'{D}/net-{f}.json')
     k0 = np.array([r['k'] == 0 for r in R])
     te = keep & k0 & (esc | (fold == f))
     with torch.no_grad(): z = torch.sigmoid(m(torch.tensor(X[te])))[:, 0].numpy()
@@ -47,9 +53,7 @@ def run(f):
 if __name__ == '__main__':
     if len(sys.argv) > 2:
         X, R, y, esc, keep, fold = load(); tr = keep & ~esc
-        m = train(X[tr], y[tr], 1); r3 = lambda a: np.round(a.detach().numpy().astype(float), 3).tolist()
-        net = dict(a=r3(m[1].weight), b=r3(m[1].bias), c=r3(m[4].weight[0]), d=round(m[4].bias[0].item(), 3))
-        json.dump(net, open('src/audio/snapNet.json', 'w'), separators=(',', ':')); print('saved', len(json.dumps(net)) // 1024, 'KB'); sys.exit()
+        m = train(X[tr], y[tr], 1); save(m, 'src/audio/snapNet.json'); print('saved'); sys.exit()
     with ProcessPoolExecutor(4) as p: rs = list(p.map(run, range(4)))
     A = [r for q in rs for r in q]; json.dump(A, open(f'{D}/exam.json', 'w'))
     s = np.array([r[3] for r in A if r[1]]); print('snaps', len(s), 'recordings', len({r[0] for r in A if r[1]}))

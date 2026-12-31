@@ -21,7 +21,7 @@ export async function openHeardMic(deviceId: string, finder: SnapFinder, onSnap:
     ctx.createMediaStreamSource(mic.raw).connect(tap)
     finder.score = (p) => scoreOf(net as Net, p)
     finder.clear()
-    finder.onDouble = onSnap
+    finder.onSnap = onSnap
     tap.port.onmessage = (e: MessageEvent<Float32Array>) => finder.feed(e.data)
     return {
       stream: mic.stream,
@@ -31,7 +31,7 @@ export async function openHeardMic(deviceId: string, finder: SnapFinder, onSnap:
       close: () => {
         tap.port.onmessage = null
         tap.port.postMessage('stop')
-        finder.onDouble = () => {}
+        finder.onSnap = () => {}
         finder.clear()
         ctx.close().catch(() => {})
         mic.close() // stops the microphone itself

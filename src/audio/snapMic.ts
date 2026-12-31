@@ -1,6 +1,6 @@
 // The mic with three states:
 //   live  : friends hear me
-//   quiet : friends hear nothing; this PC listens ONLY for my double snap
+//   quiet : friends hear nothing; this PC listens ONLY for my snap
 //   off   : the microphone is really let go (its tracks are stopped). Nothing listens, no sound can
 //           bring it back. Only the button (press) opens it again.
 // RULE (user, 2026-12-31): a snap must never open the mic from "off". See tools/test-snap.mjs.

@@ -6,16 +6,26 @@ Knows a finger snap without teaching. Trained on this PC, only numbers go to the
 node tools/snap/get.mjs <folder>                      # recordings, 1.3 GB
 node tools/snap/pictures.mjs <folder> 0 10            # ... 9 10: ten parts at the same time
 python tools/snap/train.py <folder>                   # exam with people the net never heard
-python tools/snap/pairs.py <folder>/exam.json         # double snaps found, false ones
+node tools/snap/exam.mjs <folder> 0 12 > part0.txt     # ... 11 12: the real finder, then:
+cat part*.txt | node tools/snap/exam-sum.mjs           # snaps found, false ones
 python tools/snap/train.py <folder> final             # writes snapNet.json
 node tools/test-snap.mjs
 ```
 
 Change `picture()` or the knock rules in `src/audio/snap.ts` → do all steps after `get` again.
 
-Exam (2026-12-31), opening the mic (`need` 4): 70 % of the doubles found; false ones: 0 in 55 min of
-keyboards, 0 in 23 min of talking, 0 in 9 min of clapping. Weak spots: typing on a phone screen
-(20 in 0.7 min), tapping on glass.
+Exam (2026-12-31), people the net never heard, one snap = command:
+
+| | found | false: keyboard 60 min | talking 31 min | mouse 3 min |
+|---|---|---|---|---|
+| quiet the mic (calm 0.35, need 1 = default) | 86 % | 26 | 14 | 5 |
+| open the mic (calm 0.5, need 2 = default) | 78 % | 11 | 7 | 2 |
+| open the mic, stricter (need 3) | 64 % | 7 | 6 | 1 |
+
+`needFor` sets `need` from about ten snaps of the user: Chrome's own mic processing lowers the scores
+(the same snap: 99 % from the file, 84-92 % through Chrome).
+Two snaps as the command: 0 false ones in 60 min of keyboard, but the user chose ONE snap (2026-12-31).
+Weak spots: typing on a phone screen, tapping on glass, clapping.
 
 Recordings: FSD50K (Freesound), only CC0 and CC BY 3.0, authors in `sources.csv`
 (`https://freesound.org/s/<id>/`). ESC-50 is used for the exam only, never for training.

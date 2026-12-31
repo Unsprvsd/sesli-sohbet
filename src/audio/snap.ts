@@ -1,11 +1,11 @@
-// Finds a finger snap done twice in a row. Nothing to teach: a tiny neural net, trained once on open
+// Finds a finger snap. Nothing to teach: a tiny neural net, trained once on open
 // recordings (tools/snap/README.md), comes with the site (snapNet.json, a few KB).
 //
 // 1. a sudden jump in loudness = a "knock" (snap, key press, "t", ...)
 // 2. its picture: how loud 18 pitch bands are in 10 moments around it (volume does not matter)
 // 3. the net says how much the picture looks like a snap, 0..1
-// 4. two snaps 0.12–0.6 s apart, with a short silence before and after the pair = the command
-//    (typing and talking go on; the silence rule took away two thirds of the false ones in the exam)
+// 4. a snap with a short silence before and after it = the command. (Typing and talking go on, so the
+//    silence keeps them out.) Two quick snaps count as one command; a longer row is no command.
 // The training uses this same file for steps 1 + 2.
 
 const HOP = 128 // 2.7 ms at 48 kHz
@@ -18,17 +18,26 @@ const PARTS = [-6, 0, 1, 2, 4, 7, 11, 16, 23, 32, 42] // moments, in hops from t
 const AFTER = (PARTS[PARTS.length - 1] + 2) * HOP // sound needed after the start (117 ms)
 const DEEP = 50 // dB below the loudest spot that still count
 
-const GAP_MIN = 0.12
-const GAP_MAX = 0.6
 const REST = 0.1 // one knock per 100 ms
-const CALM = 0.3 // silence needed before and after the pair, at least
-const CALM_GAP = 1.4 // ... and this much longer than the gap inside it: a steady tap-tap-tap is no pair
-const EACH = 0 // each snap alone at least this sure (log-odds, 0 = 50 %)
+
+/** when a snap is a command; measured with tools/snap/exam.mjs */
+export const RULES = {
+  /** silence needed before and after (s) */
+  calm: 0.35,
+  /** the same when it would OPEN the mic: a wrong opening is worse than a wrong silence */
+  calmStrict: 0.5,
+  /** other sounds this much fainter (power) than the snap do not disturb: fingers sliding, a chair */
+  faint: 0.1,
+  /** ... and it must be this much surer */
+  strictMore: 1,
+  /** after a command: deaf for this long (s) */
+  rest: 0.6,
+}
 
 export const PICTURE_SIZE = BANDS * (PARTS.length - 1)
 export type Picture = Float32Array
 export type Net = { a: number[][]; b: number[]; c: number[]; d: number }
-export type Knock = { at: number; picture: Picture; score: number; mine: boolean }
+export type Knock = { at: number; picture: Picture; score: number; mine: boolean; /** '' = a command if silence follows, else what is wrong */ why: string }
 
 /** picture → 0..1: one hidden layer */
 export function scoreOf(net: Net, p: Picture) {
@@ -42,15 +51,24 @@ export function scoreOf(net: Net, p: Picture) {
   return 1 / (1 + Math.exp(-out))
 }
 
+/** the right `need` for this person and mic, from the scores of about ten of their snaps:
+ *  as strict as possible while four of five snaps can still open the mic */
+export function needFor(scores: number[]): number | null {
+  const good = scores.filter((s) => s >= 0.5).map((s) => Math.log(s / Math.max(1 - s, 1e-6))).sort((a, b) => a - b)
+  if (good.length < 5) return null
+  const need = good[Math.floor(good.length * 0.2)] - RULES.strictMore
+  return Math.min(4, Math.max(0.5, Math.floor(need * 2) / 2))
+}
+
 export class SnapFinder {
   /** picture → how sure it is a snap, 0..1 (null = nothing is ever a snap) */
   score: ((p: Picture) => number) | null
-  /** how sure both snaps together must be (log-odds). Higher = fewer false ones, more misses */
-  need = 3
+  /** how sure it must be (log-odds: 0 = 50 %, 2 = 88 %, 3 = 95 %). Higher = fewer false ones, more misses */
+  need = 1
   /** harder to trigger: used while a trigger would OPEN the mic */
   strict = false
   onKnock: (k: Knock) => void = () => {}
-  onDouble: () => void = () => {}
+  onSnap: () => void = () => {}
 
   private rate: number
   private ring = new Float32Array(RING)
@@ -60,12 +78,13 @@ export class SnapFinder {
   private noise = 1e-6
   private recent = [0, 0, 0, 0]
   private startAt = -1 // a knock waits for the rest of its sound
-  private firstAt = 0
   private loud = 0
   private restUntil = 0
-  private knocks: { at: number; sure: number }[] = []
-  private calm = CALM
-  private pairAt = -1 // a pair waits for silence after it
+  private before: { at: number; loud: number }[] = [] // the sounds before
+  private waitAt = -1 // a snap waits for silence after it
+  private waitLoud = 0
+  private waitCount = 0
+  private deafUntil = 0
 
   constructor(score: ((p: Picture) => number) | null = null, rate = 48000) {
     this.score = score
@@ -74,8 +93,8 @@ export class SnapFinder {
 
   /** forget what was heard */
   clear() {
-    this.startAt = this.pairAt = -1
-    this.knocks = []
+    this.startAt = this.waitAt = -1
+    this.before = []
   }
 
   feed(block: Float32Array) {
@@ -101,46 +120,56 @@ export class SnapFinder {
     const here = this.n - HOP
     if (this.startAt >= 0) {
       // the fingers slide before they snap: the loud part is the real start
-      if (e > this.loud * 4 && here - this.firstAt < 0.07 * this.rate) this.startAt = here
+      if (e > this.loud * 4) this.startAt = here
       this.loud = Math.max(this.loud, e)
     } else if (jump && this.n >= this.restUntil && this.n > SIZE * 8) {
-      this.startAt = this.firstAt = here
+      this.startAt = here
       this.loud = e
     }
     if (this.startAt >= 0 && this.n >= this.startAt + AFTER) {
       const at = this.startAt
       this.startAt = -1
       this.restUntil = at + REST * this.rate
-      this.judge(at)
+      this.judge(at, this.loud)
     }
-    if (this.pairAt >= 0 && this.startAt < 0 && this.n - this.pairAt > this.calm * this.rate) {
-      this.pairAt = -1
-      this.fire()
+    if (this.waitAt >= 0 && this.startAt < 0 && this.n - this.waitAt > this.calm() * this.rate) {
+      this.waitAt = -1
+      this.deafUntil = this.n + RULES.rest * this.rate
+      this.onSnap()
     }
   }
 
-  private fire() {
-    this.knocks = []
-    this.onDouble()
-  }
-
-  private judge(at: number) {
+  private judge(at: number, loud: number) {
     const picture = this.picture(at)
     const score = this.score ? this.score(picture) : 0
     const sure = Math.log(Math.max(score, 1e-6) / Math.max(1 - score, 1e-6))
-    this.onKnock({ at: at / this.rate, picture, score, mine: sure >= EACH && score > 0 })
-    this.pairAt = -1 // something came after the pair: typing or talking, not a command
-    const prev = this.knocks.at(-1)
-    const older = this.knocks.at(-2)
-    this.knocks.push({ at, sure })
-    if (this.knocks.length > 4) this.knocks.shift()
-    if (!prev || Math.min(sure, prev.sure) < EACH || sure + prev.sure < this.need + (this.strict ? 1 : 0)) return
-    const gap = (at - prev.at) / this.rate
-    if (gap < GAP_MIN || gap > GAP_MAX) return
-    const calm = Math.max(CALM, gap * CALM_GAP)
-    if (older && (prev.at - older.at) / this.rate < calm) return
-    this.calm = calm
-    this.pairAt = at
+    const mine = score > 0 && sure >= this.need + (this.strict ? RULES.strictMore : 0)
+    const why = this.check(at, loud, mine)
+    this.onKnock({ at: at / this.rate, picture, score, mine, why })
+  }
+
+  private calm() {
+    return this.strict ? RULES.calmStrict : RULES.calm
+  }
+
+  private check(at: number, loud: number, mine: boolean): string {
+    const past = this.before
+    this.before = [...past.slice(-2), { at, loud }]
+    if (this.waitAt >= 0) {
+      if (mine && ++this.waitCount <= 2) {
+        this.waitAt = at // the second of two quick snaps
+        return ''
+      }
+      if (mine || loud > this.waitLoud * RULES.faint) this.waitAt = -1
+      return mine ? 'a row' : 'no snap'
+    }
+    if (!mine) return 'no snap'
+    if (at < this.deafUntil) return 'just switched'
+    if (past.some((k) => k.loud > loud * RULES.faint && at - k.at < this.calm() * this.rate)) return 'sound before'
+    this.waitAt = at
+    this.waitLoud = loud
+    this.waitCount = 1
+    return ''
   }
 
   private picture(at: number): Picture {

@@ -1,8 +1,8 @@
-// node tools/test-snap.mjs : the double snap, and the rule "a snap never opens a mic that is off"
+// node tools/test-snap.mjs : the snap, and the rule "a snap never opens a mic that is off"
 import './ts-paths.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { SnapFinder, PICTURE_SIZE } from '../src/audio/snap.ts'
+import { SnapFinder, PICTURE_SIZE, needFor } from '../src/audio/snap.ts'
 import { SnapMic } from '../src/audio/snapMic.ts'
 
 const RATE = 48000
@@ -42,30 +42,36 @@ const other = learn(key, 20)
 const far = (p, list) => Math.min(...list.map((q) => q.reduce((s, v, i) => s + (v - p[i]) ** 2, 0)))
 const score = (p) => (far(p, mine) < far(p, other) ? 0.95 : 0.02)
 
-const doubles = (strict, s, draw) => {
+const count = (strict, s, draw, need = 2) => {
   const f = new SnapFinder(score)
   f.strict = strict
+  f.need = need
   let n = 0
-  f.onDouble = () => n++
+  f.onSnap = () => n++
   play(f, s, draw)
   return n
 }
 for (const strict of [false, true]) {
-  assert.equal(doubles(strict, 21, (x) => { for (let i = 0; i < 10; i++) { snap(x, 1 + i * 2); snap(x, 1.3 + i * 2) } }), 10, 'ten doubles')
-  assert.equal(doubles(strict, 21, (x) => { for (let i = 0; i < 20; i++) snap(x, 1 + i) }), 0, 'single snaps do nothing')
-  assert.equal(doubles(strict, 21, (x) => { for (let i = 0; i < 100; i++) key(x, 1 + i * 0.19) }), 0, 'typing does nothing')
-  assert.equal(doubles(strict, 3, (x) => { snap(x, 1); key(x, 1.2); snap(x, 1.4) }), 0, 'a key in between')
+  const is = (want, s, draw, why) => assert.equal(count(strict, s, draw, 1), want, why + (strict ? ' (opening)' : ''))
+  is(10, 21, (x) => { for (let i = 0; i < 10; i++) snap(x, 1 + i * 2) }, 'ten snaps')
+  is(5, 21, (x) => { for (let i = 0; i < 5; i++) { snap(x, 1 + i * 3); snap(x, 1.25 + i * 3) } }, 'two quick snaps are one command')
+  is(0, 21, (x) => { for (let i = 0; i < 100; i++) key(x, 1 + i * 0.19) }, 'typing does nothing')
+  is(0, 3, (x) => { key(x, 0.8); snap(x, 1) }, 'silence before the snap')
+  is(0, 3, (x) => { snap(x, 1); key(x, 1.25) }, 'silence after the snap')
+  for (const gap of [0.2, 0.3]) is(0, 6, (x) => { for (let i = 0; i < 9; i++) snap(x, 1 + i * gap) }, 'a row is no command ' + gap)
 }
-assert.equal(doubles(false, 3, (x) => { snap(x, 1); snap(x, 1.3); key(x, 1.5) }), 0, 'silence after the pair')
-assert.equal(doubles(false, 3, (x) => { key(x, 0.8); snap(x, 1); snap(x, 1.3) }), 0, 'silence before the pair')
-for (const gap of [0.2, 0.3, 0.45, 0.58]) assert.equal(doubles(false, 6, (x) => { for (let i = 0; i < 8; i++) snap(x, 1 + i * gap) }), 0, 'a steady row is not a pair ' + gap)
+assert.equal(count(false, 3, (x) => snap(x, 1), 2.5), 1)
+assert.equal(count(true, 3, (x) => snap(x, 1), 2.5), 0, 'opening must be surer than closing')
+assert.equal(needFor([0.99, 0.99, 0.2]), null, 'too few snaps: keep the setting')
+assert.equal(needFor(Array(10).fill(0.84)), 0.5)
+assert.equal(needFor([...Array(9).fill(0.99), 0.1, 0.6]), 3.5)
 {
   const net = JSON.parse(readFileSync(new URL('../src/audio/snapNet.json', import.meta.url), 'utf8'))
   assert.ok(net.a.every((w) => w.length === PICTURE_SIZE), 'the net fits the picture: train again after changing the picture')
 }
 {
   const f = new SnapFinder() // no net
-  f.onDouble = () => assert.fail('no net, nothing found')
+  f.onSnap = () => assert.fail('no net, nothing found')
   play(f, 3, (x) => { snap(x, 1); snap(x, 1.3) })
 }
 
