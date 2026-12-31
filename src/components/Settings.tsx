@@ -25,6 +25,9 @@ type Props = {
   onSnapOn: (on: boolean) => void
   snapNeed: number
   onSnapNeed: (v: number) => void
+  /** null = not winter, no such row */
+  snow: boolean | null
+  onSnow: (on: boolean) => void
   kukiKey: string
   onKukiKey: (code: string) => void
   onClose: () => void
@@ -158,6 +161,18 @@ export default function Settings(p: Props) {
             <button onClick={() => setWaitingForKey('kuki')}>{waitingForKey === 'kuki' ? 'Press a key…' : 'Change'}</button>
           </span>
         </div>
+
+        {p.snow !== null && (
+          <>
+            <h3>Visual effects</h3>
+            <label className="row" title="Snow behind the screen (only on your own screen)">
+              <span className="set-name">
+                <SettingIcon name="snow" /> Snow
+              </span>
+              <input type="checkbox" checked={p.snow} onChange={(e) => p.onSnow(e.target.checked)} />
+            </label>
+          </>
+        )}
 
         <button className="btn" onClick={p.onClose}>
           Close

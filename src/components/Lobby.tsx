@@ -21,6 +21,7 @@ import {
 } from '../server'
 import { useSameDeviceTabs } from '../sameDevice'
 import AsciiStream from './AsciiStream'
+import AsciiSnow, { isWinter } from './AsciiSnow'
 import AsciiSeagulls from './AsciiSeagulls'
 import AsciiTree from './AsciiTree'
 import AsciiGoose from './AsciiGoose'
@@ -863,6 +864,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   const [snapOn, setSnapOn] = useSetting('snapOn', false)
   const [snapNeed, setSnapNeed] = useSetting('snapNeed', 0)
   // --- kuki: 50 points, 5 minutes, the master decides who hears them (src/useKuki.ts)
+  const [snow, setSnow] = useSetting('snow', true)
   const [kukiKey, setKukiKey] = useSetting('kukiKey', 'KeyK')
   // one of the two barks, picked by the bark's id: everybody hears the same one
   const barkSound = useCallback((id: string) => void playSound([...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 2 ? 'bark' : 'bark-2', soundRef.current, true), [])
@@ -1333,6 +1335,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   return (
     <div className="layout">
       <AsciiStream />
+      {snow && isWinter() && <AsciiSnow />}
       {ask && isAdmin && <ChannelBox key={`${ask.what}:${ask.kind}:${ask.ch?.id}`} ask={ask} maxLength={MAX_CHANNEL_NAME} blocked={askBlocked} onOk={doAsk} onClose={closeAsk} />}
       {/* first: its click comes before the other animals */}
       <AsciiSnitch selfId={selfId} isLeader={!!selfId && gullLeader === selfId} sendGull={sendGull} onGull={onGull} nameOf={nameOf} onCaught={onGullCaught} volume={soundRef} />
@@ -2263,6 +2266,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           onSnapOn={setSnapOn}
           snapNeed={snapNeed}
           onSnapNeed={setSnapNeed}
+          snow={isWinter() ? snow : null}
+          onSnow={setSnow}
           kukiKey={kukiKey}
           onKukiKey={setKukiKey}
           onClose={() => setShowSettings(false)}
