@@ -129,6 +129,9 @@ const IDLE_ART = String.raw`  ___________
  | |_______| |
  |___________|`
 
+/** the mic-on beep is surely over after this long (it lasts 150 ms) */
+const BEEP_MS = 300
+
 export default function Lobby({ name, serverName, srv, password, onLogout, onFail }: Props) {
   // --- connection / reconnect -------------------------------------------
   const [online, setOnline] = useState(() => navigator.onLine)
@@ -918,7 +921,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
     need: snapNeed,
     onSnap: () => {
       void playSound(quietRef.current ? 'mic-on' : 'mic-off', soundVolume)
-      setQuiet(!quietRef.current)
+      if (!quietRef.current) return setQuiet(true)
+      // live only when my own beep is over, so speakers cannot carry it to the others.
+      // The mic button in between sets quiet = false itself (and muted): then this changes nothing.
+      window.setTimeout(() => setQuiet(false), soundVolume > 0 ? BEEP_MS : 0)
     },
     onFail: quietToMuted,
   })
