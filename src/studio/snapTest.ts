@@ -22,7 +22,7 @@ const snapMic = new SnapMic(
   async (onSnap) => {
     const m = await openHeardMic($<HTMLSelectElement>('device').value, finder, onSnap)
     mic = m
-    pc = meter(m.raw)
+    pc = meter(m.ear)
     call = await fakeCall(m.stream).catch(() => null)
     listMics()
     return {

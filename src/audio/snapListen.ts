@@ -4,57 +4,65 @@ import net from './snapNet.json'
 import type { OpenMic } from './snapMic'
 import tapWorklet from './tapWorklet.js?url&no-inline'
 
-export type HeardMic = OpenMic & { stream: MediaStream; raw: MediaStream; ear: MediaStream }
+export type Ear = { stream: MediaStream; close: () => void }
 
-/** opens the microphone like the app does (noise filter + gate) and lets the finder hear the raw sound */
-export async function openHeardMic(deviceId: string, finder: SnapFinder, onSnap: () => void): Promise<HeardMic> {
-  const mic = await openMic({ deviceId, filter: true, gate: -50, voiceOnly: true, blockPc: true })
-  // without the filter friends get the raw mic itself: then "quiet" could not listen on
-  if (!mic.filtered) {
-    mic.close()
-    throw new Error('The noise filter does not work in this browser; the snap needs it.')
-  }
-  // The finder gets the same microphone WITHOUT the browser's processing: its volume control and echo filter
-  // change a snap every time (the same snap got 30-83 % through them, 99 % without).
-  let ear: MediaStream
+/** Lets the finder hear the microphone; the sound stays on this PC and is not kept.
+ *  WITHOUT the browser's processing: its volume control and echo filter change a snap every time
+ *  (the same snap got 30-83 % through them, 91-96 % without). */
+export async function openEar(deviceId: string, finder: SnapFinder, onSnap: () => void): Promise<Ear> {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { ...(deviceId && { deviceId: { exact: deviceId } }), echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  })
+  const stop = () => stream.getTracks().forEach((t) => t.stop())
+  let ctx: AudioContext | null = null
   try {
-    ear = await navigator.mediaDevices.getUserMedia({
-      audio: { ...(deviceId && { deviceId: { exact: deviceId } }), echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    })
-  } catch (e) {
-    mic.close()
-    throw e
-  }
-  const deaf = () => ear.getTracks().forEach((t) => t.stop())
-  const ctx = new AudioContext({ sampleRate: 48000 })
-  try {
+    ctx = new AudioContext({ sampleRate: 48000 })
     await ctx.audioWorklet.addModule(tapWorklet)
     const tap = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
-    ctx.createMediaStreamSource(ear).connect(tap)
+    ctx.createMediaStreamSource(stream).connect(tap)
     finder.score = (p) => scoreOf(net as Net, p)
     finder.clear()
     finder.onSnap = onSnap
     tap.port.onmessage = (e: MessageEvent<Float32Array>) => finder.feed(e.data)
     return {
-      stream: mic.stream,
-      raw: mic.raw,
-      ear,
-      send: (on) => mic.stream.getAudioTracks().forEach((t) => (t.enabled = on)),
-      strict: (on) => (finder.strict = on),
+      stream,
       close: () => {
         tap.port.onmessage = null
         tap.port.postMessage('stop')
         finder.onSnap = () => {}
         finder.clear()
-        ctx.close().catch(() => {})
-        deaf()
-        mic.close() // both together: the microphone itself is let go
+        ctx?.close().catch(() => {})
+        stop()
       },
     }
   } catch (e) {
-    ctx.close().catch(() => {})
-    deaf()
+    ctx?.close().catch(() => {})
+    stop()
+    throw e
+  }
+}
+
+export type HeardMic = OpenMic & { stream: MediaStream; raw: MediaStream; ear: MediaStream }
+
+/** test page (snap-test.html): the microphone like the app opens it, plus the finder's ear */
+export async function openHeardMic(deviceId: string, finder: SnapFinder, onSnap: () => void): Promise<HeardMic> {
+  const mic = await openMic({ deviceId, filter: true, gate: -50, voiceOnly: true, blockPc: true })
+  let ear: Ear
+  try {
+    ear = await openEar(deviceId, finder, onSnap)
+  } catch (e) {
     mic.close()
     throw e
+  }
+  return {
+    stream: mic.stream,
+    raw: mic.raw,
+    ear: ear.stream,
+    send: (on) => mic.setEnabled(on),
+    strict: (on) => (finder.strict = on),
+    close: () => {
+      ear.close()
+      mic.close() // both together: the microphone itself is let go
+    },
   }
 }

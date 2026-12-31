@@ -105,6 +105,8 @@ export function Sprout() {
 
 /** thin-line icons of the settings window */
 const SETTING_ICONS = {
+  /** two fingers and sparks */
+  snap: 'M4 14.5V10l4-3.5M8.5 14.5V11L11 8M8 1.5v2.5M3.5 3l1.6 1.9M12.5 3l-1.6 1.9',
   // microphone
   mic: 'M8 1.5a2.2 2.2 0 0 1 2.2 2.2v3.6a2.2 2.2 0 0 1-4.4 0V3.7A2.2 2.2 0 0 1 8 1.5zM3.5 7.2a4.5 4.5 0 0 0 9 0M8 11.7v2.8M5.5 14.5h5',
   // a wild wave that becomes calm

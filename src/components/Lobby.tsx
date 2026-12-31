@@ -63,6 +63,7 @@ import Chat from './Chat'
 import ScreenView from './ScreenView'
 import Settings from './Settings'
 import UserName from './UserName'
+import { useSnap } from '../useSnap'
 import { useKuki, kukiOf, mayShut } from '../useKuki'
 import RoomMembers from './RoomMembers'
 import Shop from './Shop'
@@ -856,6 +857,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
   soundRef.current = deafened ? 0 : soundVolume
   const [pttEnabled, setPttEnabled] = useSetting('pttEnabled', false)
   const [pttKey, setPttKey] = useSetting('pttKey', 'KeyV')
+  const [snapOn, setSnapOn] = useSetting('snapOn', false)
+  const [snapNeed, setSnapNeed] = useSetting('snapNeed', 0)
   // --- kuki: 50 points, 5 minutes, the master decides who hears them (src/useKuki.ts)
   const [kukiKey, setKukiKey] = useSetting('kukiKey', 'KeyK')
   // one of the two barks, picked by the bark's id: everybody hears the same one
@@ -897,7 +900,33 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
   // Deafened also means mic off (like Discord). Shut (points shop) too.
   const micMuted = muted || deafened || shutActive
-  const transmit = !micMuted && (!pttEnabled || pttDown)
+
+  // --- finger snap: live <-> quiet ---------------------------------------
+  // RULE (user): a snap never touches `muted`. Mic off by the button = nothing listens, only the button opens it.
+  const [quiet, setQuiet] = useState(false)
+  const quietRef = useRef(quiet)
+  quietRef.current = quiet
+  /** quiet, but nothing can hear a snap any more: really off, never suddenly live */
+  const quietToMuted = useCallback(() => {
+    if (!quietRef.current) return
+    setMuted(true)
+    setQuiet(false)
+  }, [])
+  useSnap({
+    on: snapOn && !!myRoom && !micMuted,
+    deviceId,
+    need: snapNeed,
+    onSnap: () => {
+      void playSound(quietRef.current ? 'mic-on' : 'mic-off', soundVolume)
+      setQuiet(!quietRef.current)
+    },
+    onFail: quietToMuted,
+  })
+  useEffect(() => {
+    if (!snapOn) quietToMuted()
+  }, [snapOn, quietToMuted])
+
+  const transmit = !micMuted && !quiet && (!pttEnabled || pttDown)
 
   // --- voice ------------------------------------------------------------
   const volumesById = useMemo(() => {
@@ -1061,8 +1090,8 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
   // Share my room / mute / deafen state with everyone.
   useEffect(() => {
-    updatePresence({ voiceRoom: myRoom, muted: micMuted, deafened, sharing: !!screen })
-  }, [myRoom, micMuted, deafened, screen, updatePresence])
+    updatePresence({ voiceRoom: myRoom, muted: micMuted || quiet, deafened, sharing: !!screen })
+  }, [myRoom, micMuted, quiet, deafened, screen, updatePresence])
 
   // The admin deleted my voice room → leave it.
   useEffect(() => {
@@ -1663,19 +1692,20 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           </div>
           <div className="controls">
             <button
-              className={`ctl ${micMuted ? 'off' : ''}`}
+              className={`ctl ${micMuted || quiet ? 'off' : ''}`}
               onClick={() => {
                 // no sound when the click changes nothing I could hear or see (sound off, shut by someone)
                 // only on localhost for now: the user does not want the mic sounds on the live site yet
                 if (import.meta.env.DEV && !deafened && !shutActive) void playSound(muted ? 'mic-on' : 'mic-off', soundVolume)
                 setMuted(!muted)
+                setQuiet(false)
               }}
               disabled={deafened || shutActive}
               title={
-                shutActive ? 'Someone spent points to shut your mic' : micMuted ? 'Unmute' : 'Mute'
+                shutActive ? 'Someone spent points to shut your mic' : micMuted ? 'Unmute' : quiet ? 'Snap to talk again, click = mic off' : 'Mute'
               }
             >
-              {shutActive ? `Shut ${clock(shutUntil - now)}` : micMuted ? 'Muted' : 'Mic'}
+              {shutActive ? `Shut ${clock(shutUntil - now)}` : micMuted ? 'Muted' : quiet ? 'Quiet' : 'Mic'}
             </button>
             <button
               className={`ctl ${deafened ? 'off' : ''}`}
@@ -1719,7 +1749,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           )}
           {pttEnabled && myRoom && (
             <small className={`ptt-state ${transmit ? 'on' : ''}`}>
-              {micMuted
+              {micMuted || quiet
                 ? 'push-to-talk: mic is muted'
                 : transmit
                   ? 'talking…'
@@ -2217,6 +2247,10 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
           onPttEnabled={setPttEnabled}
           pttKey={pttKey}
           onPttKey={setPttKey}
+          snapOn={snapOn}
+          onSnapOn={setSnapOn}
+          snapNeed={snapNeed}
+          onSnapNeed={setSnapNeed}
           kukiKey={kukiKey}
           onKukiKey={setKukiKey}
           onClose={() => setShowSettings(false)}

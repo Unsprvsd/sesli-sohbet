@@ -21,6 +21,10 @@ type Props = {
   onPttEnabled: (on: boolean) => void
   pttKey: string
   onPttKey: (code: string) => void
+  snapOn: boolean
+  onSnapOn: (on: boolean) => void
+  snapNeed: number
+  onSnapNeed: (v: number) => void
   kukiKey: string
   onKukiKey: (code: string) => void
   onClose: () => void
@@ -125,6 +129,24 @@ export default function Settings(p: Props) {
               {waitingForKey === 'ptt' ? 'Press a key… (Esc: cancel)' : 'Change'}
             </button>
           </div>
+        )}
+
+        <label className="row">
+          <span className="set-name" title="Snap your fingers: friends stop hearing you. Snap again: they hear you. Mic off by the button = nothing listens.">
+            <SettingIcon name="snap" /> Finger snap
+          </span>
+          <input type="checkbox" checked={p.snapOn} onChange={(e) => p.onSnapOn(e.target.checked)} />
+        </label>
+        {p.snapOn && (
+          <label title="Other sounds switch the mic: to the right. Your snap is missed: to the left.">
+            <span className="set-line">
+              <span className="set-name">
+                <SettingIcon name="level" /> Sure at least
+              </span>
+              <span className="muted">{Math.round(100 / (1 + Math.exp(-p.snapNeed)))}%</span>
+            </span>
+            <input type="range" min={0} max={4} step={0.5} value={p.snapNeed} onChange={(e) => p.onSnapNeed(Number(e.target.value))} />
+          </label>
         )}
 
         <div className="set-line" title="You are a master: this key lets your kuki talk to everybody, pressed again only you hear them">
