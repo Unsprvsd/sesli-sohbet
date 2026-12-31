@@ -16,14 +16,13 @@ Change `picture()` or the knock rules in `src/audio/snap.ts` → do all steps af
 
 Exam (2026-12-31), people the net never heard, one snap = command:
 
-| | found | false: keyboard 60 min | talking 31 min | mouse 3 min |
+| calm 0.3, around 0.01 | single snap found | false: keyboard 60 min | talking 31 min | mouse 3 min |
 |---|---|---|---|---|
-| quiet the mic (calm 0.35, need 1 = default) | 86 % | 26 | 14 | 5 |
-| open the mic (calm 0.5, need 2 = default) | 78 % | 11 | 7 | 2 |
-| open the mic, stricter (need 3) | 64 % | 7 | 6 | 1 |
+| need 0 (50 %) = default | 91 % | 67 | 15 | 5 |
+| need 1 (73 %) | 86 % | 27 | 9 | 3 |
 
-`needFor` sets `need` from about ten snaps of the user: Chrome's own mic processing lowers the scores
-(the same snap: 99 % from the file, 84-92 % through Chrome).
+A stricter version (opening from 88 %, 0.5 s silence, own strictness from ten snaps) was REJECTED by the user:
+it lost 48 % of the snaps the first version knew. Chrome's own mic processing lowers the scores too.
 Two snaps as the command: 0 false ones in 60 min of keyboard, but the user chose ONE snap (2026-12-31).
 Weak spots: typing on a phone screen, tapping on glass, clapping.
 

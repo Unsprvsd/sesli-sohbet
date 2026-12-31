@@ -10,7 +10,7 @@ const read = (f) => JSON.parse(readFileSync(`${dir}/${f}`, 'utf8'))
 const folds = read('folds.json')
 const nets = [0, 1, 2, 3].map((i) => read(`net-${i}.json`))
 const SETS = {}
-for (const calm of [0.35, 0.5]) for (const need of [1, 2, 3, 4]) SETS[`calm ${calm} need ${need}`] = { calm, calmStrict: calm, need, strictMore: 0 }
+for (const around of [9, 0.1, 0.03, 0.01, 0.003]) for (const need of [0, 1]) SETS[`around ${around} need ${need}`] = { around, need }
 const base = { ...RULES }
 const PHONE = ['343426', '343427']
 const KINDS = { keyboard: ['Computer_keyboard', 'Typing', 'Typewriter'], talking: ['Speech', 'Laughter', 'Cough'], knocking: ['Tap', 'Knock'], clapping: ['Clapping'] }
@@ -38,6 +38,13 @@ for (const a of list) {
   const sound = new Float32Array(x.length + 96000 + 24000)
   sound.set(x, 24000)
   if (snap) {
+    // the recording as it is: how many of the snaps the net knows become a command
+    for (const [name, o] of Object.entries(SETS)) {
+      Object.assign(RULES, base, o)
+      const r = listen(net, sound, true, o.need)
+      add(name, 'gap in a real row', Math.min(r.n, r.knocks.filter((k) => k.score >= 0.5).length))
+      add(name, 'all in a real row', r.knocks.filter((k) => k.score >= 0.5).length)
+    }
     // its loud snaps, each cut out and played alone in a quiet room
     const peak = (k) => { let m = 0; for (let i = Math.round(k.at * 48000) - 100, e = i + 1500; i < e; i++) m = Math.max(m, Math.abs(sound[i] ?? 0)); return m }
     const ks = listen(net, sound, false).knocks

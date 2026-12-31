@@ -2,7 +2,7 @@
 import './ts-paths.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { SnapFinder, PICTURE_SIZE, needFor } from '../src/audio/snap.ts'
+import { SnapFinder, PICTURE_SIZE } from '../src/audio/snap.ts'
 import { SnapMic } from '../src/audio/snapMic.ts'
 
 const RATE = 48000
@@ -58,13 +58,8 @@ for (const strict of [false, true]) {
   is(0, 21, (x) => { for (let i = 0; i < 100; i++) key(x, 1 + i * 0.19) }, 'typing does nothing')
   is(0, 3, (x) => { key(x, 0.8); snap(x, 1) }, 'silence before the snap')
   is(0, 3, (x) => { snap(x, 1); key(x, 1.25) }, 'silence after the snap')
-  for (const gap of [0.2, 0.3]) is(0, 6, (x) => { for (let i = 0; i < 9; i++) snap(x, 1 + i * gap) }, 'a row is no command ' + gap)
+  is(1, 6, (x) => { for (let i = 0; i < 9; i++) snap(x, 1 + i * 0.2) }, 'a quick row is one command')
 }
-assert.equal(count(false, 3, (x) => snap(x, 1), 2.5), 1)
-assert.equal(count(true, 3, (x) => snap(x, 1), 2.5), 0, 'opening must be surer than closing')
-assert.equal(needFor([0.99, 0.99, 0.2]), null, 'too few snaps: keep the setting')
-assert.equal(needFor(Array(10).fill(0.84)), 0.5)
-assert.equal(needFor([...Array(9).fill(0.99), 0.1, 0.6]), 3.5)
 {
   const net = JSON.parse(readFileSync(new URL('../src/audio/snapNet.json', import.meta.url), 'utf8'))
   assert.ok(net.a.every((w) => w.length === PICTURE_SIZE), 'the net fits the picture: train again after changing the picture')

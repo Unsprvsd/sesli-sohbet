@@ -1,12 +1,12 @@
 // Dev page snap-test.html: try the ready-made snap, measure how often it is right / wrong.
 import { micErrorText } from '../audio/mic'
-import { RULES, SnapFinder, needFor } from '../audio/snap'
+import { SnapFinder } from '../audio/snap'
 import { openHeardMic, type HeardMic } from '../audio/snapListen'
 import { SnapMic } from '../audio/snapMic'
 import { playSound } from '../sounds/play'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const SAVE = 'snap-test:need1'
+const SAVE = 'snap-test:need2'
 type Test = 'snap' | 'keys' | 'talk' | 'other'
 
 const finder = new SnapFinder()
@@ -14,7 +14,6 @@ finder.need = Number(localStorage.getItem(SAVE)) || finder.need
 let mic: HeardMic | null = null
 let testing: Test | null = null
 let hits = 0
-let scores: number[] = [] // of my snaps in the snap test
 let timer = 0
 let call: { close: () => void; level: () => number } | null = null
 let pc: { close: () => void; level: () => number } | null = null
@@ -49,15 +48,12 @@ const snapMic = new SnapMic(
 )
 
 finder.onKnock = (k) => {
-  if (testing === 'snap') scores.push(k.score)
-  if (k.score >= 0.2) log(`${k.mine ? 'snap ' : '  no '} ${Math.round(k.score * 100)} %  ${k.mine ? k.why : ''}`)
+  if (k.score >= 0.2) log(`${k.mine ? 'snap ' : '  no '} ${Math.round(k.score * 100)} %  ${k.score >= 0.5 ? k.why : ''}`)
 }
 
 function stopRun() {
   window.clearInterval(timer)
   if (testing) $(`r-${testing}`).textContent = result()
-  const fit = testing === 'snap' ? needFor(scores) : null
-  if (fit !== null) setNeed(fit)
   testing = null
   show()
 }
@@ -81,19 +77,17 @@ document.querySelectorAll<HTMLButtonElement>('[data-test]').forEach((b) => {
     stopRun()
     testing = kind
     hits = 0
-    scores = []
     run(kind === 'snap' ? 60 : 30, show)
     show()
   }
 })
 const need = $<HTMLInputElement>('need')
-need.value = String(finder.need)
+need.value = `${percent(finder.need)} %`
 need.oninput = () => setNeed(Number(need.value))
 function setNeed(v: number) {
   finder.need = v
   need.value = String(v)
   localStorage.setItem(SAVE, need.value)
-  log(`strict ${v}: quiet from ${percent(v)} %, live from ${percent(v + RULES.strictMore)} %`)
   show()
 }
 $('press').onclick = () => {
@@ -107,7 +101,7 @@ function show() {
   $('state').textContent = s
   $('state').dataset.s = s
   $('press').textContent = s === 'off' ? 'mic on' : 'mic off'
-  $('needText').textContent = String(finder.need)
+  $('needText').textContent = `${percent(finder.need)} %`
   if (testing) $(`r-${testing}`).textContent = result()
   document.querySelectorAll<HTMLButtonElement>('[data-test]').forEach((b) => {
     b.disabled = s === 'off'
@@ -115,7 +109,9 @@ function show() {
   })
 }
 
-const percent = (v: number) => Math.round(100 / (1 + Math.exp(-v)))
+function percent(v: number) {
+  return Math.round(100 / (1 + Math.exp(-v)))
+}
 
 function log(text: string) {
   const box = $('log')
