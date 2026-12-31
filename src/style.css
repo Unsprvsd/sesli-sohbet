@@ -4652,6 +4652,7 @@ button.shop-item:disabled {
   gap: 12px;
 }
 .tm-card {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(9, 1fr);
   border: 1px solid var(--tm-lines);
@@ -4698,6 +4699,20 @@ button.shop-item:disabled {
 .tm-card .tm-num.on.fill {
   color: #000;
   background: var(--ink);
+}
+/* çinko: white light round the row (it blinks a few times, then stays) */
+.tm-shine {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px #fff, 0 0 var(--tm-shine) 2px rgba(255, 255, 255, 0.75);
+  animation: tm-shine 0.7s ease-in-out 3;
+}
+@keyframes tm-shine {
+  50% {
+    box-shadow: 0 0 0 3px #fff, 0 0 calc(var(--tm-shine) * 2.5) calc(var(--tm-shine) / 2) #fff;
+  }
 }
 /* the card itself in its colour */
 .tm-card.tint-lines,

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { TOMBALA, tombalaInks, tombalaVars } from '../ascii/scenes/tombala'
 import { DiceSound } from '../dice/sound'
 import {
-  COLS, DRAW_MS, MAX_CARDS, NUMBERS, PRICE_MAX, PRIZES, act, emptyState, fullRows, isView, rowOf, running, setSeats, tick, viewFor,
+  COLS, DRAW_MS, MAX_CARDS, NUMBERS, PRICE_MAX, PRIZES, PRIZE_TIMES, act, emptyState, fullRows, isView, rowOf, running, setSeats, tick, viewFor,
   type Action, type Card, type TombalaState, type TombalaView,
 } from '../games/tombala'
 import type { Rules } from '../games/useTable'
@@ -58,6 +58,8 @@ function CardGrid({ card, marks, ink, onMark }: { card: Card; marks: number[]; i
           <span key={i} className="tm-empty" aria-hidden="true" />
         ),
       )}
+      {/* a full row shines white all round; a full card as one piece */}
+      {full.every(Boolean) ? <i className="tm-shine" style={{ gridArea: '1 / 1 / -1 / -1' }} /> : full.map((f, r) => f && <i key={`r${r}`} className="tm-shine" style={{ gridArea: `${r + 1} / 1 / auto / -1` }} />)}
     </div>
   )
 }
@@ -123,7 +125,7 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
   const notAsked = !!me?.auto && people.some((p) => !p.auto && !p.away)
 
   const autoSwitch = me && (
-    <button className={`tm-switch ${me.auto ? 'on' : ''}`} role="switch" aria-checked={me.auto} onClick={() => onAction({ a: 'auto', value: !me.auto })} title="On: numbers are marked and prizes called for you. Off: you do it yourself. Fixed once the game runs.">
+    <button className={`tm-switch ${me.auto ? 'on' : ''}`} role="switch" aria-checked={me.auto} onClick={() => onAction({ a: 'auto', value: !me.auto })} title="On: numbers are marked for you, and a çinko you did not call is called for you. Off: you do it yourself. Fixed once the game runs.">
       <i aria-hidden="true" />
       auto
     </button>
@@ -138,7 +140,7 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
         <span>
           ~ {table.name}
           <small className="muted">
-            {view && ` · ${view.fun ? 'for fun' : phase === 'lobby' ? `${view.price} ~v~ a card` : `pot ${view.pot} ~v~`}`}
+            {view && ` · ${view.fun ? 'for fun' : phase === 'lobby' ? `${view.price} ~v~ a card` : `prizes ${view.pot} ~v~`}`}
             {view && !me && ' · watching'}
           </small>
         </span>
@@ -167,7 +169,7 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
               <>
                 <div className="bet-box">
                   {isHost && (
-                    <button className="fun-toggle" onClick={() => onAction({ a: 'price', price: view.price, fun: !view.fun })} title={view.fun ? 'Play with a pot again' : 'Play just for fun: no points'}>
+                    <button className="fun-toggle" onClick={() => onAction({ a: 'price', price: view.price, fun: !view.fun })} title={view.fun ? 'Play with points again' : 'Play just for fun: no points'}>
                       {view.fun ? 'bet' : 'for fun'}
                     </button>
                   )}
@@ -186,6 +188,11 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
                         </button>
                       )}
                     </div>
+                  )}
+                  {!view.fun && (
+                    <small className="muted" title="1st çinko 2x, 2nd çinko 3x, tombala 5x the price of one card">
+                      prizes {view.price * PRIZE_TIMES} ~v~ ({PRIZE_TIMES}x)
+                    </small>
                   )}
                   {me ? (
                     <>
@@ -221,7 +228,7 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
                       {view.prizes.map((z, k) => (
                         <div key={k} className={z.by.length ? 'got' : ''}>
                           <span>
-                            {PRIZE_NAMES[k]} <small className="muted">{PRIZES[k]}%</small>
+                            {PRIZE_NAMES[k]} {!view.fun && <small className="muted">{(view.pot * PRIZES[k]) / 100} ~v~</small>}
                           </span>
                           <small>{z.by.map(nameOf).join(', ') || '-'}</small>
                         </div>
@@ -262,11 +269,9 @@ export default function TombalaRoom({ table, view, isHost, hostGone, onAction, o
                       </div>
                       {me && (
                         <div className="tm-tools">
-                          {!me.auto && (
-                            <button className="btn ghost" disabled={hostGone} onClick={callIt} title="A full row, two full rows on one card, or a full card">
-                              {fullOf(view) >= 3 ? 'tombala!' : 'çinko!'}
-                            </button>
-                          )}
+                          <button className="btn ghost" disabled={hostGone} onClick={callIt} title="A full row, two full rows on one card, or a full card">
+                            {fullOf(view) >= 3 ? 'tombala!' : 'çinko!'}
+                          </button>
                           <button className={`btn tm-check ${me.ready ? 'ghost' : ''}`} disabled={me.ready || hostGone || notAsked} onClick={() => onAction({ a: 'check', at: drawn.length })} title="When everybody pressed it, the next number comes at once">
                             ✓ check
                           </button>

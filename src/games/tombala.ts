@@ -4,10 +4,12 @@
 // 1..90 in a bag. A card = 3 rows x 9 columns, 5 numbers in every row (column 1 = 1-9,
 // column 2 = 10-19 ... column 9 = 80-90). Everybody buys 1-3 cards; the opener sets the price.
 // A number is drawn every few seconds, or earlier: as soon as everybody pressed "check".
-// The pot: first full row 20 % (1st çinko), two full rows on one card 30 % (2nd çinko), a full
-// card the rest (tombala, the end). A prize stays open until the next number is drawn, so
+// Every card costs the entry fee (it goes to the house). The house pays 10 x the fee of one card,
+// however many people play: 2 x for the first full row (1st çinko), 3 x for two full rows on one
+// card (2nd çinko), 5 x for a full card (tombala, the end). A prize stays open until the next number is drawn, so
 // everybody who has it by then shares it: a quick finger or "auto" is no advantage.
-// Every player chooses before the game (fixed while it runs): mark + call by hand, or "auto" (the computer does both).
+// Every player chooses before the game (fixed while it runs): mark by hand, or "auto" (the
+// computer marks, and calls what the player did not call before the next number).
 
 export const TM_MAX_PLAYERS = 6
 export const MAX_CARDS = 3
@@ -23,7 +25,9 @@ export const MIN_MS = 1200
 export const START_MS = 5000
 /** somebody called a prize: the others have at least this long to call it too */
 export const CALL_MS = 3500
-/** parts of the pot (%); the last one gets what is left */
+/** the house pays this many times the price of ONE card */
+export const PRIZE_TIMES = 10
+/** parts of it (%); the last one gets what is left */
 export const PRIZES = [20, 30, 50]
 
 /** 27 fields, row by row; 0 = empty */
@@ -51,6 +55,7 @@ export type TombalaState = {
   round: string
   price: number
   fun: boolean
+  /** all prizes together (0 = for fun) */
   pot: number
   seats: Seat[]
   /** still in the bag, in the order they will come (never sent to anybody) */
@@ -59,7 +64,7 @@ export type TombalaState = {
   prizes: Prize[]
   payouts: Record<string, number>
   history: Done[]
-  /** when the last number came / when the next one comes */
+  /** when the last number (or call) came / when the next one comes */
   since: number
   due: number
 }
@@ -156,10 +161,10 @@ export function setSeats(s: TombalaState, people: { pid: string; name: string }[
 }
 
 function maybeStart(s: TombalaState, now: number) {
-  // (alone only for fun: with points you would just win your own back)
+  // (alone only for fun: with points you would always win)
   if (s.phase !== 'lobby' || s.seats.length < (s.fun ? 1 : 2) || !s.seats.every((p) => p.inn)) return
   for (const p of s.seats) Object.assign(p, { ready: false, cards: range(1, p.want).map(makeCard), marks: range(1, p.want).map(() => []) })
-  s.pot = s.fun ? 0 : s.price * s.seats.reduce((n, p) => n + p.cards.length, 0)
+  s.pot = s.fun ? 0 : s.price * PRIZE_TIMES
   Object.assign(s, { phase: 'play', round: newId(), bag: shuffle(range(1, NUMBERS)), drawn: [], prizes: noPrizes(), payouts: {}, since: now, due: now + START_MS })
 }
 
@@ -178,6 +183,7 @@ function call(s: TombalaState, p: Seat, now: number): boolean {
   })
   if (any) {
     p.ready = true
+    s.since = now // (MIN_MS counts from here: the call is seen even when everybody is ready)
     s.due = Math.max(s.due, now + CALL_MS)
   }
   return any
@@ -213,6 +219,8 @@ export function tick(s: TombalaState, now: number): boolean {
   if (s.phase !== 'play') return false
   const wait = waitedFor(s), early = wait.length > 0 && wait.every((p) => p.ready) && now - s.since >= MIN_MS
   if (now < s.due && !early) return false
+  // auto: they had time to call it themselves, now the computer does (and everybody sees it)
+  if (s.seats.filter((p) => byItself(p) && call(s, p, now)).length) return true
   // the bag is empty and somebody slept: the computer calls for everybody
   if (!s.bag.length) for (const p of s.seats) play(s, p, now)
   for (const z of s.prizes) if (z.by.length) z.closed = true
@@ -225,7 +233,7 @@ export function tick(s: TombalaState, now: number): boolean {
   Object.assign(s, { since: now, due: now + DRAW_MS })
   for (const p of s.seats) {
     p.ready = false
-    if (byItself(p)) play(s, p, now)
+    if (byItself(p)) markAll(s, p)
   }
   return true
 }
@@ -316,7 +324,7 @@ const int = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as
 const nums = (v: unknown, most: number, lo = 1) => Array.isArray(v) && v.length <= most && v.every((n) => int(n, lo, NUMBERS))
 export function isView(v: any): v is TombalaView {
   return (
-    !!v && typeof v === 'object' && ['lobby', 'play', 'end'].includes(v.phase) && typeof v.round === 'string' && int(v.price, 1, PRICE_MAX) && int(v.pot, 0, PRICE_MAX * MAX_CARDS * TM_MAX_PLAYERS) &&
+    !!v && typeof v === 'object' && ['lobby', 'play', 'end'].includes(v.phase) && typeof v.round === 'string' && int(v.price, 1, PRICE_MAX) && int(v.pot, 0, PRICE_MAX * PRIZE_TIMES) &&
     Array.isArray(v.people) && v.people.length <= TM_MAX_PLAYERS &&
     v.people.every((p: any) => p && typeof p.pid === 'string' && typeof p.name === 'string' && int(p.want, 1, MAX_CARDS) && int(p.cards, 0, MAX_CARDS) && int(p.rows, 0, ROWS) && int(p.left, 0, ROWS * 5)) &&
     int(v.me, -1, v.people.length - 1) && nums(v.drawn, NUMBERS) &&

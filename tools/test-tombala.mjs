@@ -26,7 +26,7 @@ for (let k = 0; k < (part < 0 ? 20000 : 5000); k++) {
   assert.equal(game(1, { fun: true }).phase, 'play')
 }
 { // the clock and "check": early only when everybody by hand pressed; a late press does not count for the next number
-  const s = game(3, { auto: (i) => i === 2 }); assert.equal(s.phase, 'play'); assert.equal(act(s, 0, { a: 'auto', value: true }), false); assert.equal(act(s, 2, { a: 'auto', value: false }), false); assert.equal(s.pot, 15)
+  const s = game(3, { auto: (i) => i === 2 }); assert.equal(s.phase, 'play'); assert.equal(act(s, 0, { a: 'auto', value: true }), false); assert.equal(act(s, 2, { a: 'auto', value: false }), false); assert.equal(s.pot, 50)
   assert.equal(T.tick(s, T.START_MS - 1), false); assert(T.tick(s, T.START_MS)); let t = T.START_MS; assert.equal(s.drawn.length, 1)
   check(s, 0, t); assert.equal(T.tick(s, t + 3000), false); check(s, 1, t); assert.equal(T.tick(s, t + T.MIN_MS - 1), false); assert(T.tick(s, t + T.MIN_MS)); t += T.MIN_MS
   assert.equal(act(s, 0, { a: 'check', at: 1 }, t), false); assert.equal(T.tick(s, t + T.DRAW_MS - 1), false); assert(T.tick(s, t + T.DRAW_MS))
@@ -42,9 +42,15 @@ for (let k = 0; k < (part < 0 ? 20000 : 5000); k++) {
   T.tick(s, (t += 20000)); assert(s.prizes[0].closed); assert.equal(act(s, 0, { a: 'call' }, t), false); okView(s, 1, t)
   // one leaves (the computer plays on), nobody else ever marks: the empty bag ends it, the pot is paid in full
   T.setSeats(s, ppl(1), t); assert(s.seats[1].away); while (s.phase === 'play') assert(T.tick(s, (t += 20000)))
-  assert.equal(Object.values(s.payouts).reduce((a, b) => a + b), 20); assert.deepEqual(s.history.at(-1).puts, { p0: 10, p1: 10 }); assert(act(s, 0, { a: 'again' }, t)); assert.equal(s.seats.length, 1); assert.equal(s.phase, 'lobby')
+  assert.equal(Object.values(s.payouts).reduce((a, b) => a + b), 100); assert.deepEqual(s.history.at(-1).puts, { p0: 10, p1: 10 }); assert(act(s, 0, { a: 'again' }, t)); assert.equal(s.seats.length, 1); assert.equal(s.phase, 'lobby')
 }
-// many whole games: the pot is always paid exactly
+{ // auto: marked by itself, the player may call first; if not, the computer calls before the next number and the others get time
+  const s = game(2, { auto: (i) => i === 0 }), row = T.rowOf(s.seats[0].cards[0], 0); s.bag = [...row, ...s.bag.filter((n) => !row.includes(n))]; let t = 0
+  s.seats[1].cards = [T.makeCard()]; for (let k = 0; k < 5; k++) assert(T.tick(s, (t += 6000)))
+  const two = structuredClone(s); assert.deepEqual(s.prizes[0].by, []); assert(act(s, 0, { a: 'call' }, t + 100)); assert.deepEqual(s.prizes[0].by, ['p0'])
+  assert(T.tick(two, t + 5000)); assert.deepEqual(two.prizes[0].by, ['p0']); assert.equal(two.drawn.length, 5); assert.equal(T.tick(two, t + 5000 + T.CALL_MS - 1), false); assert(T.tick(two, t + 5000 + T.CALL_MS)); assert(two.prizes[0].closed); assert.equal(two.drawn.length, 6)
+}
+// many whole games: the prizes are always paid exactly
 let games = 0, drawn = 0
 for (let g = 0; g < 3000; g++) {
   if (part >= 0 && g % 4 !== part) continue
@@ -54,6 +60,6 @@ for (let g = 0; g < 3000; g++) {
     for (let i = 0; i < n; i++) { const p = s.seats[i]; if (p.auto || s.phase !== 'play') continue; p.cards.forEach((c, k) => c.forEach((x) => x && Math.random() < 0.9 && act(s, i, { a: 'mark', card: k, n: x }, t))); act(s, i, { a: 'call' }, t); check(s, i, t) }
     if (Math.random() < 0.02) okView(s, g % n, t); assert(t < 1e7)
   }
-  const h = s.history.at(-1), sum = (o) => Object.values(o).reduce((a, b) => a + b, 0); assert.equal(sum(h.puts), s.pot); assert.equal(sum(h.won), s.pot); assert(s.prizes.every((z) => z.by.length)); assert.equal(new Set(s.drawn).size, s.drawn.length); okView(s, 0, t); games++; drawn += s.drawn.length
+  const h = s.history.at(-1), sum = (o) => Object.values(o).reduce((a, b) => a + b, 0); assert.equal(sum(h.puts), price * s.seats.reduce((a, p) => a + p.cards.length, 0)); assert.equal(s.pot, price * 10); assert.equal(sum(h.won), s.pot); assert(s.prizes.every((z) => z.by.length)); assert.equal(new Set(s.drawn).size, s.drawn.length); okView(s, 0, t); games++; drawn += s.drawn.length
 }
 console.log(`tombala ok · ${games} games · ${(drawn / games).toFixed(0)} numbers per game`)
