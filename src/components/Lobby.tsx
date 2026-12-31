@@ -517,7 +517,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
       const target = nameOf(uid)
       if (!target) return // not on this server (or already gone)
       const all = rawUsersRef.current
-      if (!mayShut(all.find((u) => u.id === byUid), all.find((u) => u.id === uid))) return // a kuki their master, or somebody else's kuki
+      if (!mayShut(all.find((u) => u.id === byUid), all.find((u) => u.id === uid), all)) return // a kuki somebody above them, or somebody else's kuki
       seenShuts.current.add(id)
       const by = byUid === selfId ? 'you' : nameOf(byUid) || '?'
       const t = Date.now()
@@ -585,7 +585,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
 
   const shutSomeone = (uid: string) => {
     if (gullScore < SHUT_COST || !uid || uid === selfId) return
-    if (!mayShut(rawUsers.find((u) => u.self), rawUsers.find((u) => u.id === uid))) return
+    if (!mayShut(rawUsers.find((u) => u.self), rawUsers.find((u) => u.id === uid), rawUsers)) return
     const id = 'x' + Math.random().toString(36).slice(2, 10)
     addScore(-SHUT_COST)
     sendGull({ t: 'shut', id, uid })
@@ -1496,7 +1496,7 @@ export default function Lobby({ name, serverName, srv, password, onLogout, onFai
                 myPoints={gullScore}
                 onShut={shutSomeone}
                 myName={name}
-                myMaster={kuki.master}
+                myMasters={kuki.masters}
                 onKuki={kuki.buy}
                 onKukiTalk={kuki.toggle}
                 onKukiFree={kuki.free}

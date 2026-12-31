@@ -19,8 +19,8 @@ type Props = {
   onShut: (uid: string) => void
   /** my own name (whose kuki is it?) */
   myName: string
-  /** I am this person's kuki: I can neither shut them nor make them mine */
-  myMaster?: string
+  /** I am a kuki: everybody above me (I can neither shut them nor make them mine) */
+  myMasters: string[]
   onKuki: (uid: string) => void
   onKukiTalk: (uid: string) => void
   onKukiFree: (uid: string) => void
@@ -108,7 +108,7 @@ export default function RoomMembers(p: Props) {
         const kuki = kukiOf(u)
         /** somebody else's kuki: hands off */
         const taken = !!kuki && kuki.by !== p.myName
-        const isMyMaster = !u.self && u.name === p.myMaster
+        const isMyMaster = !u.self && p.myMasters.includes(u.name)
         return (
           <li key={u.id} data-open={open} style={depth ? { paddingLeft: depth * 18 } : undefined}>
             {/* the lines from the master down to their kuki */}

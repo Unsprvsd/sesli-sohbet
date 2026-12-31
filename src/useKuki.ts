@@ -35,13 +35,19 @@ export function kukiOf(u: Presence | undefined): KukiState | null {
 }
 
 /** `until` = when it ends while the clock runs, null = it stands still at `left` */
-/** is `who` the kuki of `master`? Then they can neither shut them nor make them their kuki */
-export const ownedBy = (who: OnlineUser | undefined, master: OnlineUser | undefined) => !!who && !!master && who !== master && kukiOf(who)?.by === master.name
+/** everybody above `who`: their master, the master of that one, ... (names) */
+export function mastersOf(who: OnlineUser | undefined, users: OnlineUser[]): string[] {
+  const up: string[] = []
+  for (let k = kukiOf(who); k && !up.includes(k.by) && k.by !== who?.name; k = kukiOf(users.find((u) => u.name === up[up.length - 1]))) up.push(k.by)
+  return up
+}
+/** a kuki can neither shut nor buy anybody above them */
+const isAbove = (target: OnlineUser | undefined, who: OnlineUser | undefined, users: OnlineUser[]) => !!target && mastersOf(who, users).includes(target.name)
 
 /** may `who` shut `target`? A kuki belongs to their master: nobody else touches them */
-export const mayShut = (who: OnlineUser | undefined, target: OnlineUser | undefined) => {
+export const mayShut = (who: OnlineUser | undefined, target: OnlineUser | undefined, users: OnlineUser[]) => {
   const k = kukiOf(target)
-  return !ownedBy(who, target) && (!k || k.by === who?.name)
+  return !isAbove(target, who, users) && (!k || k.by === who?.name)
 }
 
 type Deal = { id: string; by: string; open: boolean; left: number; until: number | null; /** the last bark */ barkAt?: number }
@@ -172,7 +178,7 @@ export function useKuki(o: Options) {
         if (!sender) return
         if (msg.t === 'kuki') {
           // (my own kuki cannot turn the tables; their points come back to them)
-          if (msg.uid === selfId && !d && !ownedBy(users.find((u) => u.id === from), users.find((u) => u.self))) setDeal({ id: msg.id, by: sender, open: false, left: KUKI_MS, until: Date.now() + KUKI_MS })
+          if (msg.uid === selfId && !d && !isAbove(users.find((u) => u.self), users.find((u) => u.id === from), users)) setDeal({ id: msg.id, by: sender, open: false, left: KUKI_MS, until: Date.now() + KUKI_MS })
         } else if (msg.t === 'kuki-open') {
           if (msg.uid === selfId && d?.id === msg.id && d.by === sender && d.open !== msg.on) setDeal({ ...d, open: msg.on, left: leftOf(d) })
         } else if (msg.t === 'kuki-free') {
@@ -226,7 +232,7 @@ export function useKuki(o: Options) {
     (uid: string) => {
       const { users, points, myRoom, addScore, selfId } = live.current
       const u = users.find((x) => x.id === uid)
-      if (!u || uid === selfId || points < KUKI_COST || !myRoom || u.voiceRoom !== myRoom || kukiOf(u) || dealRef.current?.by === u.name) return
+      if (!u || uid === selfId || points < KUKI_COST || !myRoom || u.voiceRoom !== myRoom || kukiOf(u) || dealRef.current?.by === u.name || isAbove(u, users.find((x) => x.self), users)) return
       const id = 'k' + Math.random().toString(36).slice(2, 12)
       addScore(-KUKI_COST)
       sendGull({ t: 'kuki', id, uid })
@@ -307,5 +313,5 @@ export function useKuki(o: Options) {
     showBark(id, live.current.me)
   }, [sendGull, setDeal, showBark])
 
-  return { master: deal?.by, barks, bark: mineNow ? { go: bark, no: barkNo, wait: barkWait, pay: barkPay(now) } : undefined, list: list.filter((k) => k.left > 0), onlyTo, masterHere: !!master, isMaster, buy, toggle, free, lash, selfId }
+  return { masters: mastersOf(users.find((u) => u.self), users), barks, bark: mineNow ? { go: bark, no: barkNo, wait: barkWait, pay: barkPay(now) } : undefined, list: list.filter((k) => k.left > 0), onlyTo, masterHere: !!master, isMaster, buy, toggle, free, lash, selfId }
 }
