@@ -18,9 +18,9 @@ const REFUND_MS = 8000
 /** the master is gone from the room: nobody hears the kuki this long, then everybody again */
 const GRACE_MS = 10_000
 const LASH_GAP_MS = 700
-/** points a kuki earns with a bark, every 30 s */
-const BARK_PAY = 2
-/** ... and this many within 10 s after their own master cracked the whip */
+/** a bark (every 30 s) makes the kuki's time this much shorter ... */
+const BARK_CUT_MS = 15_000
+/** ... but within 10 s after their own master cracked the whip it earns points instead */
 const BARK_PAY_LASHED = 5
 const LASHED_MS = 10_000
 const BARK_AGAIN_MS = 30_000
@@ -297,21 +297,25 @@ export function useKuki(o: Options) {
     live.current.onLash()
   }, [sendGull])
 
-  // ---- I am a kuki: a bark earns points
+  // ---- I am a kuki: a bark shortens my time, right after the whip it earns points
   /** why not now ('' = possible), and how long until the next one */
   const mineNow = deal && list.find((k) => k.self)
   const barkWait = Math.max(0, (deal?.barkAt ?? 0) + BARK_AGAIN_MS - now)
   const barkNo = !mineNow ? 'no kuki' : mineNow.paused ? 'only in a voice room' : barkWait > 0 ? 'every 30 seconds' : ''
-  const barkPay = (t: number) => (t - lashedAt.current < LASHED_MS ? BARK_PAY_LASHED : BARK_PAY)
+  /** points for a bark now; 0 = it cuts the time */
+  const barkPay = (t: number) => (t - lashedAt.current < LASHED_MS ? BARK_PAY_LASHED : 0)
   const bark = useCallback(() => {
     const d = dealRef.current, t = Date.now()
     if (!d || d.until === null || leftOf(d) <= 0 || t - (d.barkAt ?? 0) < BARK_AGAIN_MS) return
     const id = 'b' + Math.random().toString(36).slice(2, 10)
-    setDeal({ ...d, left: leftOf(d), barkAt: t })
-    live.current.addScore(barkPay(t))
+    const pay = barkPay(t)
+    const left = leftOf(d) - (pay ? 0 : BARK_CUT_MS)
+    // (the last seconds barked away = free)
+    setDeal(left > 0 ? { ...d, left, until: t + left, barkAt: t } : null)
+    if (pay) live.current.addScore(pay)
     sendGull({ t: 'bark', id })
     showBark(id, live.current.me)
   }, [sendGull, setDeal, showBark])
 
-  return { masters: mastersOf(users.find((u) => u.self), users), barks, bark: mineNow ? { go: bark, no: barkNo, wait: barkWait, pay: barkPay(now) } : undefined, list: list.filter((k) => k.left > 0), onlyTo, masterHere: !!master, isMaster, buy, toggle, free, lash, selfId }
+  return { masters: mastersOf(users.find((u) => u.self), users), barks, bark: mineNow ? { go: bark, no: barkNo, wait: barkWait, pay: barkPay(now), cut: BARK_CUT_MS / 1000 } : undefined, list: list.filter((k) => k.left > 0), onlyTo, masterHere: !!master, isMaster, buy, toggle, free, lash, selfId }
 }
